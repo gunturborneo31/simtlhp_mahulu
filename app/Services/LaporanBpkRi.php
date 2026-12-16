@@ -63,7 +63,7 @@ class LaporanBpkRi implements PenyusunLaporan
         return match ($laporan) {
             'matrik-temuan' => new BukuLaporan($this->lembarMatriks($data['lhp'], $filter)),
             'drtlhp' => new BukuLaporan([new LembarDrtlhp(
-                $judul(([1 => 'SEMESTER I ', 2 => 'SEMESTER II '][$filter['semester'] ?? 1] ?? '').'TAHUN '.($filter['tahun'] ?? '')),
+                $judul(([1 => 'SEMESTER I ', 2 => 'SEMESTER II '][$filter['semester'] ?? 1] ?? '').(isset($filter['tahun']) ? 'TAHUN '.$filter['tahun'] : 'SEMUA TAHUN')),
                 ['No.', 'Pemeriksaan'],
                 $data['baris']->values()->map(fn (array $baris, int $i): array => [[$i + 1, $baris['objek']], $baris['ringkas']])->all(),
                 LhpBpkRiTemuanRekomendasi::STATUS, $filter, $tandaTangan,
@@ -126,7 +126,7 @@ class LaporanBpkRi implements PenyusunLaporan
         return [
             'judul' => [
                 'MATRIKS PEMANTAUAN TINDAK LANJUT',
-                'LAPORAN HASIL PEMERIKSAAN BPK RI ATAS LAPORAN KEUANGAN '.self::PEMDA.' TAHUN '.($filter['tahun'] ?? ''),
+                'LAPORAN HASIL PEMERIKSAAN BPK RI ATAS LAPORAN KEUANGAN '.self::PEMDA.(isset($filter['tahun']) ? ' TAHUN '.$filter['tahun'] : ' SEMUA TAHUN'),
             ],
             'ringkasan' => [],
             'data' => ['grup' => $grup = $this->grupSubObjek($filter), 'lhp' => $this->grupLhp($grup)],
@@ -292,7 +292,7 @@ class LaporanBpkRi implements PenyusunLaporan
             'judul' => [
                 'DAFTAR REKAPITULASI HASIL PEMANTAUAN TINDAK LANJUT HASIL PEMERIKSAAN (DRTLHP)',
                 'PADA PEMERINTAHAN KABUPATEN MAHAKAM ULU',
-                "{$semester}TAHUN ".($filter['tahun'] ?? ''),
+                $semester.(isset($filter['tahun']) ? 'TAHUN '.$filter['tahun'] : 'SEMUA TAHUN'),
             ],
             'ringkasan' => [],
             'data' => ['baris' => $baris, 'total' => $total, 'persentase' => $this->persentase($total)],
@@ -326,7 +326,7 @@ class LaporanBpkRi implements PenyusunLaporan
         return [
             'judul' => [
                 'RENCANA AKSI (ACTION PLAN) TINDAK LANJUT REKOMENDASI DALAM LAPORAN HASIL PEMERIKSAAN',
-                'ATAS LAPORAN KEUANGAN '.self::PEMDA.' TAHUN ANGGARAN '.($filter['tahun'] ?? ''),
+                'ATAS LAPORAN KEUANGAN '.self::PEMDA.(isset($filter['tahun']) ? ' TAHUN ANGGARAN '.$filter['tahun'] : ' SEMUA TAHUN ANGGARAN'),
                 'DI UJOH BILANG',
                 'BPK PERWAKILAN PROVINSI KALIMANTAN TIMUR',
             ],

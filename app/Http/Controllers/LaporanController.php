@@ -17,6 +17,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 abstract class LaporanController extends Controller
 {
+    /** Nilai filter Tahun untuk menampilkan seluruh tahun pemeriksaan. */
+    public const SEMUA_TAHUN = 'semua';
+
     abstract protected function penyusun(): PenyusunLaporan;
 
     /** Folder tabel di resources/views/laporan/{sumber}. */
@@ -37,6 +40,7 @@ abstract class LaporanController extends Controller
     public function show(Request $request, string $laporan): View
     {
         $filter = $this->filter($request, $laporan);
+        $filterData = $this->filterData($filter);
 
         return view('laporan.halaman', [
             'laporan' => $laporan,
@@ -46,15 +50,15 @@ abstract class LaporanController extends Controller
             'catatan' => $this->catatan(),
             'konfigurasi' => $this->penyusun()->daftar()[$laporan],
             'filter' => $filter,
-            'pilihan' => $this->penyusun()->pilihanFilter($filter['tahun'] ?? null),
+            'pilihan' => $this->penyusun()->pilihanFilter($filterData['tahun'] ?? null),
             'tandaTangan' => $this->tandaTangan(),
-            ...$this->penyusun()->susun($laporan, $filter),
+            ...$this->penyusun()->susun($laporan, $filterData),
         ]);
     }
 
     public function download(Request $request, string $laporan): BinaryFileResponse
     {
-        $filter = $this->filter($request, $laporan);
+        $filter = $this->filterData($this->filter($request, $laporan));
         $hasil = $this->penyusun()->susun($laporan, $filter);
         $konfigurasi = $this->penyusun()->daftar()[$laporan];
         $menu = $konfigurasi['menu'];
@@ -68,7 +72,7 @@ abstract class LaporanController extends Controller
             $this->tandaTangan(),
         );
 
-        return Excel::download($export, Str::slug($this->bagian().' '.$menu.' '.($filter['tahun'] ?? '')).'.xlsx');
+        return Excel::download($export, Str::slug($this->bagian().' '.$menu.' '.($filter['tahun'] ?? 'semua tahun')).'.xlsx');
     }
 
     /**
@@ -94,7 +98,7 @@ abstract class LaporanController extends Controller
         $boleh = $this->penyusun()->daftar()[$laporan]['filter'];
 
         $data = $request->validate([
-            'tahun' => ['nullable', 'integer', 'between:2000,2100'],
+            'tahun' => ['nullable', 'regex:/^(semua|20\d{2}|2100)$/'],
             'semester' => ['nullable', 'in:0,1,2'],
             'opd_id' => ['nullable', 'integer'],
             'jenis_pengawasan_id' => ['nullable', 'integer'],
@@ -115,11 +119,22 @@ abstract class LaporanController extends Controller
         }
 
         foreach (['tahun', 'semester', 'opd_id', 'jenis_pengawasan_id'] as $angka) {
-            if (isset($filter[$angka])) {
+            if (isset($filter[$angka]) && $filter[$angka] !== self::SEMUA_TAHUN) {
                 $filter[$angka] = (int) $filter[$angka];
             }
         }
 
         return $filter;
+    }
+
+    /**
+     * Filter untuk penyusun laporan: Tahun "semua" berarti tanpa batas tahun (kunci tahun dibuang).
+     *
+     * @param  array<string, int|string>  $filter
+     * @return array<string, int|string>
+     */
+    private function filterData(array $filter): array
+    {
+        return ($filter['tahun'] ?? null) === self::SEMUA_TAHUN ? collect($filter)->except('tahun')->all() : $filter;
     }
 }

@@ -8,6 +8,7 @@ use App\Http\Controllers\LhpBpkRiController;
 use App\Http\Controllers\LhpBpkRiRekomendasiController;
 use App\Http\Controllers\LhpInspektoratController;
 use App\Http\Controllers\LhpInspektoratRencanaAksiController;
+use App\Http\Controllers\LhpInspektoratSetoranController;
 use App\Http\Controllers\LhpInspektoratTpgrController;
 use App\Http\Controllers\Master;
 use App\Http\Controllers\PanduanPenggunaController;
@@ -42,8 +43,13 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
     Route::get('rekomendasi/{rekomendasiId}/tpgr', [LhpInspektoratTpgrController::class, 'index'])->name('tpgr.index');
     Route::get('{id}/rencana-aksi', [LhpInspektoratRencanaAksiController::class, 'index'])->name('rencana-aksi.index');
 
+    Route::get('{id}/setoran', [LhpInspektoratSetoranController::class, 'index'])
+        ->middleware('role:Admin,Pengelola Data,Verifikator')
+        ->name('setoran.index');
+
     Route::middleware('role:Verifikator,Admin')->group(function () {
         Route::post('{id}/validasi', [LhpInspektoratController::class, 'validasi'])->name('validasi');
+        Route::post('{id}/setoran/{setoranId}/validasi', [LhpInspektoratSetoranController::class, 'validasi'])->name('setoran.validasi');
     });
 
     Route::middleware('role:Admin,Pengelola Data')->group(function () {
@@ -53,6 +59,8 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
         Route::put('{id}', [LhpInspektoratController::class, 'update'])->name('update');
         Route::delete('{id}', [LhpInspektoratController::class, 'destroy'])->name('destroy');
         Route::post('{id}/ajukan', [LhpInspektoratController::class, 'ajukan'])->name('ajukan');
+        Route::post('{id}/setoran/{penanggungJawabId}', [LhpInspektoratSetoranController::class, 'store'])->name('setoran.store');
+        Route::delete('{id}/setoran/{setoranId}', [LhpInspektoratSetoranController::class, 'destroy'])->name('setoran.destroy');
         Route::get('{id}/temuan', [LhpInspektoratController::class, 'temuan'])->name('temuan');
         Route::post('{id}/tlhp', [LhpInspektoratController::class, 'tlhpStore'])->name('tlhp.store');
         Route::post('{id}/temuan/{temuanId}/tlhp', [LhpInspektoratController::class, 'temuanTlhpStore'])->name('temuan.tlhp.store');

@@ -129,14 +129,24 @@
                     $semuaRekomendasi = $lhp->temuans->flatMap->rekomendasis;
                     $dokumenRekomendasi = $semuaRekomendasi->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
                     $tlhpRekomendasi = $semuaRekomendasi->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasTlhp]);
-                    $dokumenPenanggungJawab = $semuaRekomendasi->flatMap->penanggungJawabs->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
+                    $semuaPenanggungJawab = $semuaRekomendasi->flatMap->penanggungJawabs;
+                    $dokumenPenanggungJawab = $semuaPenanggungJawab->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumenTanpaSetoran]);
+                    $dokumenSetoran = $semuaPenanggungJawab->flatMap->setorans->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
                     $isianTersimpan = $lhp->temuans->map(fn ($temuan) => [
                         'id' => $temuan->id,
                         'rekomendasi' => $temuan->rekomendasis
                             ->map(fn ($baris) => [
                                 ...$baris->only(['id', 'uraian_rekomendasi', 'jenis_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']),
                                 'penanggung_jawab' => $baris->penanggungJawabs
-                                    ->map(fn ($pj) => ['id' => $pj->id, 'nama' => $pj->nama, ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => number_format((float) $pj->{$kolom}, 0, ',', '.'))->all()])
+                                    ->map(fn ($pj) => [
+                                        'id' => $pj->id,
+                                        'nama' => $pj->nama,
+                                        ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => number_format((float) $pj->{$kolom}, 0, ',', '.'))->all(),
+                                        'setoran' => $pj->setorans
+                                            ->map(fn ($setoran) => ['id' => $setoran->id, 'nilai_selesai' => number_format((float) $setoran->nilai_selesai, 0, ',', '.')])
+                                            ->values()->all()
+                                            ?: [['nilai_selesai' => number_format((float) $pj->nilai_selesai, 0, ',', '.')]],
+                                    ])
                                     ->values()->all(),
                             ])
                             ->values()->all() ?: [[]],
@@ -147,6 +157,7 @@
                     $dokumenRekomendasi = collect();
                     $tlhpRekomendasi = collect();
                     $dokumenPenanggungJawab = collect();
+                    $dokumenSetoran = collect();
                     $daftarTemuan = old('temuan', []);
                 }
                 $daftarTemuan = $daftarTemuan === [] ? [['rekomendasi' => [[]]]] : $daftarTemuan;

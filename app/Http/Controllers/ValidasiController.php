@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratPenanggungJawabSetoran;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -48,8 +49,12 @@ class ValidasiController extends Controller
             $tahunOptions->push($tahunTerpilih);
         }
 
+        $setoranMenunggu = LhpInspektoratPenanggungJawabSetoran::jumlahPerLhp();
+
         return view('validasi.index', [
             'lhps' => $lhps,
+            'setoranMenunggu' => $setoranMenunggu,
+            'lhpSetoranMenunggu' => LhpInspektorat::whereIn('id', $setoranMenunggu->keys())->orderBy('tahun_pemeriksaan')->orderBy('id')->get(),
             'tahunOptions' => $tahunOptions->unique()->sortDesc()->values(),
             'tahunTerpilih' => $tahunTerpilih,
         ]);

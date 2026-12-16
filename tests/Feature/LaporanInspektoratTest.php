@@ -14,6 +14,7 @@ use App\Models\Rekomendasi;
 use App\Models\Role;
 use App\Models\Temuan;
 use App\Models\User;
+use App\Services\LaporanBpkRi;
 use App\Services\LaporanInspektorat;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -135,6 +136,37 @@ class LaporanInspektoratTest extends TestCase
         }
 
         $this->actingAs($this->user)->get('/laporan/inspektorat/tidak-ada')->assertNotFound();
+    }
+
+    public function test_filter_tahun_dapat_menampilkan_semua_tahun(): void
+    {
+        $this->buatLhp(['judul_temuan' => 'Temuan Tahun 2023']);
+        $this->buatLhp(['nomor_lhp' => '456/AUDIT/2024', 'tahun_pemeriksaan' => 2024, 'tanggal_lhp' => '2024-03-10', 'judul_temuan' => 'Temuan Tahun 2024']);
+
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', 'matrik-temuan'))
+            ->assertOk()
+            ->assertSee('Temuan Tahun 2023')
+            ->assertDontSee('Temuan Tahun 2024');
+
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'tahun' => 'semua']))
+            ->assertOk()
+            ->assertSee('<option value="semua" selected>Semua Tahun</option>', false)
+            ->assertSee('Temuan Tahun 2023')
+            ->assertSee('Temuan Tahun 2024')
+            ->assertSee('TAHUN PEMERIKSAAN : SEMUA')
+            ->assertSee(route('laporan-inspektorat.download', ['matrik-temuan', 'tahun' => 'semua']), false);
+
+        foreach (array_keys(LaporanInspektorat::DAFTAR) as $laporan) {
+            $this->actingAs($this->user)->get(route('laporan-inspektorat.show', [$laporan, 'tahun' => 'semua']))->assertOk();
+            $this->actingAs($this->user)->get(route('laporan-inspektorat.download', [$laporan, 'tahun' => 'semua']))->assertOk();
+        }
+        foreach (array_keys(LaporanBpkRi::DAFTAR) as $laporan) {
+            $this->actingAs($this->user)->get(route('laporan-bpk-ri.show', [$laporan, 'tahun' => 'semua']))->assertOk();
+            $this->actingAs($this->user)->get(route('laporan-bpk-ri.download', [$laporan, 'tahun' => 'semua']))->assertOk();
+        }
+
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'tahun' => 'abc']))
+            ->assertSessionHasErrors('tahun');
     }
 
     public function test_rincian_kerugian_hanya_memuat_lhp_setuju_dan_memisah_negara_daerah(): void
@@ -283,14 +315,24 @@ class LaporanInspektoratTest extends TestCase
         $this->assertTrue($isi->contains('Jumlah  TABEL A'));
     }
 
-    public function test_matrik_temuan_menyaring_nomor_lhp(): void
+    public function test_semua_laporan_tidak_memiliki_filter_nomor_lhp_dan_nomor_st(): void
     {
         $this->buatLhp();
         $this->buatLhp(['nomor_lhp' => 'LHP-LAIN']);
 
-        $grup = app(LaporanInspektorat::class)->susun('matrik-temuan', ['tahun' => 2023, 'nomor_lhp' => 'LHP-LAIN'])['data']['grup'];
+        foreach (array_keys(LaporanInspektorat::DAFTAR) as $laporan) {
+            $this->actingAs($this->user)->get(route('laporan-inspektorat.show', $laporan))
+                ->assertOk()
+                ->assertDontSee('name="nomor_lhp"', false)
+                ->assertDontSee('name="nomor_st"', false);
+        }
 
-        $this->assertSame(['LHP-LAIN'], $grup->pluck('lhp.nomor_lhp')->all());
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'nomor_lhp' => 'LHP-LAIN']))
+            ->assertOk()
+            ->assertSee('123/AUDIT/001/TEST')
+            ->assertSee('LHP-LAIN')
+            ->assertDontSee('NOMOR ST :')
+            ->assertDontSee('NOMOR LHP :');
     }
 
     public function test_matrik_temuan_mengelompokkan_temuan_per_lhp_dan_menghitung_nilai_belum_selesai(): void

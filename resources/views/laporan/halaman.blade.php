@@ -39,6 +39,9 @@
                             @unless (in_array($kunci, $tanpaPilihanSemua, true))
                                 <option value="">-- Semua {{ $labelFilter[$kunci] }} --</option>
                             @endunless
+                            @if ($kunci === 'tahun')
+                                <option value="{{ \App\Http\Controllers\LaporanController::SEMUA_TAHUN }}" @selected(($filter['tahun'] ?? '') === \App\Http\Controllers\LaporanController::SEMUA_TAHUN)>Semua Tahun</option>
+                            @endif
                             @foreach ($pilihan[$kunci] as $nilai => $teks)
                                 <option value="{{ $nilai }}" @selected((string) ($filter[$kunci] ?? '') === (string) $nilai)>{{ $teks }}</option>
                             @endforeach

@@ -47,8 +47,8 @@ class LaporanInspektorat implements PenyusunLaporan
      * @var array<string, array{menu: string, filter: array<int, string>}>
      */
     public const DAFTAR = [
-        'matrik-temuan' => ['menu' => 'Matrik Temuan (1.2)', 'filter' => ['opd_id', 'nomor_st', 'nomor_lhp', 'jenis_pengawasan_id', 'tahun']],
-        'rincian-kerugian' => ['menu' => 'Rincian Kerugian (1.3)', 'filter' => ['opd_id', 'nomor_lhp', 'jenis_pengawasan_id', 'tahun']],
+        'matrik-temuan' => ['menu' => 'Matrik Temuan (1.2)', 'filter' => ['opd_id', 'jenis_pengawasan_id', 'tahun']],
+        'rincian-kerugian' => ['menu' => 'Rincian Kerugian (1.3)', 'filter' => ['opd_id', 'jenis_pengawasan_id', 'tahun']],
         'rekapitulasi-1' => ['menu' => 'Data Rekapitulasi 1 (1.4)', 'filter' => ['tahun', 'semester']],
         'rekapitulasi-2' => ['menu' => 'Data Rekapitulasi 2 (1.5)', 'filter' => []],
         'kerugian-negara-daerah' => ['menu' => 'Temuan Kerugian Negara & Daerah (1.6)', 'filter' => ['tahun']],
@@ -124,7 +124,7 @@ class LaporanInspektorat implements PenyusunLaporan
     {
         $semester = [1 => 'SEMESTER I ', 2 => 'SEMESTER II '][$filter['semester'] ?? 1] ?? '';
 
-        return $semester.'TAHUN '.($filter['tahun'] ?? '');
+        return $semester.(isset($filter['tahun']) ? 'TAHUN '.$filter['tahun'] : 'SEMUA TAHUN');
     }
 
     /**
@@ -156,21 +156,15 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * Pilihan dropdown filter (Nomor ST & Nomor LHP diambil dari LHP Setuju pada tahun terpilih).
+     * Pilihan dropdown filter laporan Inspektorat.
      *
      * @return array<string, mixed>
      */
     public function pilihanFilter(?int $tahun): array
     {
-        $lhpTahunIni = LhpInspektorat::query()
-            ->where('status', LhpInspektorat::STATUS_SETUJU)
-            ->when($tahun, fn ($query) => $query->where('tahun_pemeriksaan', $tahun));
-
         return [
             'opd_id' => Opd::orderBy('kode')->get()->pluck('kode_nama', 'id'),
             'jenis_pengawasan_id' => JenisPengawasan::orderBy('id')->pluck('name', 'id'),
-            'nomor_lhp' => (clone $lhpTahunIni)->orderBy('nomor_lhp')->distinct()->pluck('nomor_lhp', 'nomor_lhp'),
-            'nomor_st' => (clone $lhpTahunIni)->orderBy('nomor_st')->distinct()->pluck('nomor_st', 'nomor_st'),
             'tahun' => collect(range(now()->year, 2014))->mapWithKeys(fn (int $tahun): array => [$tahun => $tahun]),
             'semester' => collect([1 => 'Semester I', 2 => 'Semester II', 0 => 'Setahun']),
         ];
@@ -206,7 +200,7 @@ class LaporanInspektorat implements PenyusunLaporan
             'ringkasan' => [
                 'APARAT PENGAWASAN FUNGSIONAL : '.self::INSTANSI,
                 'PROVINSI : KALIMANTAN TIMUR',
-                ...$this->ringkasanFilter($filter, ['tahun', 'jenis_pengawasan_id', 'opd_id', 'nomor_st', 'nomor_lhp']),
+                ...$this->ringkasanFilter($filter, ['tahun', 'jenis_pengawasan_id', 'opd_id']),
             ],
             'data' => [
                 'grup' => $grup,
@@ -267,7 +261,7 @@ class LaporanInspektorat implements PenyusunLaporan
 
         return [
             'judul' => ['RINCIAN KERUGIAN', self::INSTANSI],
-            'ringkasan' => $this->ringkasanFilter($filter, ['tahun', 'jenis_pengawasan_id', 'opd_id', 'nomor_lhp']),
+            'ringkasan' => $this->ringkasanFilter($filter, ['tahun', 'jenis_pengawasan_id', 'opd_id']),
             'data' => ['grup' => $grup],
         ];
     }
@@ -290,7 +284,10 @@ class LaporanInspektorat implements PenyusunLaporan
                 return ($rekomendasi ? $this->jenisKerugian($rekomendasi) : null) ?? $jenisCadangan;
             };
 
-            return $temuan->penanggungJawabs->map(fn (LhpInspektoratPenanggungJawab $penanggungJawab): array => [
+            // Penanggung jawab rekomendasi Administrasi tidak bernilai rupiah, jadi bukan baris kerugian.
+            return $temuan->penanggungJawabs->reject(
+                fn (LhpInspektoratPenanggungJawab $penanggungJawab): bool => $rekomendasiPerId->get($penanggungJawab->lhp_inspektorat_rekomendasi_id)?->jenis_rekomendasi === LhpInspektoratRekomendasi::JENIS_ADMINISTRASI,
+            )->map(fn (LhpInspektoratPenanggungJawab $penanggungJawab): array => [
                 'tpgr' => (object) [
                     'nama' => $penanggungJawab->nama,
                     'nilai' => (float) $penanggungJawab->nilai_temuan,
@@ -374,7 +371,7 @@ class LaporanInspektorat implements PenyusunLaporan
         $total = $this->ringkasKerugian($temuans);
 
         return [
-            'judul' => ['REKAPITULASI TEMUAN KERUGIAN NEGARA, DAERAH, DAN KAMPUNG', self::INSTANSI, 'TAHUN '.($filter['tahun'] ?? '')],
+            'judul' => ['REKAPITULASI TEMUAN KERUGIAN NEGARA, DAERAH, DAN KAMPUNG', self::INSTANSI, isset($filter['tahun']) ? 'TAHUN '.$filter['tahun'] : 'SEMUA TAHUN'],
             'ringkasan' => [],
             'data' => [
                 'baris' => $baris,

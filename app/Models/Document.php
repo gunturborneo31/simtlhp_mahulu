@@ -23,6 +23,7 @@ class Document extends Model
     protected $fillable = [
         'documentable_type',
         'documentable_id',
+        'lhp_inspektorat_penanggung_jawab_setoran_id',
         'document_type',
         'file_name',
         'keterangan',

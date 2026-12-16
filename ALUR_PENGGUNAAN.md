@@ -13,8 +13,8 @@ Aplikasi punya tiga peran (role). Setiap akun hanya punya satu peran, yang diatu
 | Peran | Tugas utama | Bisa mengubah data? |
 |---|---|---|
 | **Admin** | Menyiapkan aplikasi: akun pengguna, semua data master, dan panduan. Bisa juga mengerjakan semua tugas peran lain. | Ya, semuanya |
-| **Pengelola Data** | Menginput LHP Inspektorat dan LHP BPK RI, rekomendasi, dokumen, TPGR, dan Rencana Aksi. Mengajukan LHP untuk divalidasi. | Ya, data LHP saja |
-| **Verifikator** | Memeriksa LHP Inspektorat yang diajukan, lalu **Menyetujui** atau **Menolak**. | Hanya memberi keputusan validasi. Data lain hanya bisa dilihat. |
+| **Pengelola Data** | Menginput LHP Inspektorat dan LHP BPK RI, rekomendasi, penanggung jawab beserta riwayat setoran dan dokumennya, TPGR, dan Rencana Aksi. Mengajukan LHP dan setoran susulan untuk diverifikasi. | Ya, data LHP saja |
+| **Verifikator** | Memeriksa LHP Inspektorat yang diajukan dan setoran susulan, lalu **Menyetujui** atau **Menolak**. | Hanya memberi keputusan validasi. Data lain hanya bisa dilihat. |
 
 ### Menu yang terlihat per peran
 
@@ -44,7 +44,9 @@ flowchart TD
     F --> G{"VERIFIKATOR<br/>Validasi"}
     G -->|Tolak + keterangan| H["PENGELOLA DATA<br/>Perbaiki, ajukan ulang"]
     H --> G
-    G -->|Setuju| I["PENGELOLA DATA<br/>Rencana Aksi dan TPGR"]
+    G -->|Setuju| I["PENGELOLA DATA<br/>Rencana Aksi, TPGR,<br/>Setoran Susulan"]
+    I -->|setoran susulan| V{"VERIFIKATOR<br/>Verifikasi per setoran"}
+    V --> I
 
     D -->|BPK RI| J["PENGELOLA DATA<br/>Input Surat Tugas + LHP"]
     J --> K["PENGELOLA DATA<br/>Sub Objek dan Temuan"]
@@ -106,7 +108,7 @@ Untuk setiap master: klik **+ Tambah**, isi form, lalu klik **Simpan**. Ubah dat
 | Langkah | Cara |
 |---|---|
 | **Login** | Masukkan username dan password. Klik ikon mata untuk melihat password yang diketik. |
-| **Pilih Tahun Aktif** | Klik **Tahun Aktif ▾** di kanan atas, lalu pilih tahun. Daftar LHP, halaman Validasi, Dashboard, dan filter laporan mengikuti tahun ini. **LHP tahun lain tidak tampil di daftar** sampai Tahun Aktif diganti (mis. data 2019 hanya terlihat saat Tahun Aktif 2019). |
+| **Pilih Tahun Aktif** | Klik **Tahun Aktif ▾** di kanan atas, lalu pilih tahun. Daftar LHP, halaman Validasi, Dashboard, dan laporan pertama kali dibuka pada tahun ini. Daftar LHP, Validasi, dan semua laporan juga punya pilihan **Tahun** sendiri, termasuk **Semua Tahun** untuk menampilkan data seluruh tahun tanpa mengganti Tahun Aktif. |
 | **Lihat panduan** | Klik badge **PANDUAN** di kanan atas. |
 | **Cari data di tabel** | Ketik di kotak **Cari**. Jumlah baris per halaman bisa diatur. |
 | **Pakai di HP** | Ketuk tombol **☰** untuk membuka menu. |
@@ -127,6 +129,7 @@ stateDiagram-v2
     MenungguValidasi --> Tolak: Verifikator menolak (dengan keterangan)
     Tolak --> Tolak: Pengelola Data memperbaiki
     Tolak --> MenungguValidasi: Pengelola Data mengajukan ulang
+    Setuju --> Setuju: Setoran susulan diverifikasi per setoran
     Setuju --> [*]: Lanjut Rencana Aksi dan laporan
     MenungguValidasi: Menunggu Validasi
 ```
@@ -136,65 +139,49 @@ stateDiagram-v2
 | **Draft** | Ya | Pengelola Data: melengkapi, lalu **Ajukan** |
 | **Menunggu Validasi** | Tidak (terkunci) | Verifikator: **Setuju** atau **Tolak** |
 | **Tolak** | Ya | Pengelola Data: membaca keterangan, memperbaiki, lalu **Ajukan** ulang |
-| **Setuju** | Tidak (terkunci) | Pengelola Data: mengisi **Rencana Aksi**. LHP ikut masuk ke laporan. |
+| **Setuju** | Tidak (terkunci), kecuali **setoran susulan** | Pengelola Data: mengisi **Rencana Aksi** dan mengajukan **setoran susulan**. LHP ikut masuk ke laporan. |
 
 ### 5.2 Input LHP (**Pengelola Data**)
 
-Satu LHP bisa memuat **banyak temuan**, dan setiap temuan memuat **satu atau lebih rekomendasi**:
+Satu LHP bisa memuat **banyak temuan**, setiap temuan memuat **satu atau lebih rekomendasi**, dan setiap rekomendasi memiliki daftar **penanggung jawab** beserta **riwayat setorannya**:
 
 ```
 LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
  ├─ Upload LHP (beberapa file + keterangan)          ← boleh kosong
- ├─ Temuan 1 (Judul, Kode, Nilai, Penyebab)
- │   ├─ Rekomendasi 1.1
- │   ├─ Rekomendasi 1.2
- │   └─ Upload TLHP Temuan (beberapa file + keterangan) ← boleh kosong
- └─ Temuan 2
-     └─ Rekomendasi 2.1
+ └─ Temuan (Judul, Kode, Nilai Temuan, Penyebab)
+     └─ Rekomendasi (Uraian, Kode, Jenis Uang/Administrasi, Kategori, Jenis Kerugian)
+         └─ Penanggung Jawab (Nama, Nilai Temuan)
+             └─ Riwayat Setoran (Nilai Setoran + Dokumen Bukti, boleh beberapa file)
 ```
 
 1. Buka **LHP Inspektorat → Data LHP (1.1)**, lalu klik **+ Tambah LHP Baru**.
-2. Isi **data utama LHP** (cukup sekali untuk satu LHP):
-   - Nomor LHP, Tanggal LHP, Judul Laporan
-   - Pagu Anggaran, Bidang, Jenis Pengawasan, OPD
-   - Nomor dan Tanggal Surat Tugas
-3. Di kotak **Upload LHP** (sebelum temuan), unggah file tindak lanjut LHP bila ada. Boleh dikosongkan.
-   - Klik **Choose Files** lalu pilih **beberapa file sekaligus** (tahan Ctrl di Windows atau Cmd di Mac sambil memilih). Di bawah kolom tertulis jumlah file yang dipilih.
-   - Isi **Keterangan**. Keterangan berlaku untuk **semua file di baris itu**.
-   - Klik **+** untuk menambah baris bila kelompok file lain butuh keterangan berbeda, dan **×** untuk membuang baris.
-   - Keterangan tanpa file akan ditolak saat Simpan.
-4. Di kotak **Temuan 1**, isi Judul Temuan, Kode Temuan, Nilai Temuan, dan Uraian Ringkas Penyebab.
-   - Di bagian paling bawah kotak temuan ada kotak **Penanggung Jawab** (boleh dikosongkan). Klik **+ Penanggung Jawab** untuk menambah baris, lalu isi **Nama**, **Nilai Temuan**, dan **Nilai Selesai/Setoran** (Rp) setiap penanggung jawab. Nilai Selesai/Setoran boleh dikosongkan (dianggap Rp 0) dan tidak boleh melebihi Nilai Temuan-nya. **Nilai Belum terisi otomatis** = Nilai Temuan − Nilai Selesai/Setoran. Di kolom **Upload dokumen** setiap baris, unggah dokumen penanggung jawab itu: bisa **banyak file** (pilih beberapa sekaligus dengan Ctrl/Cmd, dan/atau klik **+ Tambah file**; **×** untuk membuang kotak). Isi **Keterangan** di bawah setiap kotak file; keterangan berlaku untuk semua file di kotak itu (keterangan tanpa file ditolak). Di Edit LHP, keterangan dokumen yang sudah tersimpan bisa diubah langsung di bawah nama filenya. Klik **Hapus** untuk membuang baris (beserta dokumennya).
-   - Baris **Total** menjumlah otomatis ketiga kolom nilai. Di bawahnya tertulis **Sesuai** (hijau) bila total Nilai Temuan penanggung jawab sama dengan Nilai Temuan temuan, atau **Belum sesuai** (merah) beserta kekurangan/kelebihannya.
-   - Bila daftar diisi, nominal tindak lanjut temuan terisi otomatis (tidak bisa diketik) dari total penanggung jawab: **Jumlah Nominal Selesai** = total Nilai Temuan, **Jumlah Nominal Dalam Proses** = total Nilai Selesai/Setoran, dan **Jumlah Nominal Belum Ditindaklanjuti** = total Nilai Belum. Bila semua baris penanggung jawab dihapus, ketiga kolom itu kembali diisi manual.
-   - Khusus rekomendasi **Uang**, total Nilai Temuan penanggung jawab **wajib sama dengan Nilai Temuan temuan**; form tidak bisa disimpan sebelum sesuai. Administrasi tidak ikut pemeriksaan kesesuaian ini. Daftar ini juga bisa diubah lewat **Edit LHP** dan tampil di halaman **Detail** setiap temuan.
-5. Di tabel **Rekomendasi** di dalam kotak temuan tersebut, isi minimal satu baris:
-   - Uraian Rekomendasi, Kode Rekomendasi, **Jenis Rekomendasi** (Uang atau Administrasi), **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian. Untuk Administrasi, label Nilai/Rp pada input Penanggung Jawab ditampilkan sebagai Jumlah; perhitungannya tetap sama.
-   - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).
-   - Dokumen pendukung **tidak lagi diunggah di baris rekomendasi**, melainkan di kolom **Upload dokumen** pada setiap baris **Penanggung Jawab** (lihat langkah 4). Dokumen rekomendasi yang sudah tersimpan sebelumnya tetap tampil dan bisa dihapus (centang **Hapus**).
-   - Klik **+** untuk menambah baris dan ikon hapus untuk membuang baris.
-6. Masih di kotak temuan yang sama, kotak **Upload TLHP Temuan** dipakai untuk mengunggah file tindak lanjut **khusus temuan itu**. Caranya sama dengan Upload LHP: pilih beberapa file sekaligus, isi keterangan, dan klik **+** untuk baris dengan keterangan berbeda. Boleh dikosongkan.
-7. Di bagian bawah **setiap kotak temuan**, kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori rekomendasi temuan itu. Kolom ini tidak perlu diketik.
-8. Di bawahnya, masih di kotak temuan yang sama, isi **nominal (Rp) tindak lanjut temuan itu** secara manual:
-   - **Jumlah Nominal Selesai**
-   - **Jumlah Nominal Dalam Proses**
-   - **Jumlah Nominal Belum Ditindaklanjuti**
+2. Isi **data utama LHP** (cukup sekali): Nomor, Tanggal, Judul, Tahun Pemeriksaan, Pagu, Tahun Anggaran, Bidang, Jenis Pengawasan, Jumlah Laporan, dan OPD.
+3. Di kotak **Upload LHP**, unggah dokumen LHP bila ada (boleh kosong). Pilih **beberapa file sekaligus** (Ctrl/Cmd), isi **Keterangan** (berlaku untuk semua file di baris itu), dan klik **+** untuk baris dengan keterangan lain. Keterangan tanpa file ditolak.
+4. Di kotak **Temuan 1**, isi Judul Temuan, Kode Temuan, **Nilai Temuan**, dan Uraian Ringkas Penyebab.
+5. Di kartu **Rekomendasi 1**, isi Uraian Rekomendasi, Dokumen Bahan Tindak Lanjut (boleh kosong), Kode Rekomendasi, **Jenis Rekomendasi**, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
+   - **Uang**: ada nilai yang harus disetor.
+   - **Administrasi**: tindakan non-keuangan. Label kolom penanggung jawab berubah menjadi **Jumlah Temuan / Jumlah Selesai/Setoran**, dan angkanya **tidak ikut dihitung** ke nominal rupiah temuan, Akumulasi, rekap LHP, maupun Rincian Kerugian (1.3).
+6. Masih di kartu rekomendasi, isi **Penanggung Jawab**:
+   - Klik **+ Penanggung Jawab**, lalu isi **Nama** dan **Nilai Temuan**.
+   - Di kolom **Riwayat Nilai Selesai/Setoran**, isi **Nilai Setoran** yang sudah disetor (0 bila belum) dan unggah **Dokumen Bukti** (mis. STS, boleh beberapa file) beserta keterangannya. **+ Tambah file** menambah kelompok file dengan keterangan lain; **+ Tambah Setoran** mencatat setoran tahap berikutnya.
+   - **Nilai Selesai/Setoran** (total semua setoran) dan **Nilai Belum** (Nilai Temuan − Nilai Selesai/Setoran) terisi otomatis. Total setoran tidak boleh melebihi Nilai Temuan penanggung jawab.
+   - Khusus rekomendasi **Uang**: total Nilai Temuan semua penanggung jawab rekomendasi Uang dalam satu temuan **wajib sama dengan Nilai Temuan temuan**. Di bawah kartu tertulis **Sesuai** (hijau) atau **Belum sesuai** (merah, beserta selisihnya); form tidak bisa disimpan sebelum sesuai.
+7. Klik **+ Rekomendasi** untuk rekomendasi berikutnya dan **+ Temuan** untuk temuan berikutnya. Kotak tambahan bisa dibuang dengan **Hapus Rekomendasi** / **Hapus Temuan Ini**.
+8. Di setiap temuan, jumlah rekomendasi per kategori (Selesai, Dalam Proses, Belum, TDDAS, Sisa) terisi otomatis dari Kategori. Nominal tindak lanjut juga otomatis dari penanggung jawab rekomendasi **Uang**:
+   - **Jumlah Nominal Selesai** = total Nilai Temuan penanggung jawab
+   - **Jumlah Nominal Dalam Proses** = total Nilai Selesai/Setoran
+   - **Jumlah Nominal Belum Ditindaklanjuti** = total Nilai Belum
 
-   Ketiganya boleh dikosongkan (dianggap Rp 0) dan bisa diubah lagi lewat **Ubah Temuan** di halaman Kelola Temuan & Rekomendasi selama LHP berstatus Draft atau Tolak.
+   Kotak **Akumulasi Temuan** di bawah tombol **+ Temuan** menjumlahkan semua temuan dan berubah otomatis saat Anda mengetik. **Total LHP** dihitung dari seluruh temuannya.
+9. Isi Nomor dan Tanggal ST, lalu klik **Simpan**. LHP berstatus **Draft** dan halaman **Kelola Temuan & Rekomendasi** (5.3) langsung terbuka.
 
-   > **Total LHP** (jumlah dan nominal) dihitung otomatis dari penjumlahan seluruh temuannya, dan tampil di halaman Detail serta Edit LHP.
-9. Klik **Simpan**. LHP masuk ke daftar dengan status **Draft**, dan Anda langsung dibawa ke halaman **Kelola Temuan & Rekomendasi** (5.3).
-   > **Banyak temuan sekaligus:** sebelum Simpan, klik tombol **+ Temuan** di bawah kotak temuan untuk menambah kotak Temuan 2, 3, dan seterusnya. Setiap kotak berisi temuan dan rekomendasinya sendiri. Kotak tambahan bisa dibuang dengan **Hapus Temuan Ini**. Data LHP cukup diisi sekali di bagian atas.
-   > **Akumulasi Temuan:** di bawah tombol **+ Temuan** ada kotak yang menjumlahkan semua temuan yang sedang diisi (jumlah temuan, total nilai temuan, jumlah rekomendasi per status, dan nominal tindak lanjut). Angkanya berubah otomatis saat Anda mengetik, menambah, atau menghapus temuan.
-10. Temuan yang terlupa masih bisa ditambahkan setelah disimpan di halaman tersebut. **Data LHP tidak perlu diketik ulang.**
-
-> **Menambah temuan pada LHP yang sudah ada?** Jangan klik **+ Tambah LHP Baru**. Di daftar LHP, klik tombol **+ Tambah Temuan pada LHP ini** pada baris LHP-nya (tersedia saat status Draft atau Tolak). Form temuan langsung terbuka tanpa perlu mengisi data LHP lagi.
+> **Menambah temuan pada LHP yang sudah ada?** Jangan klik **+ Tambah LHP Baru**. Klik **+ Tambah Temuan pada LHP ini** pada baris LHP-nya (status Draft atau Tolak), atau **+ Temuan** di Edit LHP. Penanggung jawab untuk temuan yang ditambahkan lewat halaman Kelola diisi melalui **Edit LHP**.
 
 > **Tips pengisian**
 > - Kolom rupiah otomatis memakai titik ribuan. Ketik `1500000`, tampil `1.500.000`.
 > - OPD dan Kode Temuan bisa dicari dengan mengetik sebagian nama atau kodenya.
 > - **Dokumen** boleh berupa PDF, JPG, PNG, Word, atau Excel. Batas ukurannya tertulis di bawah kolom unggah. File yang tipenya salah atau terlalu besar langsung ditolak saat dipilih.
-> - Kalau ada isian yang salah saat Simpan, isian lain tetap tersimpan di form, **kecuali file dokumen, file Upload LHP, dan file Upload TLHP Temuan**, yang perlu dipilih ulang.
+> - Kalau ada isian yang salah saat Simpan, isian lain tetap ada di form, **kecuali file yang dipilih**, yang perlu dipilih ulang.
 
 ### 5.3 Kelola Temuan & Rekomendasi (**Pengelola Data**, saat status Draft atau Tolak)
 Di daftar LHP, klik tombol **Kelola Temuan & Rekomendasi**. Di halaman ini:
@@ -210,11 +197,11 @@ Di daftar LHP, klik tombol **Kelola Temuan & Rekomendasi**. Di halaman ini:
 Rekap jumlah status dihitung ulang otomatis.
 
 ### 5.3a Edit LHP (**Pengelola Data**, saat status Draft atau Tolak)
-Di daftar LHP, klik **Edit**. Tampilannya **sama dengan form Tambah LHP** dan semua isi LHP langsung tampil terisi:
-- Data utama LHP, **Upload LHP**, lalu setiap **Temuan** beserta rekomendasi, **Upload TLHP Temuan**, rekap, dan nominalnya, serta kotak **Akumulasi Temuan**.
+Di daftar LHP, klik **Edit**. Tampilannya **sama dengan form Tambah LHP** dan semua isi LHP langsung tampil terisi: data utama, **Upload LHP**, setiap **Temuan** beserta kartu **Rekomendasi**, **Penanggung Jawab**, riwayat setoran dan dokumennya, serta kotak **Akumulasi Temuan**.
 - Ubah isian mana saja lalu klik **Simpan** sekali untuk menyimpan semuanya.
-- **+ Temuan** dan **+ Rekomendasi** menambah data baru. **Hapus Temuan Ini** dan tombol **×** pada rekomendasi membuang data. Untuk data yang sudah tersimpan, muncul konfirmasi dulu, dan data **baru benar-benar terhapus saat Simpan**. Menghapus rekomendasi ikut menghapus dokumen dan TPGR-nya.
-- File yang sudah tersimpan tampil di tabel. Centang **Hapus** untuk membuangnya saat Simpan. Dokumen rekomendasi juga bisa lebih dari satu: file yang dipilih **ditambahkan** ke dokumen yang sudah ada, dan centang **Hapus** di samping dokumen lama untuk membuangnya. Di halaman Kelola, dokumen rekomendasi dihapus lewat tombol **Hapus** di sampingnya.
+- Klik **+ Tambah Setoran** pada penanggung jawab untuk mencatat setoran baru beserta dokumen buktinya; Nilai Belum berkurang otomatis.
+- File yang sudah tersimpan tampil di bawah kotak unggah. Centang **Hapus** untuk membuangnya saat Simpan; keterangannya bisa diubah langsung.
+- **+ Temuan**, **+ Rekomendasi**, dan **+ Penanggung Jawab** menambah data baru. **Hapus Temuan Ini**, **Hapus Rekomendasi**, dan **Hapus** pada penanggung jawab/setoran membuang data beserta dokumennya. Untuk data yang sudah tersimpan muncul konfirmasi, dan data **baru benar-benar terhapus saat Simpan**.
 - Setiap temuan wajib memiliki minimal satu rekomendasi. Bila ada isian yang salah, perubahan Anda tetap ada di form (kecuali file yang dipilih) dan tidak ada data yang tersimpan sebagian.
 
 ### 5.4 Ajukan LHP (**Pengelola Data**)
@@ -245,11 +232,33 @@ TPGR (Tuntutan Perbendaharaan / Ganti Rugi) dicatat **per rekomendasi**.
 4. Klik **Simpan**. Data TPGR bisa diubah atau dihapus kapan saja.
 
 > Verifikator hanya bisa melihat data TPGR.
+> Nilai rekomendasi pada Matrik Temuan (1.2) dan laporan 1.4–1.7 berasal dari data TPGR. Rincian Kerugian (1.3) memakai data **Penanggung Jawab** bila ada, dan TPGR bila belum ada penanggung jawab.
 
 ### 5.8 Rencana Aksi (**Pengelola Data**, hanya untuk LHP berstatus **Setuju**)
 1. Di daftar LHP, klik tombol **Rencana Aksi** pada LHP yang sudah Setuju.
 2. Rencana aksi diisi **per temuan**. Setiap temuan punya formulir tambah dan daftarnya sendiri.
 3. Tambah, ubah, atau hapus butir rencana aksi tindak lanjut.
+
+### 5.9 Setoran Susulan (LHP berstatus **Setuju**)
+Setoran yang masuk **setelah LHP disetujui** dicatat sebagai setoran susulan. **Hanya setoran baru itu yang diverifikasi ulang**; LHP tetap berstatus Setuju dan data lain tidak divalidasi ulang.
+
+**Pengelola Data**
+1. Di daftar LHP, klik tombol hijau **Setoran Susulan** pada LHP Setuju.
+2. Pada penanggung jawab yang dimaksud, klik **+ Tambah Setoran untuk (nama)**.
+3. Isi **Nilai Setoran** (maksimal sisa yang tertulis) dan unggah **Dokumen Bukti** (wajib, boleh beberapa file) beserta keterangannya, lalu klik **Ajukan Setoran**.
+4. Setoran berstatus **Menunggu Verifikasi** dan belum mengurangi Nilai Belum. Selama menunggu atau bila ditolak, setoran bisa **Dibatalkan**.
+
+**Verifikator**
+1. Di halaman **Validasi**, kotak kuning **Setoran susulan menunggu verifikasi** mendaftar LHP yang memiliki setoran baru. Klik **Verifikasi n setoran** (atau tombol **Verifikasi Setoran Susulan** di baris LHP).
+2. Periksa nilai dan dokumen buktinya, lalu klik **Setujui**, atau isi **Keterangan** (wajib) lalu **Tolak**.
+3. Setoran yang disetujui langsung menambah Nilai Selesai/Setoran penanggung jawab, mengurangi Nilai Belum, dan memperbarui rekap LHP serta laporan.
+
+| Status setoran | Arti |
+|---|---|
+| Disetujui bersama LHP | Setoran yang diisi sebelum LHP disetujui |
+| Menunggu Verifikasi | Setoran susulan yang belum diperiksa; belum dihitung |
+| Disetujui | Diterima Verifikator dan sudah dihitung |
+| Ditolak | Tidak dihitung; alasan tertulis di bawahnya |
 
 ---
 
@@ -297,12 +306,14 @@ Semua laporan hanya untuk dilihat. Setiap laporan punya **filter** dan tombol **
 
 | Laporan | Filter |
 |---|---|
-| Matrik Temuan (1.2) | OPD, Nomor ST, Nomor LHP, Jenis Pengawasan, Tahun |
-| Rincian Kerugian (1.3) | OPD, Nomor LHP, Jenis Pengawasan, Tahun |
+| Matrik Temuan (1.2) | OPD, Jenis Pengawasan, Tahun |
+| Rincian Kerugian (1.3) | OPD, Jenis Pengawasan, Tahun |
 | Data Rekapitulasi 1 (1.4) | Tahun, Semester |
 | Data Rekapitulasi 2 (1.5) | – |
 | Temuan Kerugian Negara & Daerah (1.6) | Tahun |
 | Rekapitulasi TLHP SKPD (1.7) | OPD, Jenis Pengawasan, Tahun |
+
+Pilihan **Tahun** pada semua laporan (Inspektorat dan BPK RI) memiliki opsi **Semua Tahun**; judul laporan dan file Excel ikut bertuliskan "SEMUA TAHUN". Kolom **NAMA TPGR** pada Rincian Kerugian (1.3) berisi penanggung jawab rekomendasi **Uang**.
 
 Di halaman **Data LHP (1.1)** juga ada tombol **Download (1.3)**.
 
@@ -344,14 +355,16 @@ Pintasan ke dua laporan kerugian:
 | 1 | Kelola data master dan akun pengguna | ✅ | – | – |
 | 2 | Kelola panduan dan hak aksesnya | ✅ | – | – |
 | 3 | Input, ubah, hapus LHP Inspektorat (Draft/Tolak) | ✅ | ✅ | – |
-| 4 | Kelola temuan, rekomendasi, dan unggah dokumen | ✅ | ✅ | – |
+| 4 | Kelola temuan, rekomendasi, penanggung jawab, setoran, dan unggah dokumen | ✅ | ✅ | – |
 | 5 | Ajukan LHP Inspektorat | ✅ | ✅ | – |
 | 6 | **Setujui / Tolak** LHP Inspektorat | ✅ | – | ✅ |
-| 7 | Input TPGR | ✅ | ✅ | lihat |
-| 8 | Input Rencana Aksi (LHP Setuju) | ✅ | ✅ | lihat |
-| 9 | Input LHP BPK RI, Sub Objek, Temuan, Rekomendasi | ✅ | ✅ | lihat |
-| 10 | Lihat laporan dan Download Excel | ✅ | ✅ | ✅ |
-| 11 | Ganti Tahun Aktif, buka Panduan | ✅ | ✅ | ✅ |
+| 7 | Ajukan setoran susulan (LHP Setuju) | ✅ | ✅ | – |
+| 8 | **Setujui / Tolak** setoran susulan | ✅ | – | ✅ |
+| 9 | Input TPGR | ✅ | ✅ | lihat |
+| 10 | Input Rencana Aksi (LHP Setuju) | ✅ | ✅ | lihat |
+| 11 | Input LHP BPK RI, Sub Objek, Temuan, Rekomendasi | ✅ | ✅ | lihat |
+| 12 | Lihat laporan dan Download Excel | ✅ | ✅ | ✅ |
+| 13 | Ganti Tahun Aktif, buka Panduan | ✅ | ✅ | ✅ |
 
 ---
 
@@ -360,10 +373,12 @@ Pintasan ke dua laporan kerugian:
 | Langkah | Siapa | Kegiatan | Status LHP |
 |---|---|---|---|
 | 1 | Admin | Mengisi master (Bidang, OPD, Temuan, dll.) dan membuat akun Pengelola Data dan Verifikator | – |
-| 2 | Pengelola Data | Login, memilih Tahun Aktif, menginput data LHP dengan Temuan 1 (2 rekomendasi), lalu menambah Temuan 2 (1 rekomendasi) di Kelola Temuan & Rekomendasi | Draft |
+| 2 | Pengelola Data | Login, memilih Tahun Aktif, menginput data LHP dengan Temuan 1: rekomendasi Uang (2 penanggung jawab, setoran pertama + STS) dan rekomendasi Administrasi | Draft |
 | 3 | Pengelola Data | Mengajukan LHP | Menunggu Validasi |
 | 4 | Verifikator | Menolak dengan keterangan "Pagu anggaran belum sesuai" | Tolak |
 | 5 | Pengelola Data | Membaca keterangan, mengedit pagu, mengajukan ulang | Menunggu Validasi |
 | 6 | Verifikator | Menyetujui | Setuju |
 | 7 | Pengelola Data | Mengisi Rencana Aksi per temuan dan data TPGR | Setuju |
+| 7a | Pengelola Data | Mencatat setoran tahap 2 lewat **Setoran Susulan** | Setuju (setoran: Menunggu Verifikasi) |
+| 7b | Verifikator | Menyetujui setoran susulan; Nilai Belum dan laporan ikut berubah | Setuju |
 | 8 | Semua | Melihat Matrik Temuan, Rincian Kerugian, dan laporan lain, lalu Download Excel | Setuju |

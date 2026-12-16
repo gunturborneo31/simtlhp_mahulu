@@ -27,7 +27,7 @@ class LembarDataTemuan extends LembarAcuan
         $akhir = $this->kolom($jumlahKolom);
         $this->lebarKolom([5, 34, 14, ...array_merge(...array_fill(0, count($kelompok), [14, 20, 20, 20]))]);
 
-        foreach (['MATRIKS HASIL PEMERIKSAAN TAHUN '.($this->filter['tahun'] ?? ''), 'INSPEKTORAT KABUPATEN MAHAKAM ULU'] as $urutan => $teks) {
+        foreach (['MATRIKS HASIL PEMERIKSAAN '.(isset($this->filter['tahun']) ? 'TAHUN '.$this->filter['tahun'] : 'SEMUA TAHUN'), 'INSPEKTORAT KABUPATEN MAHAKAM ULU'] as $urutan => $teks) {
             $this->gabung('A'.($urutan + 1).":{$akhir}".($urutan + 1), $teks);
             $this->gaya('A'.($urutan + 1), ['tebal' => true, 'ukuran' => 14, 'h' => 'center', 'v' => 'bottom']);
             $this->tinggi($urutan + 1, 18);

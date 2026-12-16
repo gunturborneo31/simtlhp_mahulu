@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -82,6 +83,17 @@ class LhpInspektoratTemuan extends Model
         ]);
     }
 
+    /**
+     * Nominal tindak lanjut dari total kolom penanggung jawab rekomendasi Uang (lihat KOLOM_REKAP_TEMUAN).
+     * Penanggung jawab rekomendasi Administrasi tidak bernilai rupiah sehingga tidak ikut dijumlah.
+     */
+    public function perbaruiNominalDariPenanggungJawab(): void
+    {
+        $this->update(collect(LhpInspektoratPenanggungJawab::KOLOM_REKAP_TEMUAN)
+            ->map(fn (string $kolom) => (int) round((float) $this->penanggungJawabUang()->sum($kolom) * 100) / 100)
+            ->all());
+    }
+
     public function lhp(): BelongsTo
     {
         return $this->belongsTo(LhpInspektorat::class, 'lhp_inspektorat_id');
@@ -119,6 +131,17 @@ class LhpInspektoratTemuan extends Model
     public function penanggungJawabs(): HasMany
     {
         return $this->hasMany(LhpInspektoratPenanggungJawab::class)->orderBy('id');
+    }
+
+    /**
+     * Penanggung jawab milik rekomendasi berjenis Uang (yang nominalnya dihitung ke temuan, LHP, dan laporan).
+     */
+    public function penanggungJawabUang(): HasMany
+    {
+        return $this->penanggungJawabs()->whereHas(
+            'rekomendasi',
+            fn (Builder $query): Builder => $query->where('jenis_rekomendasi', LhpInspektoratRekomendasi::JENIS_UANG),
+        );
     }
 
     public function rencanaAksi(): HasMany

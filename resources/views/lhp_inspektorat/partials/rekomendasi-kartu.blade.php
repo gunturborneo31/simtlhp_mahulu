@@ -89,8 +89,6 @@
             </div>
         @endif
 
-        @include('lhp_inspektorat.partials.upload-tlhp', ['namaAwal' => "{$namaAwal}[tlhp]", 'idAwal' => "temuan_{$t}_rekomendasi_{$r}_tlhp", 'judul' => 'Upload TLHP', 'labelFile' => 'File TLHP'])
-
         @include('lhp_inspektorat.partials.penanggung-jawab', ['namaAwal' => "{$namaAwal}[penanggung_jawab]", 'baris' => $row['penanggung_jawab'] ?? []])
     </div>
 </div>

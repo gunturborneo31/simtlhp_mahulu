@@ -107,6 +107,10 @@ document.addEventListener('click', (event) => {
             rows.dataset.nextIndex = String(index + 1);
             rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll(placeholder, String(index)));
             rows.lastElementChild?.querySelectorAll('select[data-searchable]').forEach(pasangPilihanCari);
+            const kartuRekomendasi = rows.lastElementChild?.closest('[data-rekomendasi-kartu]');
+            if (kartuRekomendasi) {
+                perbaruiLabelJenisRekomendasi(kartuRekomendasi);
+            }
             rows.lastElementChild?.querySelector('input:not([type=hidden]), textarea, select')?.focus();
             updateRepeaterCount();
         }
@@ -130,6 +134,11 @@ function updateRepeaterCount() {
             nomor.textContent = String(urutan + 1);
         });
     });
+    document.querySelectorAll('[data-setoran]').forEach((daftar) => {
+        daftar.querySelectorAll(':scope > [data-repeater-rows] > [data-setoran-row]').forEach((baris, urutan) => {
+            baris.querySelector('[data-setoran-nomor]').textContent = String(urutan + 1);
+        });
+    });
     hitungRekapKategori();
 }
 
@@ -143,7 +152,7 @@ function perbaruiLabelJenisRekomendasi(kartu) {
     kartu.querySelectorAll('[data-pj-total-satuan]').forEach((satuan) => {
         satuan.textContent = satuan.dataset[`pjTotalSatuan${jenis}`];
     });
-    kartu.querySelectorAll('[data-pj-nilai]').forEach((input) => {
+    kartu.querySelectorAll('[data-pj-nilai], [data-pj-input-label-uang]').forEach((input) => {
         input.setAttribute('aria-label', input.dataset[`pjInputLabel${jenis}`]);
     });
 
@@ -199,7 +208,7 @@ function hitungRekapKategori() {
 /**
  * Akumulasi seluruh temuan di form Tambah/Edit LHP: jumlah temuan, total nilai temuan,
  * jumlah rekomendasi per status, dan nominal tindak lanjut. Nominal temuan yang memiliki penanggung jawab
- * = total kolom penanggung jawab (Selesai = Nilai Temuan, Dalam Proses = Nilai Selesai/Setoran, Belum = Nilai Belum);
+ * = total kolom penanggung jawab rekomendasi Uang, Administrasi tidak dihitung (Selesai = Nilai Temuan, Dalam Proses = Nilai Selesai/Setoran, Belum = Nilai Belum);
  * temuan tanpa penanggung jawab memakai nominal tersimpannya.
  */
 const KOLOM_NOMINAL_DARI_PJ = {
@@ -225,7 +234,7 @@ function hitungAkumulasiTemuan() {
             const pj = totalPerTemuan.get(blok);
             const tersimpan = JSON.parse(blok.dataset.nominalTersimpan || '{}');
             Object.entries(KOLOM_NOMINAL_DARI_PJ).forEach(([kolomTemuan, kolomPj]) => {
-                tambah(kolomTemuan, pj && pj.jumlahBaris > 0 ? pj[kolomPj] ?? 0 : Number(tersimpan[kolomTemuan]) || 0);
+                tambah(kolomTemuan, pj && pj.jumlahBaris > 0 ? pj[`${kolomPj}_uang`] ?? 0 : Number(tersimpan[kolomTemuan]) || 0);
             });
         });
 
@@ -257,17 +266,21 @@ function hitungPenanggungJawab() {
         baris.forEach((tr, urutan) => {
             tr.querySelector('[data-pj-nomor]').textContent = String(urutan + 1);
 
-            // Nilai Belum otomatis = Nilai Temuan - Nilai Selesai/Setoran; setoran tidak boleh melebihi nilai temuan.
             const nilaiTemuanBaris = parseRupiah(tr.querySelector('[data-pj-nilai="nilai_temuan"]').value);
-            const selesai = tr.querySelector('[data-pj-nilai="nilai_selesai"]');
-            const belum = nilaiTemuanBaris - parseRupiah(selesai.value);
-            tr.querySelector('[data-pj-nilai="nilai_belum"]').value = formatRupiah(belum);
-            selesai.setCustomValidity(belum < 0 ? 'Nilai Selesai/Setoran tidak boleh melebihi Nilai Temuan penanggung jawab ini.' : '');
-
-            tr.querySelectorAll('[data-pj-nilai]').forEach((input) => {
-                const angka = input.dataset.pjNilai === 'nilai_belum' ? belum : parseRupiah(input.value);
-                total[input.dataset.pjNilai] = (total[input.dataset.pjNilai] ?? 0) + angka;
+            const inputSetoran = [...tr.querySelectorAll('[data-setoran-nilai]')];
+            const nilaiSelesai = inputSetoran.reduce((jumlah, input) => jumlah + parseRupiah(input.value), 0);
+            const nilaiBelum = nilaiTemuanBaris - nilaiSelesai;
+            tr.querySelector('[data-pj-nilai="nilai_selesai"]').value = formatRupiah(nilaiSelesai);
+            tr.querySelector('[data-pj-nilai="nilai_belum"]').value = formatRupiah(nilaiBelum);
+            inputSetoran.forEach((input, index) => {
+                input.setCustomValidity(index === 0 && nilaiBelum < 0
+                    ? 'Total Nilai Selesai/Setoran tidak boleh melebihi Nilai Temuan penanggung jawab ini.'
+                    : '');
             });
+
+            total.nilai_temuan = (total.nilai_temuan ?? 0) + nilaiTemuanBaris;
+            total.nilai_selesai = (total.nilai_selesai ?? 0) + nilaiSelesai;
+            total.nilai_belum = (total.nilai_belum ?? 0) + nilaiBelum;
         });
         daftar.querySelectorAll('[data-pj-total]').forEach((keluaran) => {
             keluaran.textContent = formatRupiah(total[keluaran.dataset.pjTotal] ?? 0);
@@ -283,6 +296,8 @@ function hitungPenanggungJawab() {
             const jenisRekomendasi = daftar.closest('[data-rekomendasi-kartu]')?.querySelector('[data-jenis-rekomendasi]')?.value;
             if (jenisRekomendasi !== 'administrasi') {
                 totalTemuan.nilai_temuan_uang = (totalTemuan.nilai_temuan_uang ?? 0) + (total.nilai_temuan ?? 0);
+                totalTemuan.nilai_selesai_uang = (totalTemuan.nilai_selesai_uang ?? 0) + (total.nilai_selesai ?? 0);
+                totalTemuan.nilai_belum_uang = (totalTemuan.nilai_belum_uang ?? 0) + (total.nilai_belum ?? 0);
                 totalTemuan.jumlahBarisUang = (totalTemuan.jumlahBarisUang ?? 0) + baris.length;
                 totalTemuan.inputPertamaUang ??= baris[0]?.querySelector('[data-pj-nilai="nilai_temuan"]') ?? null;
             }

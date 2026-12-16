@@ -13,7 +13,7 @@
     $keteranganAwal ??= '';
     $teksBatas = 'Bisa beberapa file · PDF, JPG, PNG, Word, Excel · maks '.LhpInspektoratRekomendasi::batasDokumenTeks().' per file';
     $namaBerkas = fn (string $kotak) => $pakaiKeterangan ? "{$name}[{$kotak}][berkas][]" : "{$name}[]";
-    $atributInput = fn (string $kotak) => 'class="w-full text-sm" type="file" name="'.e($namaBerkas($kotak)).'" multiple data-maks-kb="'.LhpInspektoratRekomendasi::batasDokumenKb().'" accept="'
+    $atributInput = fn (string $kotak) => 'class="w-full text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded file:border file:border-sky-300 file:bg-sky-50 file:px-2 file:py-1 file:text-xs file:font-semibold file:text-sky-700 hover:file:bg-sky-100" type="file" name="'.e($namaBerkas($kotak)).'" multiple data-maks-kb="'.LhpInspektoratRekomendasi::batasDokumenKb().'" accept="'
         .collect(LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)->map(fn ($e) => '.'.$e)->implode(',').'"';
     $kelasKeterangan = 'mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-200';
 @endphp

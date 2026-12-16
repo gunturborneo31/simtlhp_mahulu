@@ -57,7 +57,7 @@
             <div class="space-y-2">
                 <p class="text-sm font-semibold text-slate-700">File TLHP Temuan tersimpan ({{ $temuanModel->berkasTlhp->count() }})</p>
                 @include('lhp_inspektorat.partials.daftar-tlhp', ['daftarBerkas' => $temuanModel->berkasTlhp, 'labelBerkas' => 'file TLHP temuan', 'bisaHapus' => false, 'pilihHapus' => true])
-                <p class="text-xs text-slate-500">File TLHP lama milik temuan. Upload TLHP baru dilakukan di setiap rekomendasi. Centang <span class="font-semibold">Hapus</span> untuk membuang file.</p>
+                <p class="text-xs text-slate-500">File TLHP lama milik temuan. Centang <span class="font-semibold">Hapus</span> untuk membuang file.</p>
             </div>
         @endif
     </div>

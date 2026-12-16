@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
@@ -54,6 +55,20 @@ class LhpInspektoratPenanggungJawab extends Model
         'nilai_belum' => 'decimal:2',
     ];
 
+    /**
+     * Nilai Selesai/Setoran = total setoran yang terhitung (lihat LhpInspektoratPenanggungJawabSetoran::scopeTerhitung),
+     * Nilai Belum = Nilai Temuan - Nilai Selesai/Setoran.
+     */
+    public function hitungUlangSetoran(): void
+    {
+        $nilaiSelesaiSen = (int) round((float) $this->setorans()->terhitung()->sum('nilai_selesai') * 100);
+
+        $this->update([
+            'nilai_selesai' => $nilaiSelesaiSen / 100,
+            'nilai_belum' => ((int) round((float) $this->nilai_temuan * 100) - $nilaiSelesaiSen) / 100,
+        ]);
+    }
+
     public function documents(): MorphMany
     {
         return $this->morphMany(Document::class, 'documentable');
@@ -65,6 +80,16 @@ class LhpInspektoratPenanggungJawab extends Model
     public function berkasDokumen(): MorphMany
     {
         return $this->documents()->where('document_type', Document::JENIS_PENANGGUNG_JAWAB)->orderBy('id');
+    }
+
+    public function berkasDokumenTanpaSetoran(): MorphMany
+    {
+        return $this->berkasDokumen()->whereNull('lhp_inspektorat_penanggung_jawab_setoran_id');
+    }
+
+    public function setorans(): HasMany
+    {
+        return $this->hasMany(LhpInspektoratPenanggungJawabSetoran::class, 'lhp_inspektorat_penanggung_jawab_id')->orderBy('id');
     }
 
     public function temuan(): BelongsTo
