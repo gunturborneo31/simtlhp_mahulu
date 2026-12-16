@@ -4,6 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 class LhpBpkRiTemuanRekomendasi extends Model
 {
@@ -95,5 +98,83 @@ class LhpBpkRiTemuanRekomendasi extends Model
     public function statusLabel(): string
     {
         return self::STATUS[$this->status] ?? $this->status;
+    }
+
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable');
+    }
+
+    /**
+     * Berkas tindak lanjut (kolom 19 Matriks Pemantauan): banyak file, masing-masing dengan keterangan.
+     */
+    public function berkasTindakLanjut(): MorphMany
+    {
+        return $this->documents()->where('document_type', Document::JENIS_TL_BPK)->orderBy('id');
+    }
+
+    /**
+     * Aturan validasi baris-baris unggahan berkas: "{prefix}.*.berkas.*" dan "{prefix}.*.keterangan".
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function aturanBerkas(string $prefix): array
+    {
+        return [
+            $prefix => ['nullable', 'array'],
+            "{$prefix}.*.berkas" => ['nullable', 'array'],
+            "{$prefix}.*.berkas.*" => ['file', 'max:'.LhpInspektoratRekomendasi::batasDokumenKb(), 'mimes:'.implode(',', LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)],
+            "{$prefix}.*.keterangan" => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    /**
+     * Simpan file dari baris-baris unggahan; keterangan baris berlaku untuk setiap file di baris itu.
+     *
+     * @param  array<int|string, array{berkas?: array<int, UploadedFile>}>  $fileBaris
+     * @param  array<int|string, array{keterangan?: ?string}>  $isianBaris
+     * @return int jumlah file yang disimpan
+     */
+    public function simpanBerkas(array $fileBaris, array $isianBaris, int $userId): int
+    {
+        $jumlah = 0;
+
+        foreach ($fileBaris as $kunci => $baris) {
+            $keterangan = trim((string) ($isianBaris[$kunci]['keterangan'] ?? '')) ?: null;
+
+            foreach ((array) ($baris['berkas'] ?? []) as $file) {
+                if (! $file instanceof UploadedFile) {
+                    continue;
+                }
+                $this->documents()->create([
+                    'document_type' => Document::JENIS_TL_BPK,
+                    'file_name' => $file->getClientOriginalName(),
+                    'keterangan' => $keterangan,
+                    'file_path' => $file->store('bpk-tindak-lanjut'),
+                    'mime_type' => $file->getClientMimeType(),
+                    'file_size' => $file->getSize(),
+                    'disk' => 'local',
+                    'created_by' => $userId,
+                ]);
+                $jumlah++;
+            }
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * Hapus berkas tindak lanjut yang rekomendasinya sudah tidak ada (terhapus bersama LHP/temuan).
+     */
+    public static function hapusBerkasYatim(): void
+    {
+        Document::where('document_type', Document::JENIS_TL_BPK)
+            ->where('documentable_type', (new self)->getMorphClass())
+            ->whereNotIn('documentable_id', self::query()->select('id'))
+            ->get()
+            ->each(function (Document $berkas): void {
+                Storage::delete($berkas->file_path);
+                $berkas->delete();
+            });
     }
 }

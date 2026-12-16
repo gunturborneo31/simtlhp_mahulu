@@ -63,12 +63,13 @@
                     class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">+ Tambah</button>
             </div>
 
-            <form data-rekomendasi-baru method="POST" action="{{ route('lhp-bpk-ri.rekomendasi.store', $temuan->id) }}"
+            <form data-rekomendasi-baru method="POST" enctype="multipart/form-data" action="{{ route('lhp-bpk-ri.rekomendasi.store', $temuan->id) }}"
                 class="{{ $errors->any() && old('_baru') ? '' : 'hidden' }} mt-3 rounded-lg border border-sky-200 bg-sky-50/50 p-4">
                 @csrf
                 <input type="hidden" name="_baru" value="1">
                 <p class="mb-3 text-sm font-semibold text-slate-700">Tambah Rekomendasi</p>
                 @include('lhp_bpk_ri.partials.rekomendasi-isian', ['nilai' => old('_baru') ? old() : []])
+                @include('lhp_bpk_ri.partials.rekomendasi-berkas', ['berkas' => collect(), 'idAwal' => 'berkas_baru', 'pakaiOld' => (bool) old('_baru')])
                 <div class="mt-3 flex justify-end">
                     <button type="submit" class="rounded-lg bg-green-500 px-5 py-2 text-sm font-semibold text-white hover:bg-green-600">Simpan</button>
                 </div>
@@ -77,7 +78,7 @@
 
         <div class="mt-4 space-y-3">
             @forelse ($temuan->rekomendasis as $rekomendasi)
-                <form method="POST" action="{{ route('lhp-bpk-ri.rekomendasi.update', [$temuan->id, $rekomendasi->id]) }}"
+                <form method="POST" enctype="multipart/form-data" action="{{ route('lhp-bpk-ri.rekomendasi.update', [$temuan->id, $rekomendasi->id]) }}"
                     class="rounded-lg border border-slate-200 p-4">
                     @csrf
                     @method('PUT')
@@ -90,6 +91,7 @@
                         ...collect(['nilai_rekomendasi', 'nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran'])
                             ->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
                     ]])
+                    @include('lhp_bpk_ri.partials.rekomendasi-berkas', ['berkas' => $rekomendasi->berkasTindakLanjut, 'idAwal' => 'berkas_'.$rekomendasi->id, 'pakaiOld' => false])
                     @if ($bisaKelola)
                         <div class="mt-3 flex justify-end gap-2">
                             <button type="button" title="Hapus"

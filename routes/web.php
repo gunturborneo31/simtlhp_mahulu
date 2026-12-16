@@ -94,6 +94,7 @@ Route::prefix('lhp-bpk-ri')->name('lhp-bpk-ri.')->middleware('auth')->group(func
     Route::get('/', [LhpBpkRiController::class, 'index'])->name('index');
     Route::get('lhp/{lhpId}/sub-objek', [LhpBpkRiController::class, 'subObjek'])->name('sub-objek');
     Route::get('temuan/{temuanId}/rekomendasi', [LhpBpkRiRekomendasiController::class, 'index'])->name('rekomendasi.index');
+    Route::get('berkas/{dokumenId}', [LhpBpkRiRekomendasiController::class, 'unduhBerkas'])->name('berkas.unduh');
 
     Route::middleware('role:Admin,Pengelola Data')->group(function () {
         Route::get('create', [LhpBpkRiController::class, 'create'])->name('create');

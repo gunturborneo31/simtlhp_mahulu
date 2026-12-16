@@ -58,7 +58,7 @@
             </div>
         @endif
 
-        <form method="POST" class="mt-5 space-y-4" @unless ($isEdit) data-matriks-form @endunless
+        <form method="POST" class="mt-5 space-y-4" @unless ($isEdit) data-matriks-form enctype="multipart/form-data" @endunless
             action="{{ $isEdit ? route('lhp-bpk-ri.update', $st->id) : route('lhp-bpk-ri.store') }}">
             @csrf
             @if ($isEdit)
@@ -186,7 +186,7 @@
                     </div>
 
                     <div class="overflow-x-auto p-3">
-                        <table data-matriks-tabel class="w-full min-w-[2000px] border-collapse text-xs">
+                        <table data-matriks-tabel class="w-full min-w-[2300px] border-collapse text-xs">
                             <colgroup>
                                 <col class="w-10"><col class="w-56"><col class="w-10"><col class="w-32">
                                 <col class="w-80"><col class="w-10"><col class="w-32">
@@ -194,7 +194,7 @@
                                 <col class="w-80">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
-                                <col class="w-64"><col class="w-32"><col class="w-14">
+                                <col class="w-64"><col class="w-32"><col class="w-72"><col class="w-14">
                             </colgroup>
                             <thead class="bg-slate-100 text-slate-700">
                                 <tr>
@@ -206,6 +206,7 @@
                                     <th colspan="8" class="{{ $th }}">Hasil Pemantauan Tindak Lanjut</th>
                                     <th rowspan="3" class="{{ $th }}">Kesimpulan</th>
                                     <th rowspan="3" class="{{ $th }}">Nilai Penyerahan aset atau penyetoran uang ke kas negara/daerah</th>
+                                    <th rowspan="3" class="{{ $th }}">Berkas Tindak Lanjut &amp; Keterangan</th>
                                     <th rowspan="4" class="{{ $th }} bg-slate-200">Aksi</th>
                                 </tr>
                                 <tr>
@@ -222,7 +223,7 @@
                                     @endforeach
                                 </tr>
                                 <tr class="font-normal">
-                                    @foreach (range(1, 18) as $nomorKolom)
+                                    @foreach (range(1, 19) as $nomorKolom)
                                         <th class="{{ $th }} font-normal italic text-slate-500">{{ $nomorKolom }}</th>
                                         @if ($nomorKolom === 7)
                                             {{-- Kolom tambahan (tidak ada di Lampiran 1), penomoran 1-18 tetap mengikuti Excel. --}}
@@ -233,7 +234,7 @@
                             </thead>
                             <tbody data-matriks-kosong>
                                 <tr>
-                                    <td colspan="20" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
+                                    <td colspan="21" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
                                 </tr>
                             </tbody>
                             @foreach ($barisTemuan as $t => $row)
@@ -256,6 +257,7 @@
                                     @endforeach
                                     <td class="{{ $kosong }}"></td>
                                     <td data-jumlah="penyetoran" class="{{ $kosong }} text-right"></td>
+                                    <td class="{{ $kosong }}"></td>
                                     <td class="{{ $kosong }}"></td>
                                 </tr>
                             </tfoot>

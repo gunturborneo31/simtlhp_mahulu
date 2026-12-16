@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
 use App\Models\LhpBpkRiTemuanRekomendasi;
@@ -11,6 +12,7 @@ use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -451,5 +453,91 @@ class LhpBpkRiTest extends TestCase
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))->assertDontSee('[opd_id]" required', false);
         $st = LhpBpkRi::firstOrFail();
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertSee('[opd_id]" required', false);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadMatriksDenganBerkas(): array
+    {
+        $matriks = [
+            '5' => ['lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '1.000', 'rekomendasi' => [
+                '2' => ['uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000'],
+            ]],
+        ];
+
+        return $this->payload([
+            'matriks' => json_encode($matriks),
+            'berkas_matriks' => ['5' => ['2' => [
+                0 => ['berkas' => [UploadedFile::fake()->create('sts.pdf', 50, 'application/pdf'), UploadedFile::fake()->image('foto.jpg')], 'keterangan' => 'Bukti setor STS'],
+                3 => ['berkas' => [UploadedFile::fake()->create('surat.docx', 20)], 'keterangan' => ''],
+            ]]],
+        ]);
+    }
+
+    public function test_kolom_19_matriks_menyimpan_banyak_berkas_dengan_keterangan(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas())
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('lhp-bpk-ri.index'));
+
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::where('uraian_rekomendasi', 'Setor kekurangan')->firstOrFail();
+        $berkas = $rekomendasi->berkasTindakLanjut()->get();
+        $this->assertSame(['sts.pdf', 'foto.jpg', 'surat.docx'], $berkas->pluck('file_name')->all());
+        $this->assertSame(['Bukti setor STS', 'Bukti setor STS', null], $berkas->pluck('keterangan')->all());
+        $berkas->each(fn (Document $dokumen) => Storage::disk('local')->assertExists($dokumen->file_path));
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.rekomendasi.index', $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id))
+            ->assertOk()
+            ->assertSee('sts.pdf')
+            ->assertSee('Bukti setor STS')
+            ->assertSee(route('lhp-bpk-ri.berkas.unduh', $berkas[0]->id));
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.berkas.unduh', $berkas[0]->id))
+            ->assertOk()
+            ->assertDownload('sts.pdf');
+    }
+
+    public function test_kolom_19_menolak_jenis_berkas_yang_tidak_diizinkan(): void
+    {
+        $payload = $this->payloadMatriksDenganBerkas();
+        $payload['berkas_matriks']['5']['2'][0]['berkas'] = [UploadedFile::fake()->create('virus.exe', 10)];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $payload)
+            ->assertSessionHasErrors('berkas_matriks.5.2.0.berkas.0');
+
+        $this->assertSame(0, LhpBpkRiTemuanRekomendasi::count());
+    }
+
+    public function test_berkas_rekomendasi_bisa_ditambah_dihapus_dan_ikut_terhapus_bersama_lhp(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $hapus = $rekomendasi->berkasTindakLanjut()->firstOrFail();
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.rekomendasi.update', [$rekomendasi->lhp_bpk_ri_sub_objek_temuan_id, $rekomendasi->id]), [
+                'uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000', 'status' => 'sesuai',
+                'berkas' => [['berkas' => [UploadedFile::fake()->create('bukti-baru.pdf', 10, 'application/pdf')], 'keterangan' => 'Bukti tambahan']],
+                'hapus_berkas' => [$hapus->id],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $nama = $rekomendasi->berkasTindakLanjut()->pluck('keterangan', 'file_name')->all();
+        $this->assertSame(['foto.jpg' => 'Bukti setor STS', 'surat.docx' => null, 'bukti-baru.pdf' => 'Bukti tambahan'], $nama);
+        Storage::disk('local')->assertMissing($hapus->file_path);
+
+        $jalur = $rekomendasi->berkasTindakLanjut()->pluck('file_path');
+        $this->actingAs($this->pengelola)->delete(route('lhp-bpk-ri.destroy', $rekomendasi->temuan->subObjek->lhp->lhp_bpk_ri_id));
+
+        $this->assertSame(0, Document::where('document_type', Document::JENIS_TL_BPK)->count());
+        $jalur->each(fn (string $path) => Storage::disk('local')->assertMissing($path));
     }
 }

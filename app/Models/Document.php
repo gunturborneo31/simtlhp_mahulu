@@ -11,6 +11,9 @@ class Document extends Model
     /** Jenis dokumen untuk kumpulan berkas "Upload LHP" pada LHP Inspektorat. */
     public const JENIS_TLHP = 'tlhp';
 
+    /** Jenis dokumen untuk berkas tindak lanjut rekomendasi BPK RI (kolom 19 Matriks Pemantauan). */
+    public const JENIS_TL_BPK = 'tl_bpk';
+
     protected $fillable = [
         'documentable_type',
         'documentable_id',

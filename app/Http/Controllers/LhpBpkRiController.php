@@ -47,7 +47,7 @@ class LhpBpkRiController extends Controller
     {
         $this->bukaMatriks($request);
 
-        $rules = [...$this->rules(), ...$this->rulesMatriks($request)];
+        $rules = [...$this->rules(), ...$this->rulesMatriks($request), ...LhpBpkRiTemuanRekomendasi::aturanBerkas('berkas_matriks.*.*')];
         foreach (['nomor_st', 'tanggal_st', 'tanggal_mulai_st', 'tanggal_berakhir_st', 'perihal_surat_tugas'] as $kolom) {
             $rules[$kolom][0] = 'nullable';
         }
@@ -61,7 +61,7 @@ class LhpBpkRiController extends Controller
 
             $this->sinkronAnggota($st, $data['anggota'] ?? []);
             $lhpPerBaris = $this->sinkronLhp($st, $data['lhp']);
-            $this->simpanMatriks($lhpPerBaris, $data['temuan'] ?? []);
+            $this->simpanMatriks($lhpPerBaris, $data['temuan'] ?? [], $request);
         });
 
         return redirect()->route('lhp-bpk-ri.index')
@@ -107,6 +107,8 @@ class LhpBpkRiController extends Controller
             $this->sinkronLhp($st, $data['lhp']);
         });
 
+        LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
+
         return redirect()->route('lhp-bpk-ri.index')
             ->with('success', 'Data LHP BPK RI berhasil diubah!');
     }
@@ -114,6 +116,7 @@ class LhpBpkRiController extends Controller
     public function destroy(int $id): RedirectResponse
     {
         LhpBpkRi::findOrFail($id)->delete();
+        LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
 
         return redirect()->route('lhp-bpk-ri.index')
             ->with('success', 'Data LHP BPK RI berhasil dihapus!');
@@ -168,6 +171,8 @@ class LhpBpkRiController extends Controller
 
             $lhp->subObjeks()->whereNotIn('id', $dipertahankan)->delete();
         });
+
+        LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
 
         return redirect()->route('lhp-bpk-ri.sub-objek', $lhp->id)
             ->with('success', 'Data Sub Objek Pemeriksaan berhasil disimpan!');
@@ -363,6 +368,8 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.nilai_rekomendasi' => 'Nilai Rekomendasi',
             'temuan.*.rekomendasi.*.status' => 'Hasil Pemantauan',
             'temuan.*.rekomendasi.*.opd_id' => 'OPD Penanggung Jawab',
+            'berkas_matriks.*.*.*.berkas.*' => 'Berkas Tindak Lanjut',
+            'berkas_matriks.*.*.*.keterangan' => 'Keterangan Berkas',
         ];
     }
 
@@ -373,11 +380,11 @@ class LhpBpkRiController extends Controller
      * @param  array<int|string, LhpBpkRiLhp>  $lhpPerBaris
      * @param  array<int, array<string, mixed>>  $barisTemuan
      */
-    private function simpanMatriks(array $lhpPerBaris, array $barisTemuan): void
+    private function simpanMatriks(array $lhpPerBaris, array $barisTemuan, Request $request): void
     {
         $subObjekPerLhp = [];
 
-        foreach ($barisTemuan as $baris) {
+        foreach ($barisTemuan as $kunciTemuan => $baris) {
             $lhp = $lhpPerBaris[$baris['lhp']];
 
             $subObjekPerLhp[$lhp->id] ??= $lhp->subObjeks()->create(['nama_sub_objek' => 'Matriks Pemantauan Tindak Lanjut']);
@@ -389,18 +396,25 @@ class LhpBpkRiController extends Controller
                 'paket_pekerjaan' => '-',
             ]);
 
-            foreach ($baris['rekomendasi'] ?? [] as $rekomendasi) {
+            foreach ($baris['rekomendasi'] ?? [] as $kunciRekomendasi => $rekomendasi) {
                 $atribut = collect($rekomendasi)->only([
                     'uraian_rekomendasi', 'jumlah_rekomendasi', 'nilai_rekomendasi', 'opd_id', 'tindak_lanjut', 'kesimpulan', 'nilai_penyetoran',
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS),
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS),
                 ])->map(fn ($nilai, $kolom) => preg_match('/^(nilai|jml)_/', $kolom) ? ($nilai ?? 0) : $nilai)->all();
 
-                $temuan->rekomendasis()->create([
+                $baru = $temuan->rekomendasis()->create([
                     ...$atribut,
                     'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1,
                     'status' => $this->statusDariJml($rekomendasi),
                 ]);
+
+                // Kolom 19: berkas tindak lanjut beserta keterangannya.
+                $baru->simpanBerkas(
+                    (array) $request->file("berkas_matriks.{$kunciTemuan}.{$kunciRekomendasi}", []),
+                    (array) $request->input("berkas_matriks.{$kunciTemuan}.{$kunciRekomendasi}", []),
+                    $request->user()->id,
+                );
             }
         }
     }

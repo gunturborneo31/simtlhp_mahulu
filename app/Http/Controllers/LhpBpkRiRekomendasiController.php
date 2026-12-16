@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Document;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Rekomendasi, status tindak lanjut & rencana aksi per Temuan BPK RI.
@@ -18,7 +21,7 @@ class LhpBpkRiRekomendasiController extends Controller
 {
     public function index(int $temuanId): View
     {
-        $temuan = LhpBpkRiSubObjekTemuan::with(['subObjek.lhp.opd', 'rekomendasis' => fn ($query) => $query->orderBy('id')])
+        $temuan = LhpBpkRiSubObjekTemuan::with(['subObjek.lhp.opd', 'rekomendasis' => fn ($query) => $query->orderBy('id')->with('berkasTindakLanjut')])
             ->findOrFail($temuanId);
 
         return view('lhp_bpk_ri.rekomendasi', ['temuan' => $temuan]);
@@ -28,7 +31,11 @@ class LhpBpkRiRekomendasiController extends Controller
     {
         $temuan = LhpBpkRiSubObjekTemuan::findOrFail($temuanId);
 
-        $temuan->rekomendasis()->create($this->validasi($request));
+        $data = $this->validasi($request);
+        $this->validasiBerkas($request);
+
+        $rekomendasi = $temuan->rekomendasis()->create($data);
+        $this->simpanBerkas($rekomendasi, $request);
 
         return redirect()->route('lhp-bpk-ri.rekomendasi.index', $temuan->id)
             ->with('success', 'Data Rekomendasi BPK berhasil ditambahkan!');
@@ -38,7 +45,19 @@ class LhpBpkRiRekomendasiController extends Controller
     {
         $temuan = LhpBpkRiSubObjekTemuan::findOrFail($temuanId);
 
-        $temuan->rekomendasis()->findOrFail($rekomendasiId)->update($this->validasi($request));
+        $rekomendasi = $temuan->rekomendasis()->findOrFail($rekomendasiId);
+        $data = $this->validasi($request);
+        $this->validasiBerkas($request);
+
+        $rekomendasi->update($data);
+        $this->simpanBerkas($rekomendasi, $request);
+
+        // Berkas lama yang dicentang "Hapus" (hanya milik rekomendasi ini).
+        $rekomendasi->berkasTindakLanjut()->whereIn('id', (array) $request->input('hapus_berkas', []))->get()
+            ->each(function (Document $berkas): void {
+                Storage::delete($berkas->file_path);
+                $berkas->delete();
+            });
 
         return redirect()->route('lhp-bpk-ri.rekomendasi.index', $temuan->id)
             ->with('success', 'Data Rekomendasi BPK berhasil diubah!');
@@ -49,9 +68,36 @@ class LhpBpkRiRekomendasiController extends Controller
         $temuan = LhpBpkRiSubObjekTemuan::findOrFail($temuanId);
 
         $temuan->rekomendasis()->findOrFail($rekomendasiId)->delete();
+        LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
 
         return redirect()->route('lhp-bpk-ri.rekomendasi.index', $temuan->id)
             ->with('success', 'Data Rekomendasi BPK berhasil dihapus!');
+    }
+
+    /**
+     * Unduh satu berkas tindak lanjut rekomendasi BPK.
+     */
+    public function unduhBerkas(int $dokumenId): StreamedResponse
+    {
+        $berkas = Document::where('document_type', Document::JENIS_TL_BPK)->findOrFail($dokumenId);
+
+        abort_unless(Storage::exists($berkas->file_path), 404);
+
+        return Storage::download($berkas->file_path, $berkas->file_name);
+    }
+
+    private function validasiBerkas(Request $request): void
+    {
+        $request->validate([
+            ...LhpBpkRiTemuanRekomendasi::aturanBerkas('berkas'),
+            'hapus_berkas' => ['nullable', 'array'],
+            'hapus_berkas.*' => ['integer'],
+        ], [], ['berkas.*.berkas.*' => 'Berkas Tindak Lanjut', 'berkas.*.keterangan' => 'Keterangan Berkas']);
+    }
+
+    private function simpanBerkas(LhpBpkRiTemuanRekomendasi $rekomendasi, Request $request): void
+    {
+        $rekomendasi->simpanBerkas((array) $request->file('berkas', []), (array) $request->input('berkas', []), $request->user()->id);
     }
 
     /**

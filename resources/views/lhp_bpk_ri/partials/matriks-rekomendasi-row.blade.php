@@ -1,5 +1,5 @@
 {{--
-    Satu baris Matriks Pemantauan Tindak Lanjut (satu rekomendasi), kolom 5-18 file Excel.
+    Satu baris Matriks Pemantauan Tindak Lanjut (satu rekomendasi), kolom 5-18 file Excel, ditambah kolom 19 (berkas tindak lanjut).
     Pada baris pertama sebuah temuan ($pertama), sel temuan (kolom 1-4) ikut dirender dengan rowspan.
     $t: kunci temuan, $r: kunci rekomendasi, $row: isian rekomendasi, $temuan: isian temuan,
     $pertama: baris pertama temuan, $jumlahBaris: rowspan sel temuan.
@@ -75,6 +75,9 @@
     <td class="{{ $td }}">
         <input name="{{ $nama('nilai_penyetoran') }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="penyetoran"
             class="{{ $angka }}" value="{{ $row['nilai_penyetoran'] ?? '0' }}">
+    </td>
+    <td class="{{ $td }}">
+        @include('lhp_bpk_ri.partials.matriks-berkas', ['t' => $t, 'r' => $r])
     </td>
     <td class="border border-slate-300 bg-slate-50 px-1 py-1 align-top">
         <div class="flex flex-col items-center gap-1">
