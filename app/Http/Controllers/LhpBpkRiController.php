@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Imports\MatriksPemantauanBpkImport;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
 use App\Models\LhpBpkRiSubObjek;
+use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -41,17 +45,39 @@ class LhpBpkRiController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate($this->rules());
+        $this->bukaMatriks($request);
+
+        $data = $request->validate([...$this->rules(), ...$this->rulesMatriks($request)], [], $this->atributMatriks());
 
         DB::transaction(function () use ($data, $request): void {
             $st = LhpBpkRi::create([...$this->stAttributes($data), 'created_by' => $request->user()->id]);
 
             $this->sinkronAnggota($st, $data['anggota'] ?? []);
-            $this->sinkronLhp($st, $data['lhp']);
+            $lhpPerBaris = $this->sinkronLhp($st, $data['lhp']);
+            $this->simpanMatriks($lhpPerBaris, $data['temuan'] ?? []);
         });
 
         return redirect()->route('lhp-bpk-ri.index')
             ->with('success', 'Data LHP BPK RI berhasil ditambahkan!');
+    }
+
+    /**
+     * Baca file Matriks Pemantauan Tindak Lanjut (.xlsx) untuk mengisi tabel matriks
+     * di form tambah; belum ada yang disimpan sampai form dikirim.
+     */
+    public function imporMatriks(Request $request, MatriksPemantauanBpkImport $import): JsonResponse
+    {
+        $request->validate([
+            'file_matriks' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
+        ], [], ['file_matriks' => 'File Matriks']);
+
+        $hasil = $import->baca($request->file('file_matriks'));
+
+        if ($hasil['temuan'] === []) {
+            return response()->json(['message' => 'Tidak ada temuan yang terbaca. Pastikan file memakai format Matriks Pemantauan Tindak Lanjut (kolom 1-18).'], 422);
+        }
+
+        return response()->json($hasil);
     }
 
     public function edit(int $id): View
@@ -187,7 +213,110 @@ class LhpBpkRiController extends Controller
      */
     private function stAttributes(array $data): array
     {
-        return collect($data)->except(['anggota', 'lhp'])->all();
+        return collect($data)->except(['anggota', 'lhp', 'temuan'])->all();
+    }
+
+    /**
+     * Isian matriks dikirim sebagai satu field JSON "matriks" (oleh JS form) agar
+     * ratusan isian rekomendasi tidak terpotong batas max_input_vars PHP.
+     */
+    private function bukaMatriks(Request $request): void
+    {
+        if ($request->filled('matriks')) {
+            $temuan = json_decode((string) $request->input('matriks'), true);
+            $temuan = is_array($temuan) ? $temuan : [];
+
+            // Sama seperti middleware ConvertEmptyStringsToNull untuk isian biasa.
+            array_walk_recursive($temuan, function (&$nilai): void {
+                $nilai = is_string($nilai) && trim($nilai) === '' ? null : $nilai;
+            });
+
+            $request->merge(['temuan' => $temuan]);
+        }
+
+        $request->offsetUnset('matriks');
+
+        $this->normalisasiRupiah($request, [
+            'temuan.*.nilai_temuan',
+            'temuan.*.rekomendasi.*.nilai_rekomendasi',
+            'temuan.*.rekomendasi.*.nilai_sesuai',
+            'temuan.*.rekomendasi.*.nilai_belum_sesuai',
+            'temuan.*.rekomendasi.*.nilai_belum_ditindaklanjuti',
+            'temuan.*.rekomendasi.*.nilai_tddas',
+            'temuan.*.rekomendasi.*.nilai_penyetoran',
+        ]);
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function rulesMatriks(Request $request): array
+    {
+        $rules = [
+            'temuan' => ['nullable', 'array'],
+            'temuan.*.lhp' => ['required', Rule::in(array_map('strval', array_keys((array) $request->input('lhp', []))))],
+            'temuan.*.judul_temuan' => ['required', 'string', 'max:255'],
+            'temuan.*.nilai_temuan' => ['required', 'numeric', 'min:0'],
+            'temuan.*.rekomendasi' => ['nullable', 'array'],
+            'temuan.*.rekomendasi.*.uraian_rekomendasi' => ['required', 'string'],
+            'temuan.*.rekomendasi.*.nilai_rekomendasi' => ['required', 'numeric', 'min:0'],
+            'temuan.*.rekomendasi.*.tindak_lanjut' => ['nullable', 'string'],
+            'temuan.*.rekomendasi.*.status' => ['required', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
+            'temuan.*.rekomendasi.*.kesimpulan' => ['nullable', 'string'],
+            'temuan.*.rekomendasi.*.nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
+        ];
+
+        foreach (LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $kolom) {
+            $rules['temuan.*.rekomendasi.*.'.$kolom] = ['nullable', 'numeric', 'min:0'];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function atributMatriks(): array
+    {
+        return [
+            'temuan.*.lhp' => 'LHP Temuan',
+            'temuan.*.judul_temuan' => 'Judul Temuan',
+            'temuan.*.nilai_temuan' => 'Nilai Temuan',
+            'temuan.*.rekomendasi.*.uraian_rekomendasi' => 'Uraian Rekomendasi',
+            'temuan.*.rekomendasi.*.nilai_rekomendasi' => 'Nilai Rekomendasi',
+            'temuan.*.rekomendasi.*.status' => 'Hasil Pemantauan',
+        ];
+    }
+
+    /**
+     * Temuan dari matriks disimpan di satu Sub Objek per LHP (bisa diganti namanya
+     * di halaman Sub Objek), beserta rekomendasi & hasil pemantauannya.
+     *
+     * @param  array<int|string, LhpBpkRiLhp>  $lhpPerBaris
+     * @param  array<int, array<string, mixed>>  $barisTemuan
+     */
+    private function simpanMatriks(array $lhpPerBaris, array $barisTemuan): void
+    {
+        $subObjekPerLhp = [];
+
+        foreach ($barisTemuan as $baris) {
+            $lhp = $lhpPerBaris[$baris['lhp']];
+
+            $subObjekPerLhp[$lhp->id] ??= $lhp->subObjeks()->create(['nama_sub_objek' => 'Matriks Pemantauan Tindak Lanjut']);
+
+            $temuan = $subObjekPerLhp[$lhp->id]->temuans()->create([
+                'judul_temuan' => $baris['judul_temuan'],
+                'nilai_temuan' => $baris['nilai_temuan'],
+                'paket_pekerjaan' => '-',
+            ]);
+
+            foreach ($baris['rekomendasi'] ?? [] as $rekomendasi) {
+                $temuan->rekomendasis()->create(collect($rekomendasi)->only([
+                    'uraian_rekomendasi', 'nilai_rekomendasi', 'tindak_lanjut', 'status', 'kesimpulan', 'nilai_penyetoran',
+                    ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS),
+                ])->map(fn ($nilai, $kolom) => str_starts_with($kolom, 'nilai_') ? ($nilai ?? 0) : $nilai)->all());
+            }
+        }
     }
 
     /**
@@ -206,18 +335,20 @@ class LhpBpkRiController extends Controller
      * Baris LHP lama diperbarui (berdasarkan id milik ST ini), baris baru dibuat,
      * dan baris yang dihapus dari form ikut terhapus beserta sub objek & temuannya.
      *
-     * @param  array<int, array<string, mixed>>  $barisLhp
+     * @param  array<int|string, array<string, mixed>>  $barisLhp
+     * @return array<int|string, LhpBpkRiLhp> LHP tersimpan per kunci baris form.
      */
-    private function sinkronLhp(LhpBpkRi $st, array $barisLhp): void
+    private function sinkronLhp(LhpBpkRi $st, array $barisLhp): array
     {
-        $dipertahankan = [];
+        $lhpPerBaris = [];
 
-        foreach ($barisLhp as $baris) {
-            $lhp = $this->simpanBaris($st->lhps(), $baris['id'] ?? null, collect($baris)->except('id')->all());
-            $dipertahankan[] = $lhp->id;
+        foreach ($barisLhp as $kunci => $baris) {
+            $lhpPerBaris[$kunci] = $this->simpanBaris($st->lhps(), $baris['id'] ?? null, collect($baris)->except('id')->all());
         }
 
-        $st->lhps()->whereNotIn('id', $dipertahankan)->delete();
+        $st->lhps()->whereNotIn('id', collect($lhpPerBaris)->pluck('id'))->delete();
+
+        return $lhpPerBaris;
     }
 
     /**

@@ -19,6 +19,18 @@ class LhpBpkRiTemuanRekomendasi extends Model
         'tddas' => 'Tidak Dapat Ditindaklanjuti dengan Alasan yang Sah',
     ];
 
+    /**
+     * Kolom nilai hasil pemantauan per status (Matriks Pemantauan Tindak Lanjut, kolom 10/12/14/16).
+     *
+     * @var array<string, string>
+     */
+    public const KOLOM_NILAI_STATUS = [
+        'sesuai' => 'nilai_sesuai',
+        'belum_sesuai' => 'nilai_belum_sesuai',
+        'belum_ditindaklanjuti' => 'nilai_belum_ditindaklanjuti',
+        'tddas' => 'nilai_tddas',
+    ];
+
     protected $table = 'lhp_bpk_ri_temuan_rekomendasis';
 
     protected $fillable = [
@@ -27,6 +39,12 @@ class LhpBpkRiTemuanRekomendasi extends Model
         'nilai_rekomendasi',
         'status',
         'tindak_lanjut',
+        'nilai_sesuai',
+        'nilai_belum_sesuai',
+        'nilai_belum_ditindaklanjuti',
+        'nilai_tddas',
+        'kesimpulan',
+        'nilai_penyetoran',
         'rencana_aksi',
         'waktu_pelaksanaan',
         'keterangan',
@@ -34,6 +52,11 @@ class LhpBpkRiTemuanRekomendasi extends Model
 
     protected $casts = [
         'nilai_rekomendasi' => 'decimal:2',
+        'nilai_sesuai' => 'decimal:2',
+        'nilai_belum_sesuai' => 'decimal:2',
+        'nilai_belum_ditindaklanjuti' => 'decimal:2',
+        'nilai_tddas' => 'decimal:2',
+        'nilai_penyetoran' => 'decimal:2',
     ];
 
     public function temuan(): BelongsTo

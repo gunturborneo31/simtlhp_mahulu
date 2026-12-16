@@ -84,7 +84,7 @@
             </div>
         @endif
 
-        <h3 class="mt-6 font-semibold text-slate-800">Upload TLHP</h3>
+        <h3 class="mt-6 font-semibold text-slate-800">Upload LHP</h3>
         <div class="mt-3">
             @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp])
         </div>
@@ -105,6 +105,10 @@
                     </dl>
                     <div class="mt-2">
                         @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
+                    </div>
+                    <div class="mt-3">
+                        <p class="mb-1 text-sm font-semibold text-slate-700">Upload TLHP Temuan ({{ $temuan->berkasTlhp->count() }})</p>
+                        @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'daftarBerkas' => $temuan->berkasTlhp, 'labelBerkas' => 'file TLHP temuan'])
                     </div>
                 </div>
                 <div class="overflow-x-auto">

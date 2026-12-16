@@ -21,6 +21,10 @@
         ])->all()
         : []) ?: [[]];
     $indexBerikutnya = fn (array $baris): int => max(array_map('intval', array_keys($baris))) + 1;
+
+    // Matriks Pemantauan Tindak Lanjut (hanya saat tambah): temuan → rekomendasi per LHP.
+    $barisTemuan = $isEdit ? [] : (array) old('temuan', []);
+    $pilihanLhp = collect($barisLhp)->map(fn ($lhp, $kunci) => ($lhp['nomor_lhp'] ?? '') ?: 'LHP baris '.((int) $kunci + 1))->all();
 @endphp
 
 @section('title', ($isEdit ? 'Edit' : 'Tambah') . ' LHP BPK RI')
@@ -54,7 +58,7 @@
             </div>
         @endif
 
-        <form method="POST" class="mt-5 space-y-4"
+        <form method="POST" class="mt-5 space-y-4" @unless ($isEdit) data-matriks-form @endunless
             action="{{ $isEdit ? route('lhp-bpk-ri.update', $st->id) : route('lhp-bpk-ri.store') }}">
             @csrf
             @if ($isEdit)
@@ -150,6 +154,42 @@
                     <p class="px-3 pb-2 text-xs text-amber-600">Menghapus baris LHP yang sudah tersimpan juga menghapus Sub Objek dan Temuan di dalamnya.</p>
                 @endif
             </div>
+
+            @unless ($isEdit)
+                <div data-repeater data-repeater-placeholder="__T__" data-matriks
+                    data-impor-url="{{ route('lhp-bpk-ri.impor-matriks') }}" class="rounded-lg border border-slate-200">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-700">Matriks Pemantauan Tindak Lanjut <span class="font-normal text-slate-500">(opsional)</span></p>
+                            <p class="text-xs text-slate-500">Temuan, rekomendasi, tindak lanjut, hasil pemantauan, kesimpulan dan nilai setor, mengikuti format Lampiran 1.</p>
+                        </div>
+                        <button type="button" data-repeater-add
+                            class="rounded-lg bg-green-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-600">+ Tambah Temuan</button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
+                        <label for="file_matriks" class="text-xs font-semibold text-slate-600">Isi dari file Excel (.xlsx):</label>
+                        <input id="file_matriks" type="file" accept=".xlsx,.xls" data-matriks-file
+                            class="text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold">
+                        <button type="button" data-matriks-impor
+                            class="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50">Baca File</button>
+                        <p data-matriks-pesan class="text-xs"></p>
+                    </div>
+
+                    <div data-repeater-rows data-next-index="{{ $barisTemuan ? $indexBerikutnya($barisTemuan) : 0 }}" class="space-y-3 p-3">
+                        <p class="hidden rounded-lg border border-dashed border-slate-300 py-4 text-center text-xs font-semibold text-slate-400 only:block">--- Belum Ada Temuan ----</p>
+                        @foreach ($barisTemuan as $t => $row)
+                            @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => $t, 'row' => $row])
+                        @endforeach
+                    </div>
+
+                    <template data-repeater-template>
+                        @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => '__T__', 'row' => []])
+                    </template>
+
+                    <div data-matriks-jumlah class="border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"></div>
+                </div>
+            @endunless
 
             <div class="flex justify-end">
                 <button type="submit"

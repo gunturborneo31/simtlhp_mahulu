@@ -54,14 +54,14 @@
         @endif
 
         <section id="upload-tlhp" class="mt-6 space-y-3 rounded-xl border border-slate-200 p-4">
-            <h3 class="font-semibold text-slate-800">File Upload TLHP ({{ $lhp->berkasTlhp->count() }})</h3>
+            <h3 class="font-semibold text-slate-800">File Upload LHP ({{ $lhp->berkasTlhp->count() }})</h3>
             @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'bisaHapus' => true])
 
             <form method="POST" enctype="multipart/form-data" action="{{ route('lhp-inspektorat.tlhp.store', $lhp->id) }}" class="space-y-3">
                 @csrf
                 <input type="hidden" name="_form" value="tlhp">
                 @include('lhp_inspektorat.partials.upload-tlhp', ['pakaiOld' => $formAktif === 'tlhp'])
-                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Unggah File TLHP</button>
+                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Unggah File LHP</button>
             </form>
         </section>
 
@@ -104,6 +104,26 @@
                         @endif
 
                         @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
+
+                        @php
+                            $formTlhpTemuan = 'tlhp-temuan-'.$temuan->id;
+                        @endphp
+                        <div data-tlhp-temuan="{{ $temuan->id }}" class="space-y-2 rounded-lg border border-emerald-200 p-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h4 class="text-sm font-semibold text-slate-800">File TLHP Temuan {{ $loop->iteration }} ({{ $temuan->berkasTlhp->count() }})</h4>
+                                <button type="button" data-show-target="[data-upload-tlhp-temuan='{{ $temuan->id }}']"
+                                    class="rounded-lg border border-emerald-500 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">+ Upload TLHP Temuan {{ $loop->iteration }}</button>
+                            </div>
+                            @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'daftarBerkas' => $temuan->berkasTlhp, 'labelBerkas' => 'file TLHP temuan', 'bisaHapus' => true])
+                            <form data-upload-tlhp-temuan="{{ $temuan->id }}" method="POST" enctype="multipart/form-data"
+                                action="{{ route('lhp-inspektorat.temuan.tlhp.store', [$lhp->id, $temuan->id]) }}"
+                                class="{{ $formAktif === $formTlhpTemuan ? '' : 'hidden' }} space-y-3">
+                                @csrf
+                                <input type="hidden" name="_form" value="{{ $formTlhpTemuan }}">
+                                @include('lhp_inspektorat.partials.upload-tlhp', ['pakaiOld' => $formAktif === $formTlhpTemuan, 'idAwal' => 'temuan_'.$temuan->id.'_tlhp', 'judul' => 'Upload TLHP Temuan '.$loop->iteration, 'labelFile' => 'File TLHP'])
+                                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Unggah File TLHP</button>
+                            </form>
+                        </div>
 
                         @if ($temuan->rekomendasis->isEmpty())
                             <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">Temuan ini belum memiliki rekomendasi. LHP baru bisa diajukan bila setiap temuan memiliki minimal satu rekomendasi.</p>
@@ -258,6 +278,8 @@
                 <template data-repeater-template>
                     @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => '__INDEX__', 'row' => [], 'isFirst' => false])
                 </template>
+
+                @include('lhp_inspektorat.partials.upload-tlhp', ['pakaiOld' => $formAktif === 'temuan-baru', 'idAwal' => 'temuan_baru_tlhp', 'judul' => 'Upload TLHP Temuan', 'labelFile' => 'File TLHP'])
 
                 @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => null, 'kunci' => 'baru', 'pakaiOld' => $formAktif === 'temuan-baru', 'dinamis' => true])
 

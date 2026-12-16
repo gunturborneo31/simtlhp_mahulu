@@ -2,6 +2,7 @@
 
 import { pasangPilihanCari } from './pilihan-cari';
 import { pasangTabelData } from './tabel-data';
+import { pasangMatriksBpk } from './matriks-bpk';
 
 document.addEventListener('click', (event) => {
     const navToggle = event.target.closest('[data-nav-toggle]');
@@ -158,6 +159,36 @@ function hitungRekapKategori() {
             input.value = nilai[input.dataset.rekapJumlah] ?? 0;
         });
     });
+    hitungAkumulasiTemuan();
+}
+
+/**
+ * Akumulasi seluruh temuan di form Tambah LHP: jumlah temuan, total nilai temuan,
+ * jumlah rekomendasi per status, dan nominal tindak lanjut.
+ */
+function hitungAkumulasiTemuan() {
+    document.querySelectorAll('[data-akumulasi-temuan]').forEach((panel) => {
+        const blokTemuan = [...(panel.closest('form') ?? document).querySelectorAll('[data-blok-temuan]')].filter((blok) => !blok.closest('template'));
+        const total = { jumlah_temuan: blokTemuan.length };
+        const tambah = (kunci, angka) => {
+            total[kunci] = (total[kunci] ?? 0) + angka;
+        };
+
+        blokTemuan.forEach((blok) => {
+            blok.querySelectorAll('[data-rekap-jumlah]').forEach((input) => tambah(input.dataset.rekapJumlah, Number(input.value) || 0));
+            blok.querySelectorAll('input[data-rupiah][name]').forEach((input) => {
+                const kolom = input.name.match(/\[(nilai_[a-z_]+)\]$/)?.[1];
+                if (kolom) {
+                    tambah(kolom, parseRupiah(input.value));
+                }
+            });
+        });
+
+        panel.querySelectorAll('[data-akumulasi]').forEach((keluaran) => {
+            const angka = total[keluaran.dataset.akumulasi] ?? 0;
+            keluaran.textContent = keluaran.hasAttribute('data-akumulasi-rupiah') ? formatRupiah(angka) : String(angka);
+        });
+    });
 }
 
 // Dokumen ditolak langsung saat dipilih (tipe / ukuran), supaya isian form tidak hilang karena ditolak server.
@@ -167,7 +198,7 @@ function periksaDokumen(input) {
     const maksKb = Number(input.dataset.maksKb);
     let pesan = '';
 
-    // Input "multiple" (Upload TLHP) diperiksa per file; satu file salah membatalkan pilihan.
+    // Input "multiple" (Upload LHP) diperiksa per file; satu file salah membatalkan pilihan.
     for (const berkas of input.files ?? []) {
         const ekstensi = berkas.name.split('.').pop().toLowerCase();
         if (!diizinkan.includes(ekstensi)) {
@@ -237,12 +268,16 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-tpgr-row]').forEach(hitungSisaTpgr);
     hitungRekapKategori();
     document.querySelectorAll('table[data-datatable]').forEach(pasangTabelData);
+    pasangMatriksBpk();
     document.querySelectorAll('select[data-searchable]').forEach(pasangPilihanCari);
 });
 
 document.addEventListener('input', (event) => {
     if (event.target.matches('[data-rupiah]')) {
         formatInputRupiah(event.target);
+        if (event.target.closest('[data-blok-temuan]')) {
+            hitungAkumulasiTemuan();
+        }
     }
 
     const tpgrRow = event.target.closest('[data-tpgr-row]');

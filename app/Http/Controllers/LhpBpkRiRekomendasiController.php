@@ -59,16 +59,29 @@ class LhpBpkRiRekomendasiController extends Controller
      */
     private function validasi(Request $request): array
     {
-        $this->normalisasiRupiah($request, ['nilai_rekomendasi']);
+        $this->normalisasiRupiah($request, ['nilai_rekomendasi', 'nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran']);
 
-        return $request->validate([
+        $data = $request->validate([
             'uraian_rekomendasi' => ['required', 'string'],
             'nilai_rekomendasi' => ['required', 'numeric', 'min:0'],
             'status' => ['required', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
             'tindak_lanjut' => ['nullable', 'string'],
+            'nilai_sesuai' => ['nullable', 'numeric', 'min:0'],
+            'nilai_belum_sesuai' => ['nullable', 'numeric', 'min:0'],
+            'nilai_belum_ditindaklanjuti' => ['nullable', 'numeric', 'min:0'],
+            'nilai_tddas' => ['nullable', 'numeric', 'min:0'],
+            'kesimpulan' => ['nullable', 'string'],
+            'nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
             'rencana_aksi' => ['nullable', 'string'],
             'waktu_pelaksanaan' => ['nullable', 'string', 'max:255'],
             'keterangan' => ['nullable', 'string'],
         ]);
+
+        // Kolom nilai hasil pemantauan tidak boleh NULL di database: kosong berarti 0.
+        foreach (['nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran'] as $kolom) {
+            $data[$kolom] ??= 0;
+        }
+
+        return $data;
     }
 }

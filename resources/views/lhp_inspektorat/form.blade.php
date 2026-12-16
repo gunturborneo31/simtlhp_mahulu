@@ -145,6 +145,7 @@
                             class="rounded-lg border border-sky-500 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100">+ Temuan</button>
                         <span class="text-xs text-slate-500">Klik untuk menambah temuan lain pada LHP ini. Data LHP di atas tidak perlu diisi ulang.</span>
                     </div>
+                    @include('lhp_inspektorat.partials.akumulasi-temuan')
                     @if (old('temuan'))
                         <p class="text-xs text-amber-600">File dokumen yang sudah dipilih perlu dipilih ulang setelah ada isian yang salah.</p>
                     @endif

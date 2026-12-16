@@ -50,6 +50,8 @@
             </template>
         </div>
 
+        @include('lhp_inspektorat.partials.upload-tlhp', ['namaAwal' => "temuan[{$t}][tlhp]", 'idAwal' => "temuan_{$t}_tlhp", 'judul' => 'Upload TLHP Temuan', 'labelFile' => 'File TLHP'])
+
         @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => null, 'namaAwal' => "temuan[{$t}]", 'kunci' => 'temuan_'.$t, 'dinamis' => true])
     </div>
 </div>

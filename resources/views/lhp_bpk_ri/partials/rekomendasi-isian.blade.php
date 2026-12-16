@@ -7,7 +7,7 @@
     </div>
     <div>
         <label class="{{ $label }}">Nilai Rekomendasi (Rp) <span class="text-red-500">*</span></label>
-        <input name="nilai_rekomendasi" type="text" inputmode="numeric" autocomplete="off" data-rupiah required class="{{ $input }}"
+        <input name="nilai_rekomendasi" type="text" inputmode="decimal" autocomplete="off" required class="{{ $input }}"
             value="{{ $nilai['nilai_rekomendasi'] ?? '0' }}" @disabled(! $bisaKelola)>
     </div>
     <div>
@@ -21,6 +21,20 @@
     <div class="md:col-span-2">
         <label class="{{ $label }}">Tindak Lanjut Entitas</label>
         <textarea name="tindak_lanjut" rows="2" class="{{ $input }}" placeholder="Tindak lanjut yang sudah dilakukan entitas" @disabled(! $bisaKelola)>{{ $nilai['tindak_lanjut'] ?? '' }}</textarea>
+    </div>
+    @foreach (['nilai_sesuai' => 'Nilai Sesuai', 'nilai_belum_sesuai' => 'Nilai Belum Sesuai', 'nilai_belum_ditindaklanjuti' => 'Nilai Belum Ditindaklanjuti', 'nilai_tddas' => 'Nilai Tidak Dapat Ditindaklanjuti'] as $kolom => $teks)
+        <div>
+            <label class="{{ $label }}">{{ $teks }} (Rp)</label>
+            <input name="{{ $kolom }}" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai[$kolom] ?? '0' }}" @disabled(! $bisaKelola)>
+        </div>
+    @endforeach
+    <div class="md:col-span-3">
+        <label class="{{ $label }}">Kesimpulan</label>
+        <textarea name="kesimpulan" rows="2" class="{{ $input }}" placeholder="Kesimpulan hasil pemantauan" @disabled(! $bisaKelola)>{{ $nilai['kesimpulan'] ?? '' }}</textarea>
+    </div>
+    <div>
+        <label class="{{ $label }}">Nilai Penyerahan Aset / Setor Kas (Rp)</label>
+        <input name="nilai_penyetoran" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai['nilai_penyetoran'] ?? '0' }}" @disabled(! $bisaKelola)>
     </div>
     <div class="md:col-span-2">
         <label class="{{ $label }}">Rencana Aksi</label>

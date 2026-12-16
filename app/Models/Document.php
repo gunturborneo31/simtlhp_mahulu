@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Document extends Model
 {
-    /** Jenis dokumen untuk kumpulan berkas "Upload TLHP" pada LHP Inspektorat. */
+    /** Jenis dokumen untuk kumpulan berkas "Upload LHP" pada LHP Inspektorat. */
     public const JENIS_TLHP = 'tlhp';
 
     protected $fillable = [

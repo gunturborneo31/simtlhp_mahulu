@@ -4,7 +4,8 @@
     $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
     $input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 disabled:bg-slate-50 disabled:text-slate-700';
     $lhp = $temuan->subObjek->lhp;
-    $rupiah = fn ($nilai): string => number_format((float) $nilai, 0, ',', '.');
+    // Sen ditampilkan hanya bila ada, agar nilai dari Matriks BPK (mis. 148.705.200,96) tidak terbulatkan saat disimpan ulang.
+    $rupiah = fn ($nilai): string => number_format((float) $nilai, fmod((float) $nilai, 1) == 0 ? 0 : 2, ',', '.');
     $warnaStatus = [
         'sesuai' => 'bg-green-100 text-green-700',
         'belum_sesuai' => 'bg-yellow-100 text-yellow-700',
@@ -85,8 +86,9 @@
                         <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $warnaStatus[$rekomendasi->status] ?? '' }}">{{ $rekomendasi->statusLabel() }}</span>
                     </div>
                     @include('lhp_bpk_ri.partials.rekomendasi-isian', ['nilai' => [
-                        ...$rekomendasi->only(['uraian_rekomendasi', 'status', 'tindak_lanjut', 'rencana_aksi', 'waktu_pelaksanaan', 'keterangan']),
-                        'nilai_rekomendasi' => $rupiah($rekomendasi->nilai_rekomendasi),
+                        ...$rekomendasi->only(['uraian_rekomendasi', 'status', 'tindak_lanjut', 'kesimpulan', 'rencana_aksi', 'waktu_pelaksanaan', 'keterangan']),
+                        ...collect(['nilai_rekomendasi', 'nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran'])
+                            ->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
                     ]])
                     @if ($bisaKelola)
                         <div class="mt-3 flex justify-end gap-2">

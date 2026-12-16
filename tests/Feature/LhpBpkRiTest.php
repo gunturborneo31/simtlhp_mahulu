@@ -9,6 +9,9 @@ use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class LhpBpkRiTest extends TestCase
@@ -240,5 +243,112 @@ class LhpBpkRiTest extends TestCase
 
         $this->assertSame(2, LhpBpkRiLhp::where('tahun_pemeriksaan', 2023)->count());
         $this->actingAs($this->pengelola)->get(route('dashboard'))->assertOk()->assertSee('2 Data');
+    }
+
+    private function fileMatriks(): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray([
+            ['MATRIKS PEMANTAUAN TINDAK LANJUT'],
+            ['Laporan Hasil Pemeriksaan atas Laporan Keuangan Pemerintah Kabupaten Mahakam Ulu Tahun 2025'],
+        ], null, 'A1');
+        $sheet->fromArray(range(1, 18), null, 'A8');
+        $sheet->fromArray([1, 'Pengelolaan Pajak MBLB Belum Optimal', 1, 157656000, 'a. memproses kekurangan penerimaan', 1, 71828500, 'Data PTL 23 Juni 2026', null, 1325500, 1, '=G9-J9', null, 0, null, 0, 'Belum sesuai', '=85827500+J9'], null, 'A9');
+        $sheet->fromArray([null, null, null, null, 'b. meningkatkan pengawasan', 1, 0, 'Surat Perintah', 1], null, 'A10');
+        $sheet->fromArray([2, 'Kelebihan Pembayaran Jasa Iklan', 1, 155585650.5, 'a. menyetorkan kelebihan', 1, 0, null, null, null, null, null, 1], null, 'A11');
+        $sheet->fromArray([null, 'Jumlah', '=SUM(C9:C11)'], null, 'A12');
+
+        $path = tempnam(sys_get_temp_dir(), 'matriks').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+
+        return new UploadedFile($path, 'matriks.xlsx', null, null, true);
+    }
+
+    public function test_impor_matriks_membaca_temuan_rekomendasi_dan_hasil_pemantauan(): void
+    {
+        $respons = $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.impor-matriks'), ['file_matriks' => $this->fileMatriks()], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('judul_laporan', 'Laporan Hasil Pemeriksaan atas Laporan Keuangan Pemerintah Kabupaten Mahakam Ulu Tahun 2025')
+            ->assertJsonCount(2, 'temuan')
+            ->assertJsonCount(2, 'temuan.0.rekomendasi');
+
+        $pertama = $respons->json('temuan.0.rekomendasi.0');
+        $this->assertSame('belum_sesuai', $pertama['status']);
+        $this->assertEquals(1325500, $pertama['nilai_sesuai']);
+        $this->assertEquals(70503000, $pertama['nilai_belum_sesuai']);
+        $this->assertEquals(87153000, $pertama['nilai_penyetoran']);
+        $this->assertSame('Belum sesuai', $pertama['kesimpulan']);
+        $this->assertSame('sesuai', $respons->json('temuan.0.rekomendasi.1.status'));
+        $this->assertSame('belum_ditindaklanjuti', $respons->json('temuan.1.rekomendasi.0.status'));
+        $this->assertEquals(155585650.5, $respons->json('temuan.1.nilai_temuan'));
+    }
+
+    public function test_impor_matriks_hanya_untuk_pengelola_dan_file_excel(): void
+    {
+        $this->actingAs($this->buatUser('Verifikator'))
+            ->post(route('lhp-bpk-ri.impor-matriks'), ['file_matriks' => $this->fileMatriks()])
+            ->assertForbidden();
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.impor-matriks'), ['file_matriks' => UploadedFile::fake()->create('a.pdf', 10)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('file_matriks');
+    }
+
+    public function test_tambah_lhp_sekaligus_menyimpan_matriks_temuan(): void
+    {
+        $matriks = [
+            ['lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '157.656.000', 'rekomendasi' => [
+                ['uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '148.705.200,96', 'tindak_lanjut' => 'STS', 'status' => 'belum_sesuai',
+                    'nilai_sesuai' => '5.492.550', 'nilai_belum_sesuai' => '143.212.650,96', 'nilai_belum_ditindaklanjuti' => '0', 'nilai_tddas' => '',
+                    'kesimpulan' => 'Belum ada STS', 'nilai_penyetoran' => '5.492.550'],
+            ]],
+        ];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertRedirect(route('lhp-bpk-ri.index'));
+
+        $lhp = LhpBpkRiLhp::where('nomor_lhp', '8.B/LHP/XIX.SMD/V/2015')->firstOrFail();
+        $temuan = $lhp->subObjeks()->firstOrFail()->temuans()->firstOrFail();
+        $this->assertSame('Pajak MBLB', $temuan->judul_temuan);
+        $this->assertSame('157656000.00', $temuan->nilai_temuan);
+
+        $rekomendasi = $temuan->rekomendasis()->firstOrFail();
+        $this->assertSame('148705200.96', $rekomendasi->nilai_rekomendasi);
+        $this->assertSame('143212650.96', $rekomendasi->nilai_belum_sesuai);
+        $this->assertSame('0.00', $rekomendasi->nilai_tddas);
+        $this->assertSame('belum_sesuai', $rekomendasi->status);
+        $this->assertSame('Belum ada STS', $rekomendasi->kesimpulan);
+        $this->assertSame(0, LhpBpkRiLhp::where('nomor_lhp', '8.A/LHP/XIX.SMD/V/2015')->firstOrFail()->subObjeks()->count());
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.rekomendasi.index', $temuan->id))
+            ->assertOk()
+            ->assertSee('value="148.705.200,96"', false)
+            ->assertSee('Belum ada STS');
+    }
+
+    public function test_matriks_temuan_wajib_lengkap_dan_lhp_valid(): void
+    {
+        $matriks = [['lhp' => '9', 'judul_temuan' => '', 'nilai_temuan' => '0', 'rekomendasi' => [['uraian_rekomendasi' => '', 'nilai_rekomendasi' => '0', 'status' => 'x']]]];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasErrors(['temuan.0.lhp', 'temuan.0.judul_temuan', 'temuan.0.rekomendasi.0.uraian_rekomendasi', 'temuan.0.rekomendasi.0.status']);
+
+        $this->assertDatabaseCount('lhp_bpk_ris', 0);
+    }
+
+    public function test_form_tambah_menampilkan_matriks_tetapi_form_edit_tidak(): void
+    {
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))
+            ->assertOk()->assertSee('Matriks Pemantauan Tindak Lanjut')->assertSee('data-matriks-form', false);
+
+        $st = $this->buatSt();
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
+            ->assertOk()->assertDontSee('data-matriks-form', false);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * Satu temuan di dalam sebuah LHP Inspektorat; memiliki rekomendasi dan rencana aksinya sendiri.
@@ -92,6 +93,19 @@ class LhpInspektoratTemuan extends Model
     public function temuan(): BelongsTo
     {
         return $this->belongsTo(Temuan::class);
+    }
+
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable');
+    }
+
+    /**
+     * Kumpulan berkas "Upload TLHP" milik temuan ini.
+     */
+    public function berkasTlhp(): MorphMany
+    {
+        return $this->documents()->where('document_type', Document::JENIS_TLHP)->orderBy('id');
     }
 
     public function rekomendasis(): HasMany

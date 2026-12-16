@@ -55,6 +55,7 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
         Route::post('{id}/ajukan', [LhpInspektoratController::class, 'ajukan'])->name('ajukan');
         Route::get('{id}/temuan', [LhpInspektoratController::class, 'temuan'])->name('temuan');
         Route::post('{id}/tlhp', [LhpInspektoratController::class, 'tlhpStore'])->name('tlhp.store');
+        Route::post('{id}/temuan/{temuanId}/tlhp', [LhpInspektoratController::class, 'temuanTlhpStore'])->name('temuan.tlhp.store');
         Route::delete('{id}/tlhp/{dokumenId}', [LhpInspektoratController::class, 'tlhpDestroy'])->name('tlhp.destroy');
         Route::post('{id}/temuan', [LhpInspektoratController::class, 'temuanStore'])->name('temuan.store');
         Route::put('{id}/temuan/{temuanId}', [LhpInspektoratController::class, 'temuanUpdate'])->name('temuan.update');
@@ -97,6 +98,7 @@ Route::prefix('lhp-bpk-ri')->name('lhp-bpk-ri.')->middleware('auth')->group(func
     Route::middleware('role:Admin,Pengelola Data')->group(function () {
         Route::get('create', [LhpBpkRiController::class, 'create'])->name('create');
         Route::post('/', [LhpBpkRiController::class, 'store'])->name('store');
+        Route::post('impor-matriks', [LhpBpkRiController::class, 'imporMatriks'])->name('impor-matriks');
         Route::get('{id}/edit', [LhpBpkRiController::class, 'edit'])->name('edit');
         Route::put('{id}', [LhpBpkRiController::class, 'update'])->name('update');
         Route::delete('{id}', [LhpBpkRiController::class, 'destroy'])->name('destroy');

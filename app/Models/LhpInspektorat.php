@@ -152,7 +152,7 @@ class LhpInspektorat extends Model
     }
 
     /**
-     * Kumpulan berkas "Upload TLHP" milik LHP ini.
+     * Kumpulan berkas "Upload LHP" milik LHP ini.
      */
     public function berkasTlhp(): MorphMany
     {
