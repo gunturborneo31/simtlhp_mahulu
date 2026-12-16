@@ -9,7 +9,6 @@
     $old = fn (string $key) => old($key, $st?->{$key});
     $oldTanggal = fn (string $key) => old($key, $st?->{$key}?->format('Y-m-d'));
 
-    $barisAnggota = old('anggota', $isEdit ? $st->anggotas->pluck('nama')->all() : []) ?: [''];
     $barisLhp = old('lhp', $isEdit
         ? $st->lhps->map(fn ($lhp) => [
             'id' => $lhp->id,
@@ -22,8 +21,9 @@
         : []) ?: [[]];
     $indexBerikutnya = fn (array $baris): int => max(array_map('intval', array_keys($baris))) + 1;
 
-    // Matriks Pemantauan Tindak Lanjut (hanya saat tambah): temuan → rekomendasi per LHP.
-    $barisTemuan = $isEdit ? [] : (array) old('temuan', []);
+    // Matriks Pemantauan Tindak Lanjut: temuan → rekomendasi per LHP (Edit: diisi dari data tersimpan).
+    $barisTemuan = (array) old('temuan', $isEdit ? ($matriksTersimpan ?? []) : []);
+    $berkasTersimpan ??= collect();
     $pilihanLhp = collect($barisLhp)->map(fn ($lhp, $kunci) => ($lhp['nomor_lhp'] ?? '') ?: 'LHP baris '.((int) $kunci + 1))->all();
 @endphp
 
@@ -58,72 +58,14 @@
             </div>
         @endif
 
-        <form method="POST" class="mt-5 space-y-4" @unless ($isEdit) data-matriks-form enctype="multipart/form-data" @endunless
+        <form method="POST" class="mt-5 space-y-4" data-matriks-form enctype="multipart/form-data"
             action="{{ $isEdit ? route('lhp-bpk-ri.update', $st->id) : route('lhp-bpk-ri.store') }}">
             @csrf
             @if ($isEdit)
                 @method('PUT')
             @endif
 
-            {{-- Surat Tugas hanya diisi/diubah lewat Edit; saat Tambah datanya diambil dari LHP pertama. --}}
-            @if ($isEdit)
-            <div class="grid gap-4 md:grid-cols-4">
-                <div class="md:col-span-1">
-                    <label class="{{ $label }}" for="nomor_st">Nomor ST <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="nomor_st" name="nomor_st" type="text" required placeholder="Masukkan Nomor ST" value="{{ $old('nomor_st') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="tanggal_st">Tanggal ST <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="tanggal_st" name="tanggal_st" type="date" required value="{{ $oldTanggal('tanggal_st') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="tanggal_mulai_st">Tanggal Mulai ST <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="tanggal_mulai_st" name="tanggal_mulai_st" type="date" required value="{{ $oldTanggal('tanggal_mulai_st') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="tanggal_berakhir_st">Tanggal Berakhir ST <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="tanggal_berakhir_st" name="tanggal_berakhir_st" type="date" required value="{{ $oldTanggal('tanggal_berakhir_st') }}">
-                </div>
-            </div>
-
-            <div class="grid gap-4 md:grid-cols-2">
-                <div>
-                    <label class="{{ $label }}" for="perihal_surat_tugas">Perihal Surat Tugas <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="perihal_surat_tugas" name="perihal_surat_tugas" type="text" required placeholder="Masukkan Perihal Surat Tugas" value="{{ $old('perihal_surat_tugas') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="objek_pemeriksaan">Obyek Pemeriksaan</label>
-                    <input class="{{ $input }}" id="objek_pemeriksaan" name="objek_pemeriksaan" type="text" placeholder="Contoh: LKPD TA 2015" value="{{ $old('objek_pemeriksaan') }}">
-                </div>
-            </div>
-
-            <div class="grid gap-4 md:grid-cols-3">
-                <div>
-                    <label class="{{ $label }}" for="penanggung_jawab">Penanggung Jawab</label>
-                    <input class="{{ $input }}" id="penanggung_jawab" name="penanggung_jawab" type="text" placeholder="Masukkan Penanggung Jawab" value="{{ $old('penanggung_jawab') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="pengendali_teknis">Pengendali Teknis</label>
-                    <input class="{{ $input }}" id="pengendali_teknis" name="pengendali_teknis" type="text" placeholder="Masukkan Pengendali Teknis" value="{{ $old('pengendali_teknis') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="ketua_tim">Ketua Tim</label>
-                    <input class="{{ $input }}" id="ketua_tim" name="ketua_tim" type="text" placeholder="Masukkan Ketua Tim" value="{{ $old('ketua_tim') }}">
-                </div>
-            </div>
-
-            <div data-repeater class="rounded-lg border border-slate-200 p-3">
-                <p class="{{ $label }}">Anggota</p>
-                <div data-repeater-rows data-next-index="{{ $indexBerikutnya($barisAnggota) }}" class="space-y-2">
-                    @foreach ($barisAnggota as $index => $nama)
-                        @include('lhp_bpk_ri.partials.anggota-row', ['index' => $index, 'nama' => $nama, 'isFirst' => $loop->first])
-                    @endforeach
-                </div>
-                <template data-repeater-template>
-                    @include('lhp_bpk_ri.partials.anggota-row', ['index' => '__INDEX__', 'nama' => '', 'isFirst' => false])
-                </template>
-            </div>
-            @endif
+            {{-- Tambah & Edit memakai tampilan yang sama: data Surat Tugas diambil dari LHP pertama, tidak diisi di form. --}}
 
             <div data-repeater class="rounded-lg border border-slate-200">
                 <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
@@ -137,9 +79,6 @@
                             <tr class="text-left text-slate-600">
                                 <th class="w-48 px-2 py-2 font-semibold">Nomor LHP <span class="text-red-500">*</span></th>
                                 <th class="w-40 px-2 py-2 font-semibold">Tanggal LHP <span class="text-red-500">*</span></th>
-                                @if ($isEdit)
-                                    <th class="w-72 px-2 py-2 font-semibold">OPD Penanggung Jawab <span class="text-red-500">*</span></th>
-                                @endif
                                 <th class="px-2 py-2 font-semibold">Judul Laporan</th>
                                 <th class="w-28 px-2 py-2 font-semibold">Tahun Pemeriksaan <span class="text-red-500">*</span></th>
                                 <th class="w-14 px-2 py-2 font-semibold">Aksi</th>
@@ -156,12 +95,11 @@
                     @include('lhp_bpk_ri.partials.lhp-row', ['index' => '__INDEX__', 'row' => []])
                 </template>
                 @if ($isEdit)
-                    <p class="px-3 pb-2 text-xs text-amber-600">Menghapus baris LHP yang sudah tersimpan juga menghapus Sub Objek dan Temuan di dalamnya.</p>
+                    <p class="px-3 pb-2 text-xs text-amber-600">Menghapus baris LHP atau temuan/rekomendasi yang sudah tersimpan akan menghapusnya permanen (beserta berkasnya) saat disimpan.</p>
                 @endif
             </div>
 
-            @unless ($isEdit)
-                @php
+            @php
                     $th = 'border border-slate-300 px-1.5 py-1 text-center align-middle font-semibold';
                     $kosong = 'border border-slate-300 px-1 py-1';
                 @endphp
@@ -271,7 +209,6 @@
                         @include('lhp_bpk_ri.partials.matriks-rekomendasi-row', ['t' => '__T__', 'r' => '__R__', 'row' => [], 'temuan' => [], 'pertama' => false, 'jumlahBaris' => 1])
                     </template>
                 </div>
-            @endunless
 
             <div class="flex justify-end">
                 <button type="submit"

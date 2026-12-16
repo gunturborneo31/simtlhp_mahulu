@@ -1,8 +1,11 @@
-// Matriks Pemantauan Tindak Lanjut pada form tambah LHP BPK RI, berbentuk tabel seperti file Excel
+// Matriks Pemantauan Tindak Lanjut pada form Tambah & Edit LHP BPK RI, berbentuk tabel seperti file Excel
 // (Lampiran 1): satu <tbody> per temuan, satu baris per rekomendasi, sel temuan digabung ke bawah.
 // Menangani tambah/hapus baris, pilihan LHP, isi dari file Excel, baris Jumlah, dan pengiriman JSON.
 
 const STATUS = ['sesuai', 'belum_sesuai', 'belum_ditindaklanjuti', 'tddas'];
+
+// Form Edit: baris yang sudah tersimpan akan dihapus permanen (beserta berkasnya) saat Simpan.
+const KONFIRMASI_HAPUS = 'Data ini sudah tersimpan dan akan dihapus permanen beserta berkasnya saat Simpan. Lanjutkan?';
 
 const formatAngka = (angka) => Number(angka || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
@@ -262,9 +265,16 @@ export function pasangMatriksBpk() {
             tambahRekomendasi(matriks, blok).querySelector('textarea')?.focus();
             rapikan(matriks);
         } else if (tombol.matches('[data-matriks-hapus-rekomendasi]')) {
-            tombol.closest('[data-matriks-rekomendasi]').remove();
+            const baris = tombol.closest('[data-matriks-rekomendasi]');
+            if (baris.querySelector('[data-matriks-tersimpan]') && !window.confirm(KONFIRMASI_HAPUS)) {
+                return;
+            }
+            baris.remove();
             rapikan(matriks);
         } else if (tombol.matches('[data-matriks-hapus-temuan]')) {
+            if (blok.querySelector('[data-matriks-tersimpan], [name$="][id]"]') && !window.confirm(KONFIRMASI_HAPUS)) {
+                return;
+            }
             blok.remove();
             rapikan(matriks);
         } else if (tombol.matches('[data-repeater-add], [data-repeater-remove]')) {

@@ -3,6 +3,7 @@
     Setiap baris memuat satu/lebih file dan satu keterangan; tombol + menambah baris dengan keterangan lain.
     Nama input "berkas_matriks[T][R][B][berkas][]" sengaja di luar "temuan[...]" agar tidak ikut dikemas ke JSON.
     $t, $r: kunci temuan & rekomendasi (atau "__T__"/"__R__" untuk template JS)
+    $row['id'] & $berkasTersimpan (form Edit): berkas lama rekomendasi ini, bisa diunduh atau dicentang Hapus.
 --}}
 @use('App\Models\LhpInspektoratRekomendasi')
 @php
@@ -11,6 +12,23 @@
     $tombol = 'rounded border p-0.5';
 @endphp
 <div data-repeater data-repeater-placeholder="__B__" data-matriks-berkas>
+    @php($tersimpan = ! empty($row['id']) ? ($berkasTersimpan[$row['id']] ?? collect()) : collect())
+    @if ($tersimpan->isNotEmpty())
+        {{-- Berkas yang sudah tersimpan (form Edit): unduh, atau centang Hapus lalu Simpan. --}}
+        <ul class="divide-y divide-slate-200 border-b border-slate-200 bg-slate-50">
+            @foreach ($tersimpan as $dokumen)
+                <li class="px-1.5 py-1 text-[11px] leading-snug">
+                    <div class="flex items-start justify-between gap-1">
+                        <a href="{{ route('lhp-bpk-ri.berkas.unduh', $dokumen->id) }}" class="break-all font-semibold text-sky-700 hover:underline">{{ $dokumen->file_name }}</a>
+                        <label class="flex shrink-0 items-center gap-0.5 text-red-600" title="Hapus berkas ini saat Simpan">
+                            <input type="checkbox" name="hapus_berkas_matriks[]" value="{{ $dokumen->id }}" class="size-3 rounded border-slate-300"> Hapus
+                        </label>
+                    </div>
+                    <p class="text-slate-500">{{ $dokumen->keterangan ?: 'Tanpa keterangan' }}</p>
+                </li>
+            @endforeach
+        </ul>
+    @endif
     <div data-repeater-rows data-next-index="1" class="space-y-1">
         @foreach ([0] as $b)
             @include('lhp_bpk_ri.partials.matriks-berkas-baris', ['b' => $b, 'pertama' => true])

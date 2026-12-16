@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Imports\MatriksPemantauanBpkImport;
+use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
 use App\Models\LhpBpkRiSubObjek;
+use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -47,13 +50,7 @@ class LhpBpkRiController extends Controller
     {
         $this->bukaMatriks($request);
 
-        $rules = [...$this->rules(), ...$this->rulesMatriks($request), ...LhpBpkRiTemuanRekomendasi::aturanBerkas('berkas_matriks.*.*')];
-        foreach (['nomor_st', 'tanggal_st', 'tanggal_mulai_st', 'tanggal_berakhir_st', 'perihal_surat_tugas'] as $kolom) {
-            $rules[$kolom][0] = 'nullable';
-        }
-        $rules['lhp.*.opd_id'][0] = 'nullable';
-
-        $data = $this->lengkapiSuratTugas($request->validate($rules, [], $this->atributMatriks()));
+        $data = $this->lengkapiSuratTugas($request->validate($this->rulesFormMatriks($request), [], $this->atributMatriks()));
         $data['lhp'] = $this->opdLhpDariMatriks($data['lhp'], $data['temuan'] ?? []);
 
         DB::transaction(function () use ($data, $request): void {
@@ -61,7 +58,7 @@ class LhpBpkRiController extends Controller
 
             $this->sinkronAnggota($st, $data['anggota'] ?? []);
             $lhpPerBaris = $this->sinkronLhp($st, $data['lhp']);
-            $this->simpanMatriks($lhpPerBaris, $data['temuan'] ?? [], $request);
+            $this->sinkronMatriks($st, $lhpPerBaris, $data['temuan'] ?? [], $request);
         });
 
         return redirect()->route('lhp-bpk-ri.index')
@@ -89,22 +86,52 @@ class LhpBpkRiController extends Controller
 
     public function edit(int $id): View
     {
-        $st = LhpBpkRi::with(['anggotas', 'lhps' => fn ($query) => $query->orderBy('id')])->findOrFail($id);
+        $st = LhpBpkRi::with(['anggotas', 'lhps' => fn ($query) => $query->orderBy('id')->with([
+            'subObjeks' => fn ($q) => $q->orderBy('id')->with(['temuans' => fn ($t) => $t->orderBy('id')->with([
+                'rekomendasis' => fn ($r) => $r->orderBy('id')->with('berkasTindakLanjut'),
+            ])]),
+        ])])->findOrFail($id);
 
-        return view('lhp_bpk_ri.form', ['st' => $st, 'opdOptions' => $this->opdOptions($st->lhps->pluck('opd_id')->all())]);
+        $opdTerpakai = $st->lhps->flatMap(fn (LhpBpkRiLhp $lhp) => $lhp->subObjeks->flatMap->temuans->flatMap->rekomendasis)->pluck('opd_id');
+
+        return view('lhp_bpk_ri.form', [
+            'st' => $st,
+            'opdOptions' => $this->opdOptions([...$st->lhps->pluck('opd_id')->all(), ...$opdTerpakai->all()]),
+            'matriksTersimpan' => $this->matriksTersimpan($st),
+            'berkasTersimpan' => $st->lhps->flatMap(fn (LhpBpkRiLhp $lhp) => $lhp->subObjeks->flatMap->temuans->flatMap->rekomendasis)
+                ->mapWithKeys(fn (LhpBpkRiTemuanRekomendasi $rekomendasi) => [$rekomendasi->id => $rekomendasi->berkasTindakLanjut]),
+        ]);
     }
 
     public function update(Request $request, int $id): RedirectResponse
     {
-        $st = LhpBpkRi::findOrFail($id);
+        $st = LhpBpkRi::with('lhps')->findOrFail($id);
 
-        $data = $request->validate($this->rules());
+        // Matriks hanya disinkronkan bila ikut dikirim (form Edit selalu mengirimnya; kosong = semua temuan dihapus).
+        $adaMatriks = $request->filled('matriks');
+        $this->bukaMatriks($request);
 
-        DB::transaction(function () use ($st, $data): void {
-            $st->update($this->stAttributes($data));
+        $data = $request->validate($this->rulesFormMatriks($request), [], $this->atributMatriks());
 
-            $this->sinkronAnggota($st, $data['anggota'] ?? []);
-            $this->sinkronLhp($st, $data['lhp']);
+        // OPD LHP tidak ditampilkan di form: LHP lama tetap memakai OPD-nya, LHP baru mengambil OPD dari matriks.
+        foreach ($data['lhp'] as $kunci => $baris) {
+            $data['lhp'][$kunci]['opd_id'] = ($baris['opd_id'] ?? null) ?: $st->lhps->firstWhere('id', $baris['id'] ?? null)?->opd_id;
+        }
+        $data['lhp'] = $this->opdLhpDariMatriks($data['lhp'], $data['temuan'] ?? []);
+
+        DB::transaction(function () use ($st, $data, $request, $adaMatriks): void {
+            // Isian Surat Tugas tidak ada di form: hanya kolom yang dikirim yang diubah.
+            $st->update(array_filter($this->stAttributes($data), fn ($nilai) => $nilai !== null));
+
+            if ($request->has('anggota')) {
+                $this->sinkronAnggota($st, $data['anggota'] ?? []);
+            }
+            $lhpPerBaris = $this->sinkronLhp($st, $data['lhp']);
+
+            if ($adaMatriks) {
+                $this->sinkronMatriks($st, $lhpPerBaris, $data['temuan'] ?? [], $request);
+                $this->hapusBerkasTerpilih($st, (array) ($data['hapus_berkas_matriks'] ?? []));
+            }
         });
 
         LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
@@ -225,7 +252,7 @@ class LhpBpkRiController extends Controller
      */
     private function stAttributes(array $data): array
     {
-        return collect($data)->except(['anggota', 'lhp', 'temuan'])->all();
+        return collect($data)->except(['anggota', 'lhp', 'temuan', 'berkas_matriks', 'hapus_berkas_matriks'])->all();
     }
 
     /**
@@ -329,6 +356,8 @@ class LhpBpkRiController extends Controller
     {
         $rules = [
             'temuan' => ['nullable', 'array'],
+            'temuan.*.id' => ['nullable', 'integer'],
+            'temuan.*.rekomendasi.*.id' => ['nullable', 'integer'],
             'temuan.*.lhp' => ['required', Rule::in(array_map('strval', array_keys((array) $request->input('lhp', []))))],
             'temuan.*.judul_temuan' => ['required', 'string', 'max:255'],
             'temuan.*.jumlah_temuan' => ['nullable', 'integer', 'min:0'],
@@ -374,27 +403,104 @@ class LhpBpkRiController extends Controller
     }
 
     /**
-     * Temuan dari matriks disimpan di satu Sub Objek per LHP (bisa diganti namanya
-     * di halaman Sub Objek), beserta rekomendasi & hasil pemantauannya.
+     * Aturan form Tambah/Edit yang memakai Matriks: Surat Tugas & OPD LHP tidak wajib (tidak ada di form).
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function rulesFormMatriks(Request $request): array
+    {
+        $rules = [
+            ...$this->rules(),
+            ...$this->rulesMatriks($request),
+            ...LhpBpkRiTemuanRekomendasi::aturanBerkas('berkas_matriks.*.*'),
+            'hapus_berkas_matriks' => ['nullable', 'array'],
+            'hapus_berkas_matriks.*' => ['integer'],
+        ];
+        foreach (['nomor_st', 'tanggal_st', 'tanggal_mulai_st', 'tanggal_berakhir_st', 'perihal_surat_tugas'] as $kolom) {
+            $rules[$kolom][0] = 'nullable';
+        }
+        $rules['lhp.*.opd_id'][0] = 'nullable';
+
+        return $rules;
+    }
+
+    /**
+     * Isi Matriks form Edit dari data tersimpan: semua temuan milik ST ini (urut LHP lalu id),
+     * nilai ditulis dengan format Indonesia agar sen tidak hilang.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function matriksTersimpan(LhpBpkRi $st): array
+    {
+        $rupiah = fn ($nilai): string => number_format((float) $nilai, fmod((float) $nilai, 1) == 0 ? 0 : 2, ',', '.');
+        $baris = [];
+
+        foreach ($st->lhps->values() as $kunciLhp => $lhp) {
+            foreach ($lhp->subObjeks->flatMap->temuans->sortBy('id') as $temuan) {
+                $baris[] = [
+                    'id' => $temuan->id,
+                    'lhp' => (string) $kunciLhp,
+                    'judul_temuan' => $temuan->judul_temuan,
+                    'jumlah_temuan' => $temuan->jumlah_temuan ?: 1,
+                    'nilai_temuan' => $rupiah($temuan->nilai_temuan),
+                    'rekomendasi' => $temuan->rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): array => [
+                        'id' => $rekomendasi->id,
+                        'uraian_rekomendasi' => $rekomendasi->uraian_rekomendasi,
+                        'jumlah_rekomendasi' => $rekomendasi->jumlah_rekomendasi ?: 1,
+                        'nilai_rekomendasi' => $rupiah($rekomendasi->nilai_rekomendasi),
+                        'opd_id' => $rekomendasi->opd_id,
+                        'tindak_lanjut' => $rekomendasi->tindak_lanjut,
+                        'kesimpulan' => $rekomendasi->kesimpulan,
+                        'nilai_penyetoran' => $rupiah($rekomendasi->nilai_penyetoran),
+                        ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => (int) $rekomendasi->{$kolom}])->all(),
+                        ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
+                    ])->values()->all(),
+                ];
+            }
+        }
+
+        return $baris;
+    }
+
+    /**
+     * Simpan isi Matriks untuk ST ini: temuan/rekomendasi ber-id diperbarui, yang baru dibuat
+     * (di Sub Objek "Matriks Pemantauan Tindak Lanjut" LHP-nya), dan yang tidak ada lagi di matriks dihapus.
+     * Berkas kolom 19 yang diunggah ditambahkan ke rekomendasinya.
      *
      * @param  array<int|string, LhpBpkRiLhp>  $lhpPerBaris
-     * @param  array<int, array<string, mixed>>  $barisTemuan
+     * @param  array<int|string, array<string, mixed>>  $barisTemuan
      */
-    private function simpanMatriks(array $lhpPerBaris, array $barisTemuan, Request $request): void
+    private function sinkronMatriks(LhpBpkRi $st, array $lhpPerBaris, array $barisTemuan, Request $request): void
     {
-        $subObjekPerLhp = [];
+        $temuanLama = LhpBpkRiSubObjekTemuan::with(['subObjek', 'rekomendasis'])
+            ->whereHas('subObjek.lhp', fn ($query) => $query->where('lhp_bpk_ri_id', $st->id))
+            ->get()
+            ->keyBy('id');
+        $subObjekMatriks = [];
+        $temuanDipertahankan = [];
 
         foreach ($barisTemuan as $kunciTemuan => $baris) {
             $lhp = $lhpPerBaris[$baris['lhp']];
-
-            $subObjekPerLhp[$lhp->id] ??= $lhp->subObjeks()->create(['nama_sub_objek' => 'Matriks Pemantauan Tindak Lanjut']);
-
-            $temuan = $subObjekPerLhp[$lhp->id]->temuans()->create([
+            $atributTemuan = [
                 'judul_temuan' => $baris['judul_temuan'],
                 'jumlah_temuan' => $baris['jumlah_temuan'] ?? 1,
                 'nilai_temuan' => $baris['nilai_temuan'],
-                'paket_pekerjaan' => '-',
-            ]);
+            ];
+
+            $temuan = $temuanLama->get($baris['id'] ?? null);
+            if ($temuan && $temuan->subObjek->lhp_bpk_ri_lhp_id === $lhp->id) {
+                $temuan->update($atributTemuan);
+            } else {
+                // Temuan baru, atau dipindah ke LHP lain lewat pilihan LHP.
+                $subObjekMatriks[$lhp->id] ??= $lhp->subObjeks()->firstOrCreate(['nama_sub_objek' => 'Matriks Pemantauan Tindak Lanjut']);
+                $temuan
+                    ? $temuan->update([...$atributTemuan, 'lhp_bpk_ri_sub_objek_id' => $subObjekMatriks[$lhp->id]->id])
+                    : $temuan = $subObjekMatriks[$lhp->id]->temuans()->create([...$atributTemuan, 'paket_pekerjaan' => '-']);
+            }
+            $temuanDipertahankan[] = $temuan->id;
+
+            $rekomendasiLama = $temuan->rekomendasis()->get()->keyBy('id');
+            $rekomendasiDipertahankan = [];
 
             foreach ($baris['rekomendasi'] ?? [] as $kunciRekomendasi => $rekomendasi) {
                 $atribut = collect($rekomendasi)->only([
@@ -402,21 +508,48 @@ class LhpBpkRiController extends Controller
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS),
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS),
                 ])->map(fn ($nilai, $kolom) => preg_match('/^(nilai|jml)_/', $kolom) ? ($nilai ?? 0) : $nilai)->all();
+                $atribut = [...$atribut, 'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1, 'status' => $this->statusDariJml($rekomendasi)];
 
-                $baru = $temuan->rekomendasis()->create([
-                    ...$atribut,
-                    'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1,
-                    'status' => $this->statusDariJml($rekomendasi),
-                ]);
+                $model = $rekomendasiLama->get($rekomendasi['id'] ?? null);
+                $model ? $model->update($atribut) : $model = $temuan->rekomendasis()->create($atribut);
+                $rekomendasiDipertahankan[] = $model->id;
 
                 // Kolom 19: berkas tindak lanjut beserta keterangannya.
-                $baru->simpanBerkas(
+                $model->simpanBerkas(
                     (array) $request->file("berkas_matriks.{$kunciTemuan}.{$kunciRekomendasi}", []),
                     (array) $request->input("berkas_matriks.{$kunciTemuan}.{$kunciRekomendasi}", []),
                     $request->user()->id,
                 );
             }
+
+            $temuan->rekomendasis()->whereNotIn('id', $rekomendasiDipertahankan)->delete();
         }
+
+        LhpBpkRiSubObjekTemuan::whereIn('id', $temuanLama->keys()->diff($temuanDipertahankan))->delete();
+    }
+
+    /**
+     * Hapus berkas kolom 19 yang dicentang, hanya bila milik rekomendasi di ST ini.
+     *
+     * @param  array<int, int|string>  $idBerkas
+     */
+    private function hapusBerkasTerpilih(LhpBpkRi $st, array $idBerkas): void
+    {
+        if ($idBerkas === []) {
+            return;
+        }
+
+        $idRekomendasi = LhpBpkRiTemuanRekomendasi::whereHas('temuan.subObjek.lhp', fn ($query) => $query->where('lhp_bpk_ri_id', $st->id))->pluck('id');
+
+        Document::where('document_type', Document::JENIS_TL_BPK)
+            ->where('documentable_type', (new LhpBpkRiTemuanRekomendasi)->getMorphClass())
+            ->whereIn('documentable_id', $idRekomendasi)
+            ->whereIn('id', $idBerkas)
+            ->get()
+            ->each(function (Document $berkas): void {
+                Storage::delete($berkas->file_path);
+                $berkas->delete();
+            });
     }
 
     /**

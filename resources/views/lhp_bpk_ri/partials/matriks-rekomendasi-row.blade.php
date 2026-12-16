@@ -14,7 +14,12 @@
 @endphp
 <tr data-matriks-rekomendasi @if ($pertama) data-matriks-baris-pertama @endif>
     @if ($pertama)
-        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $jml }} font-semibold text-slate-700"><span data-matriks-nomor></span></td>
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $jml }} font-semibold text-slate-700">
+            <span data-matriks-nomor></span>
+            @if (! empty($temuan['id']))
+                <input type="hidden" name="temuan[{{ $t }}][id]" value="{{ $temuan['id'] }}">
+            @endif
+        </td>
         <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $td }}">
             <textarea name="temuan[{{ $t }}][judul_temuan]" rows="4" required maxlength="255" class="{{ $sel }} font-semibold" placeholder="Judul temuan">{{ $temuan['judul_temuan'] ?? '' }}</textarea>
             <div data-pilih-lhp-wadah class="border-t border-slate-200 px-1.5 py-1">
@@ -36,6 +41,9 @@
         </td>
     @endif
     <td class="{{ $td }}">
+        @if (! empty($row['id']))
+            <input type="hidden" name="{{ $nama('id') }}" value="{{ $row['id'] }}" data-matriks-tersimpan>
+        @endif
         <textarea name="{{ $nama('uraian_rekomendasi') }}" rows="4" required class="{{ $sel }}" placeholder="Uraian rekomendasi">{{ $row['uraian_rekomendasi'] ?? '' }}</textarea>
     </td>
     <td class="{{ $td }}">

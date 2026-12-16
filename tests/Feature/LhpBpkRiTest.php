@@ -349,14 +349,15 @@ class LhpBpkRiTest extends TestCase
         $this->assertDatabaseCount('lhp_bpk_ris', 0);
     }
 
-    public function test_form_tambah_menampilkan_matriks_tetapi_form_edit_tidak(): void
+    public function test_form_tambah_dan_edit_sama_sama_menampilkan_matriks(): void
     {
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))
             ->assertOk()->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')->assertSee('data-matriks-form', false);
 
         $st = $this->buatSt();
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
-            ->assertOk()->assertDontSee('data-matriks-form', false);
+            ->assertOk()->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')->assertSee('data-matriks-form', false)
+            ->assertDontSee('name="nomor_st"', false);
     }
 
     public function test_tambah_tanpa_isian_surat_tugas_mengambil_data_dari_lhp(): void
@@ -375,16 +376,29 @@ class LhpBpkRiTest extends TestCase
         $this->assertSame('Laporan Keuangan', $st->perihal_surat_tugas);
 
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))->assertDontSee('name="nomor_st"', false);
-        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertSee('name="nomor_st"', false);
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertDontSee('name="nomor_st"', false);
     }
 
-    public function test_edit_tetap_mewajibkan_isian_surat_tugas(): void
+    public function test_edit_tanpa_isian_surat_tugas_mempertahankan_data_st_dan_opd_lhp(): void
     {
         $st = $this->buatSt();
+        $lhp = $st->lhps()->orderBy('id')->get();
+        $payload = collect($this->payload())->only('lhp')->all();
+        foreach ($payload['lhp'] as $kunci => $baris) {
+            $payload['lhp'][$kunci] = ['id' => $lhp[$kunci]->id, ...collect($baris)->except('opd_id')->all()];
+        }
+        $payload['lhp'][0]['judul_laporan'] = 'Judul Baru';
 
         $this->actingAs($this->pengelola)
-            ->put(route('lhp-bpk-ri.update', $st->id), $this->payload(['nomor_st' => '']))
-            ->assertSessionHasErrors('nomor_st');
+            ->put(route('lhp-bpk-ri.update', $st->id), $payload)
+            ->assertSessionHasNoErrors();
+
+        $st->refresh();
+        $this->assertSame('800/001/BPK RI-LKPD/IV/2015', $st->nomor_st);
+        $this->assertSame(['Ani', 'Citra'], $st->anggotas()->orderBy('id')->pluck('nama')->all());
+        $this->assertSame('Judul Baru', $lhp[0]->refresh()->judul_laporan);
+        $this->assertSame($lhp[1]->opd_id, $lhp[1]->refresh()->opd_id);
+        $this->assertNotNull($lhp[1]->opd_id);
     }
 
     public function test_jml_matriks_diisi_manual_dan_menentukan_status(): void
@@ -452,7 +466,7 @@ class LhpBpkRiTest extends TestCase
 
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))->assertDontSee('[opd_id]" required', false);
         $st = LhpBpkRi::firstOrFail();
-        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertSee('[opd_id]" required', false);
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertDontSee('[opd_id]" required', false);
     }
 
     /**
@@ -539,5 +553,82 @@ class LhpBpkRiTest extends TestCase
 
         $this->assertSame(0, Document::where('document_type', Document::JENIS_TL_BPK)->count());
         $jalur->each(fn (string $path) => Storage::disk('local')->assertMissing($path));
+    }
+
+    public function test_form_edit_menampilkan_matriks_tersimpan(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::firstOrFail();
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $rekomendasi->update(['nilai_sesuai' => 148705200.96, 'kesimpulan' => 'Sudah setor']);
+
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
+            ->assertOk()
+            ->assertSee('Pajak MBLB')
+            ->assertSee('Setor kekurangan')
+            ->assertSee('value="148.705.200,96"', false)
+            ->assertSee('Sudah setor')
+            ->assertSee('name="temuan[0][id]" value="'.$rekomendasi->lhp_bpk_ri_sub_objek_temuan_id.'"', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][id]" value="'.$rekomendasi->id.'"', false)
+            ->assertSee('sts.pdf')
+            ->assertSee('name="hapus_berkas_matriks[]"', false);
+    }
+
+    public function test_edit_matriks_mengubah_menambah_dan_menghapus_temuan_rekomendasi_serta_berkas(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::with('lhps')->firstOrFail();
+        $rekLama = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $temuanId = $rekLama->lhp_bpk_ri_sub_objek_temuan_id;
+        $rekDibuang = $rekLama->temuan->rekomendasis()->create(['uraian_rekomendasi' => 'Dibuang', 'nilai_rekomendasi' => 0, 'status' => 'sesuai']);
+        $temuanDibuang = $rekLama->temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan dibuang', 'nilai_temuan' => 0, 'paket_pekerjaan' => '-']);
+        $berkasDihapus = $rekLama->berkasTindakLanjut()->firstOrFail();
+
+        $matriks = [
+            '0' => ['id' => (string) $temuanId, 'lhp' => '0', 'judul_temuan' => 'Pajak MBLB (revisi)', 'nilai_temuan' => '2.000', 'rekomendasi' => [
+                '0' => ['id' => (string) $rekLama->id, 'uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000', 'jml_sesuai' => '1', 'nilai_sesuai' => '1.000'],
+                '1' => ['uraian_rekomendasi' => 'Rekomendasi baru', 'nilai_rekomendasi' => '500'],
+            ]],
+            '1' => ['lhp' => '1', 'judul_temuan' => 'Temuan baru di LHP kedua', 'nilai_temuan' => '0', 'rekomendasi' => [
+                '0' => ['uraian_rekomendasi' => 'Rek temuan baru', 'nilai_rekomendasi' => '0'],
+            ]],
+        ];
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.update', $st->id), [
+                'lhp' => $st->lhps->map(fn ($lhp) => ['id' => $lhp->id, ...$lhp->only(['nomor_lhp', 'judul_laporan', 'tahun_pemeriksaan']), 'tanggal_lhp' => $lhp->tanggal_lhp->format('Y-m-d')])->all(),
+                'matriks' => json_encode($matriks),
+                'hapus_berkas_matriks' => [$berkasDihapus->id],
+                'berkas_matriks' => ['0' => ['1' => [['berkas' => [UploadedFile::fake()->create('baru.pdf', 10, 'application/pdf')], 'keterangan' => 'Berkas rek baru']]]],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('lhp-bpk-ri.index'));
+
+        $rekLama->refresh();
+        $this->assertSame('Pajak MBLB (revisi)', $rekLama->temuan->judul_temuan);
+        $this->assertSame('sesuai', $rekLama->status);
+        $this->assertSame(['Setor kekurangan', 'Rekomendasi baru'], $rekLama->temuan->rekomendasis()->orderBy('id')->pluck('uraian_rekomendasi')->all());
+        $this->assertDatabaseMissing('lhp_bpk_ri_temuan_rekomendasis', ['id' => $rekDibuang->id]);
+        $this->assertDatabaseMissing('lhp_bpk_ri_sub_objek_temuans', ['id' => $temuanDibuang->id]);
+        $this->assertSame(1, $st->lhps[1]->subObjeks()->firstOrFail()->temuans()->where('judul_temuan', 'Temuan baru di LHP kedua')->count());
+
+        $this->assertSame(['foto.jpg', 'surat.docx'], $rekLama->berkasTindakLanjut()->pluck('file_name')->all());
+        Storage::disk('local')->assertMissing($berkasDihapus->file_path);
+        $this->assertSame('Berkas rek baru', LhpBpkRiTemuanRekomendasi::where('uraian_rekomendasi', 'Rekomendasi baru')->firstOrFail()->berkasTindakLanjut()->value('keterangan'));
+    }
+
+    public function test_edit_tanpa_kiriman_matriks_tidak_menghapus_temuan(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::with('lhps')->firstOrFail();
+
+        $this->actingAs($this->pengelola)->put(route('lhp-bpk-ri.update', $st->id), [
+            'lhp' => $st->lhps->map(fn ($lhp) => ['id' => $lhp->id, ...$lhp->only(['nomor_lhp', 'tahun_pemeriksaan']), 'tanggal_lhp' => $lhp->tanggal_lhp->format('Y-m-d')])->all(),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(1, LhpBpkRiTemuanRekomendasi::count());
     }
 }
