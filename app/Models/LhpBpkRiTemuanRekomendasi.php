@@ -100,6 +100,25 @@ class LhpBpkRiTemuanRekomendasi extends Model
         return self::STATUS[$this->status] ?? $this->status;
     }
 
+    /** Batas ukuran per berkas tindak lanjut BPK (kolom 19), dalam KB: 20 MB. */
+    public const BATAS_BERKAS_KB = 20480;
+
+    /**
+     * Batas berkas yang benar-benar bisa diterima server (KB): 20 MB, atau lebih kecil bila setelan PHP lebih kecil.
+     */
+    public static function batasBerkasKb(): int
+    {
+        return LhpInspektoratRekomendasi::batasDokumenKb(self::BATAS_BERKAS_KB);
+    }
+
+    /**
+     * Batas berkas untuk ditampilkan, mis. "20 MB".
+     */
+    public static function batasBerkasTeks(): string
+    {
+        return LhpInspektoratRekomendasi::batasDokumenTeks(self::BATAS_BERKAS_KB);
+    }
+
     public function documents(): MorphMany
     {
         return $this->morphMany(Document::class, 'documentable');
@@ -123,7 +142,7 @@ class LhpBpkRiTemuanRekomendasi extends Model
         return [
             $prefix => ['nullable', 'array'],
             "{$prefix}.*.berkas" => ['nullable', 'array'],
-            "{$prefix}.*.berkas.*" => ['file', 'max:'.LhpInspektoratRekomendasi::batasDokumenKb(), 'mimes:'.implode(',', LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)],
+            "{$prefix}.*.berkas.*" => ['file', 'max:'.self::batasBerkasKb(), 'mimes:'.implode(',', LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)],
             "{$prefix}.*.keterangan" => ['nullable', 'string', 'max:1000'],
         ];
     }

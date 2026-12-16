@@ -29,6 +29,7 @@
         @include('lhp_inspektorat.partials.upload-tlhp', [
             'namaAwal' => 'berkas', 'idAwal' => $idAwal, 'pakaiOld' => $pakaiOld,
             'judul' => 'Tambah Berkas Tindak Lanjut', 'labelFile' => 'File',
+            'batasKb' => \App\Models\LhpBpkRiTemuanRekomendasi::batasBerkasKb(), 'batasTeks' => \App\Models\LhpBpkRiTemuanRekomendasi::batasBerkasTeks(),
         ])
     @endif
 </div>

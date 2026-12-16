@@ -19,24 +19,24 @@ class LhpInspektoratRekomendasi extends Model
 
     /**
      * Batas ukuran dokumen yang benar-benar bisa diterima server (KB): yang terkecil
-     * antara batas aplikasi dan upload_max_filesize / post_max_size PHP.
+     * antara batas aplikasi ($batasAplikasiKb, bawaan 5 MB) dan upload_max_filesize / post_max_size PHP.
      */
-    public static function batasDokumenKb(): int
+    public static function batasDokumenKb(int $batasAplikasiKb = self::BATAS_DOKUMEN_KB): int
     {
         $batasPhp = array_filter([
             UploadedFile::getMaxFilesize(),
             self::keByte((string) ini_get('post_max_size')),
         ]);
 
-        return (int) min(self::BATAS_DOKUMEN_KB, ...array_map(fn (int|float $byte): int => (int) floor($byte / 1024), $batasPhp));
+        return (int) min($batasAplikasiKb, ...array_map(fn (int|float $byte): int => (int) floor($byte / 1024), $batasPhp));
     }
 
     /**
      * Batas ukuran dokumen untuk ditampilkan, mis. "5 MB" atau "1,5 MB".
      */
-    public static function batasDokumenTeks(): string
+    public static function batasDokumenTeks(int $batasAplikasiKb = self::BATAS_DOKUMEN_KB): string
     {
-        return rtrim(rtrim(number_format(self::batasDokumenKb() / 1024, 1, ',', '.'), '0'), ',').' MB';
+        return rtrim(rtrim(number_format(self::batasDokumenKb($batasAplikasiKb) / 1024, 1, ',', '.'), '0'), ',').' MB';
     }
 
     /**

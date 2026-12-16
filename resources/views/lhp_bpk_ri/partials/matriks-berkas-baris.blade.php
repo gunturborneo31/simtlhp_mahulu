@@ -2,7 +2,7 @@
 <div data-repeater-row class="border-b border-slate-200 px-1.5 py-1 last:border-b-0">
     <div class="flex items-start gap-1">
         <input type="file" multiple name="{{ $namaBerkas($b) }}[berkas][]" accept="{{ $terima }}"
-            data-maks-kb="{{ \App\Models\LhpInspektoratRekomendasi::batasDokumenKb() }}"
+            data-maks-kb="{{ \App\Models\LhpBpkRiTemuanRekomendasi::batasBerkasKb() }}"
             title="Pilih satu atau beberapa file (tahan Ctrl/Cmd)"
             class="min-w-0 flex-1 text-[11px] file:mr-1 file:rounded file:border-0 file:bg-sky-100 file:px-1.5 file:py-0.5 file:text-[11px] file:font-semibold file:text-sky-700">
         @if ($pertama)

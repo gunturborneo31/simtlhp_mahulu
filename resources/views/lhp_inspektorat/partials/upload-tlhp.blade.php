@@ -26,11 +26,11 @@
 
     <div data-repeater-rows data-next-index="{{ max(array_map('intval', array_keys($barisTlhp))) + 1 }}" class="mt-3 space-y-3">
         @foreach ($barisTlhp as $kunci => $baris)
-            @include('lhp_inspektorat.partials.upload-tlhp-baris', ['kunci' => $kunci, 'baris' => $baris, 'isFirst' => $loop->first, 'namaAwal' => $namaAwal, 'idAwal' => $idAwal, 'labelFile' => $labelFile, 'judul' => $judul])
+            @include('lhp_inspektorat.partials.upload-tlhp-baris', ['kunci' => $kunci, 'baris' => $baris, 'isFirst' => $loop->first, 'namaAwal' => $namaAwal, 'idAwal' => $idAwal, 'labelFile' => $labelFile, 'judul' => $judul, 'batasKb' => $batasKb ?? null, 'batasTeks' => $batasTeks ?? null])
         @endforeach
     </div>
     <template data-repeater-template>
-        @include('lhp_inspektorat.partials.upload-tlhp-baris', ['kunci' => '__TLHP__', 'baris' => [], 'isFirst' => false, 'namaAwal' => $namaAwal, 'idAwal' => $idAwal, 'labelFile' => $labelFile, 'judul' => $judul])
+        @include('lhp_inspektorat.partials.upload-tlhp-baris', ['kunci' => '__TLHP__', 'baris' => [], 'isFirst' => false, 'namaAwal' => $namaAwal, 'idAwal' => $idAwal, 'labelFile' => $labelFile, 'judul' => $judul, 'batasKb' => $batasKb ?? null, 'batasTeks' => $batasTeks ?? null])
     </template>
     @if ($pakaiOld && old($kunciOldTlhp))
         <p class="mt-2 text-xs text-amber-600">{{ $labelFile }} yang sudah dipilih perlu dipilih ulang setelah ada isian yang salah.</p>

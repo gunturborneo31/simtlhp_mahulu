@@ -11,15 +11,18 @@
     $idAwal ??= 'tlhp';
     $labelFile ??= 'File LHP';
     $judul ??= 'Upload LHP';
-    $teksBatasTlhp = 'PDF, JPG, PNG, Word, Excel · maks '.LhpInspektoratRekomendasi::batasDokumenTeks().' per file';
+    // $batasKb / $batasTeks: batas ukuran per file (bawaan: batas dokumen Inspektorat).
+    $batasKb ??= LhpInspektoratRekomendasi::batasDokumenKb();
+    $batasTeks ??= LhpInspektoratRekomendasi::batasDokumenTeks();
+    $teksBatasTlhp = 'PDF, JPG, PNG, Word, Excel · maks '.$batasTeks.' per file';
 @endphp
 <div data-repeater-row class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 md:grid-cols-[1fr_1fr_auto]">
     <div>
         <label class="mb-1 block text-sm font-medium text-slate-700" for="{{ $idAwal }}_berkas_{{ $kunci }}">{{ $labelFile }}</label>
         <input class="w-full text-sm" id="{{ $idAwal }}_berkas_{{ $kunci }}" type="file" multiple name="{{ $namaAwal }}[{{ $kunci }}][berkas][]"
-            data-maks-kb="{{ LhpInspektoratRekomendasi::batasDokumenKb() }}"
+            data-maks-kb="{{ $batasKb }}"
             accept="{{ collect(LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)->map(fn ($e) => '.'.$e)->implode(',') }}">
-        <p data-dokumen-info data-teks-awal="{{ $teksBatasTlhp }}" data-batas="{{ LhpInspektoratRekomendasi::batasDokumenTeks() }}"
+        <p data-dokumen-info data-teks-awal="{{ $teksBatasTlhp }}" data-batas="{{ $batasTeks }}"
             class="mt-1 text-[11px] text-slate-500">{{ $teksBatasTlhp }}</p>
     </div>
     <div>

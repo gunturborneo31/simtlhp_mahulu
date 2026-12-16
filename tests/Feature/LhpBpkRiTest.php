@@ -631,4 +631,28 @@ class LhpBpkRiTest extends TestCase
 
         $this->assertSame(1, LhpBpkRiTemuanRekomendasi::count());
     }
+
+    public function test_berkas_kolom_19_dibatasi_20_mb_per_file(): void
+    {
+        Storage::fake('local');
+        $this->assertSame(20480, LhpBpkRiTemuanRekomendasi::batasBerkasKb());
+
+        $payload = $this->payloadMatriksDenganBerkas();
+        $payload['berkas_matriks']['5']['2'] = [['berkas' => [UploadedFile::fake()->create('terlalu-besar.pdf', 20481, 'application/pdf')], 'keterangan' => 'Besar']];
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $payload)
+            ->assertSessionHasErrors('berkas_matriks.5.2.0.berkas.0');
+
+        $payload['berkas_matriks']['5']['2'] = [['berkas' => [UploadedFile::fake()->create('pas-20mb.pdf', 20480, 'application/pdf')], 'keterangan' => 'Pas 20 MB']];
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $payload)
+            ->assertSessionHasNoErrors();
+        $this->assertSame('pas-20mb.pdf', LhpBpkRiTemuanRekomendasi::firstOrFail()->berkasTindakLanjut()->value('file_name'));
+
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))
+            ->assertSee('maks 20 MB/file')
+            ->assertSee('data-maks-kb="20480"', false);
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.rekomendasi.index', LhpBpkRiTemuanRekomendasi::firstOrFail()->lhp_bpk_ri_sub_objek_temuan_id))
+            ->assertSee('maks 20 MB per file');
+    }
 }

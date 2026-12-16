@@ -37,5 +37,5 @@
     <template data-repeater-template>
         @include('lhp_bpk_ri.partials.matriks-berkas-baris', ['b' => '__B__', 'pertama' => false])
     </template>
-    <p class="px-1.5 pb-1 text-[10px] leading-tight text-slate-400">PDF, JPG, PNG, Word, Excel · maks {{ LhpInspektoratRekomendasi::batasDokumenTeks() }}/file</p>
+    <p class="px-1.5 pb-1 text-[10px] leading-tight text-slate-400">PDF, JPG, PNG, Word, Excel · maks {{ \App\Models\LhpBpkRiTemuanRekomendasi::batasBerkasTeks() }}/file</p>
 </div>
