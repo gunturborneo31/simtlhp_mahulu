@@ -206,6 +206,23 @@ function kemasMatriks(form) {
     hidden.value = JSON.stringify(temuan);
 }
 
+// Kolom 12 (Nilai Belum Sesuai) = kolom 7 (Nilai Rekomendasi) − kolom 10 (Nilai Sesuai), seperti rumus pada
+// file Excel acuan. Dihitung setelah kolom Sesuai (9/10) diisi; kolom 12 tetap bisa diubah manual sesudahnya.
+function hitungBelumSesuai(baris) {
+    const ambil = (akhiran) => baris.querySelector(`[name$="${akhiran}"]`);
+    const sesuai = ambil('[nilai_sesuai]');
+    const belumSesuai = ambil('[nilai_belum_sesuai]');
+    if (!sesuai || !belumSesuai) {
+        return;
+    }
+    const nilaiSesuai = bacaAngka(sesuai.value);
+    if (nilaiSesuai <= 0 && bacaAngka(ambil('[jml_sesuai]')?.value) <= 0) {
+        return;
+    }
+    const sisa = Math.round((bacaAngka(ambil('[nilai_rekomendasi]')?.value) - nilaiSesuai) * 100) / 100;
+    belumSesuai.value = formatAngka(Math.max(0, sisa));
+}
+
 export function pasangMatriksBpk() {
     const form = document.querySelector('[data-matriks-form]');
     const matriks = form?.querySelector('[data-matriks]');
@@ -219,6 +236,9 @@ export function pasangMatriksBpk() {
     form.addEventListener('input', (event) => {
         if (event.target.matches('[name^="lhp["]')) {
             segarkanPilihanLhp(matriks);
+        }
+        if (event.target.matches('[name$="[nilai_rekomendasi]"], [name$="[nilai_sesuai]"], [name$="[jml_sesuai]"]')) {
+            hitungBelumSesuai(event.target.closest('[data-matriks-rekomendasi]'));
         }
         if (event.target.matches('[data-matriks-nilai], [data-matriks-jml]')) {
             hitungJumlah(matriks);

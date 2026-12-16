@@ -155,6 +155,36 @@ class LaporanBpkRiTest extends TestCase
         }
     }
 
+    public function test_ekspor_matrik_temuan_mengikuti_format_matriks_pemantauan_bpk(): void
+    {
+        $temuan = $this->buatTemuan();
+        $temuan->update(['jumlah_temuan' => 2]);
+        $temuan->rekomendasis()->orderBy('id')->first()->update(['jml_sesuai' => 1, 'nilai_sesuai' => 150000, 'kesimpulan' => 'Sesuai', 'nilai_penyetoran' => 150000]);
+
+        $response = $this->actingAs($this->pengelola)
+            ->get(route('laporan-bpk-ri.download', ['matrik-temuan', 'tahun' => 2023]))
+            ->assertOk();
+        $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getSheet(0);
+
+        $this->assertSame('MATRIKS PEMANTAUAN TINDAK LANJUT', $sheet->getCell('A1')->getValue());
+        $this->assertSame('Lampiran 1', $sheet->getCell('R1')->getValue());
+        $this->assertSame('Laporan Keuangan', $sheet->getCell('A2')->getValue());
+        $this->assertSame(['Temuan Pemeriksaan', 'Rekomendasi', 'Hasil Pemantauan Tindak Lanjut', 'Kesimpulan'], [$sheet->getCell('B5')->getValue(), $sheet->getCell('E5')->getValue(), $sheet->getCell('I5')->getValue(), $sheet->getCell('Q5')->getValue()]);
+        $this->assertSame(['Sesuai', 'Belum Sesuai', 'Belum Ditindaklanjuti'], [$sheet->getCell('I6')->getValue(), $sheet->getCell('K6')->getValue(), $sheet->getCell('M6')->getValue()]);
+        $this->assertSame('18', $sheet->getCell('R8')->getValue());
+        $this->assertContains('A9:A10', array_keys($sheet->getMergeCells()));
+
+        $this->assertSame('Pencatatan PAD belum memadai', $sheet->getCell('B9')->getValue());
+        $this->assertEquals([2, 1500000, 'uraian 1', 200000], [$sheet->getCell('C9')->getValue(), $sheet->getCell('D9')->getValue(), $sheet->getCell('E9')->getValue(), $sheet->getCell('G9')->getValue()]);
+        $this->assertEquals([1, 150000, 'Sesuai', 150000], [$sheet->getCell('I9')->getValue(), $sheet->getCell('J9')->getValue(), $sheet->getCell('Q9')->getValue(), $sheet->getCell('R9')->getValue()]);
+        // Data lama tanpa Jml/Nilai per status: memakai status dan nilai rekomendasinya.
+        $this->assertEquals([1, 500000], [$sheet->getCell('M10')->getValue(), $sheet->getCell('N10')->getValue()]);
+
+        $this->assertSame('Jumlah', $sheet->getCell('B11')->getValue());
+        $this->assertSame('=SUM(G9:G10)', $sheet->getCell('G11')->getValue());
+        $this->assertEquals(700000, $sheet->getCell('G11')->getCalculatedValue());
+    }
+
     public function test_matrik_temuan_dan_rencana_aksi_dikelompokkan_per_sub_objek(): void
     {
         $this->buatTemuan();

@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Exports\BukuLaporan;
+use App\Exports\LembarAcuan;
 use App\Exports\LembarDrtlhp;
+use App\Exports\LembarMatriksPemantauanBpk;
 use App\Models\LhpBpkRi;
+use App\Models\LhpBpkRiLhp;
 use App\Models\LhpBpkRiSubObjek;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
@@ -57,6 +60,7 @@ class LaporanBpkRi implements PenyusunLaporan
         $judul = fn (string $periode): array => ['DAFTAR REKAPITULASI HASIL PEMANTAUAN TINDAK LANJUT HASIL PEMERIKSAAN BPK RI (DRTLHP)', 'PADA PEMERINTAH KABUPATEN MAHAKAM ULU', $periode];
 
         return match ($laporan) {
+            'matrik-temuan' => new BukuLaporan($this->lembarMatriks($data['lhp'], $filter)),
             'drtlhp' => new BukuLaporan([new LembarDrtlhp(
                 $judul(([1 => 'SEMESTER I ', 2 => 'SEMESTER II '][$filter['semester'] ?? 1] ?? '').'TAHUN '.($filter['tahun'] ?? '')),
                 ['No.', 'Pemeriksaan'],
@@ -98,8 +102,79 @@ class LaporanBpkRi implements PenyusunLaporan
                 'LAPORAN HASIL PEMERIKSAAN BPK RI ATAS LAPORAN KEUANGAN '.self::PEMDA.' TAHUN '.($filter['tahun'] ?? ''),
             ],
             'ringkasan' => [],
-            'data' => ['grup' => $this->grupSubObjek($filter)],
+            'data' => ['grup' => $grup = $this->grupSubObjek($filter), 'lhp' => $this->grupLhp($grup)],
         ];
+    }
+
+    /**
+     * Temuan yang sama dikelompokkan ulang per LHP, seperti satu file "Matriks Pemantauan Tindak Lanjut" BPK.
+     *
+     * @param  Collection<string, Collection<int, LhpBpkRiSubObjekTemuan>>  $grup
+     * @return Collection<int, array{lhp: LhpBpkRiLhp, temuans: Collection<int, LhpBpkRiSubObjekTemuan>}>
+     */
+    private function grupLhp(Collection $grup): Collection
+    {
+        return $grup->flatten(1)
+            ->groupBy(fn (LhpBpkRiSubObjekTemuan $temuan): int => $temuan->subObjek->lhp_bpk_ri_lhp_id)
+            ->sortKeys()
+            ->map(fn (Collection $temuans): array => ['lhp' => $temuans->first()->subObjek->lhp, 'temuans' => $temuans->sortBy('id')->values()])
+            ->values();
+    }
+
+    /**
+     * Satu lembar per LHP; nama lembar dari nomor LHP dan dibuat unik.
+     *
+     * @param  Collection<int, array{lhp: LhpBpkRiLhp, temuans: Collection<int, LhpBpkRiSubObjekTemuan>}>  $daftar
+     * @param  array<string, mixed>  $filter
+     * @return array<int, LembarMatriksPemantauanBpk>
+     */
+    private function lembarMatriks(Collection $daftar, array $filter): array
+    {
+        if ($daftar->isEmpty()) {
+            return [new LembarMatriksPemantauanBpk(null, 'Matriks Pemantauan', $filter)];
+        }
+
+        $terpakai = [];
+
+        return $daftar->map(function (array $isi) use (&$terpakai, $filter): LembarMatriksPemantauanBpk {
+            $dasar = LembarAcuan::judulSheet($isi['lhp']->nomor_lhp ?: 'Matriks Pemantauan');
+            $judul = $dasar;
+            for ($i = 2; in_array(mb_strtolower($judul), $terpakai, true); $i++) {
+                $judul = mb_substr($dasar, 0, 31 - mb_strlen(" ({$i})"))." ({$i})";
+            }
+            $terpakai[] = mb_strtolower($judul);
+
+            return new LembarMatriksPemantauanBpk($isi, $judul, $filter);
+        })->all();
+    }
+
+    /**
+     * Isi kolom 9–16 (Jml & Nilai per status). Data lama yang belum punya Jml/Nilai per status
+     * memakai status rekomendasi dengan Jml & Nilai rekomendasinya.
+     *
+     * @return array<string, array{jml: int, nilai: float}>
+     */
+    public static function hasilPemantauan(LhpBpkRiTemuanRekomendasi $rekomendasi): array
+    {
+        $hasil = [];
+        foreach (array_keys(LhpBpkRiTemuanRekomendasi::STATUS) as $status) {
+            $hasil[$status] = [
+                'jml' => (int) $rekomendasi->{LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS[$status]},
+                'nilai' => (float) $rekomendasi->{LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS[$status]},
+            ];
+        }
+
+        $status = $rekomendasi->status;
+        if (isset($hasil[$status])) {
+            if (array_sum(array_column($hasil, 'jml')) === 0) {
+                $hasil[$status]['jml'] = max(1, (int) $rekomendasi->jumlah_rekomendasi);
+            }
+            if (array_sum(array_column($hasil, 'nilai')) == 0) {
+                $hasil[$status]['nilai'] = (float) $rekomendasi->nilai_rekomendasi;
+            }
+        }
+
+        return $hasil;
     }
 
     /**
