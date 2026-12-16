@@ -31,12 +31,30 @@ class LhpBpkRiTemuanRekomendasi extends Model
         'tddas' => 'nilai_tddas',
     ];
 
+    /**
+     * Kolom "Jml" hasil pemantauan per status, diisi manual (Matriks Pemantauan Tindak Lanjut, kolom 9/11/13/15).
+     *
+     * @var array<string, string>
+     */
+    public const KOLOM_JML_STATUS = [
+        'sesuai' => 'jml_sesuai',
+        'belum_sesuai' => 'jml_belum_sesuai',
+        'belum_ditindaklanjuti' => 'jml_belum_ditindaklanjuti',
+        'tddas' => 'jml_tddas',
+    ];
+
     protected $table = 'lhp_bpk_ri_temuan_rekomendasis';
 
     protected $fillable = [
         'lhp_bpk_ri_sub_objek_temuan_id',
         'uraian_rekomendasi',
+        'jumlah_rekomendasi',
+        'jml_sesuai',
+        'jml_belum_sesuai',
+        'jml_belum_ditindaklanjuti',
+        'jml_tddas',
         'nilai_rekomendasi',
+        'opd_id',
         'status',
         'tindak_lanjut',
         'nilai_sesuai',
@@ -57,11 +75,21 @@ class LhpBpkRiTemuanRekomendasi extends Model
         'nilai_belum_ditindaklanjuti' => 'decimal:2',
         'nilai_tddas' => 'decimal:2',
         'nilai_penyetoran' => 'decimal:2',
+        'jumlah_rekomendasi' => 'integer',
+        'jml_sesuai' => 'integer',
+        'jml_belum_sesuai' => 'integer',
+        'jml_belum_ditindaklanjuti' => 'integer',
+        'jml_tddas' => 'integer',
     ];
 
     public function temuan(): BelongsTo
     {
         return $this->belongsTo(LhpBpkRiSubObjekTemuan::class, 'lhp_bpk_ri_sub_objek_temuan_id');
+    }
+
+    public function opd(): BelongsTo
+    {
+        return $this->belongsTo(Opd::class);
     }
 
     public function statusLabel(): string

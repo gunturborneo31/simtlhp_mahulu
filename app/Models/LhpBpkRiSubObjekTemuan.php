@@ -13,12 +13,14 @@ class LhpBpkRiSubObjekTemuan extends Model
     protected $fillable = [
         'lhp_bpk_ri_sub_objek_id',
         'judul_temuan',
+        'jumlah_temuan',
         'nilai_temuan',
         'paket_pekerjaan',
     ];
 
     protected $casts = [
         'nilai_temuan' => 'decimal:2',
+        'jumlah_temuan' => 'integer',
     ];
 
     public function subObjek(): BelongsTo

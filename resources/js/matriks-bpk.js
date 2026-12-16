@@ -60,13 +60,8 @@ function hitungJumlah(matriks) {
     matriks.querySelectorAll('[data-matriks-nilai]').forEach((input) => {
         jumlah[input.dataset.matriksNilai] += bacaAngka(input.value);
     });
-    jumlah.temuan_jml = matriks.querySelectorAll('[data-matriks-temuan]').length;
-    matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach((baris) => {
-        jumlah.rekomendasi_jml += 1;
-        const status = baris.querySelector('[data-matriks-status]:checked')?.value;
-        if (status) {
-            jumlah[`${status}_jml`] += 1;
-        }
+    matriks.querySelectorAll('[data-matriks-jml]').forEach((input) => {
+        jumlah[`${input.dataset.matriksJml}_jml`] += parseInt(input.value, 10) || 0;
     });
 
     matriks.querySelectorAll('[data-jumlah]').forEach((sel) => {
@@ -107,9 +102,10 @@ function isiRekomendasi(baris, rekomendasi) {
     isi(baris, '[tindak_lanjut]', rekomendasi.tindak_lanjut);
     isi(baris, '[kesimpulan]', rekomendasi.kesimpulan);
     isi(baris, '[nilai_penyetoran]', formatAngka(rekomendasi.nilai_penyetoran));
-    STATUS.forEach((status) => isi(baris, `[nilai_${status}]`, formatAngka(rekomendasi[`nilai_${status}`])));
-    baris.querySelectorAll('[data-matriks-status]').forEach((radio) => {
-        radio.checked = radio.value === rekomendasi.status;
+    isi(baris, '[jumlah_rekomendasi]', rekomendasi.jumlah_rekomendasi ?? 1);
+    STATUS.forEach((status) => {
+        isi(baris, `[nilai_${status}]`, formatAngka(rekomendasi[`nilai_${status}`]));
+        isi(baris, `[jml_${status}]`, rekomendasi[`jml_${status}`] ?? 0);
     });
 }
 
@@ -124,6 +120,7 @@ function terapkanHasilImpor(matriks, hasil) {
     hasil.temuan.forEach((temuan) => {
         const blok = tambahTemuan(matriks);
         isi(blok, '[judul_temuan]', temuan.judul_temuan);
+        isi(blok, '[jumlah_temuan]', temuan.jumlah_temuan ?? 1);
         isi(blok, '[nilai_temuan]', formatAngka(temuan.nilai_temuan));
 
         temuan.rekomendasi.forEach((rekomendasi, urutan) => {
@@ -188,9 +185,6 @@ async function imporFile(matriks) {
 function kemasMatriks(form) {
     const temuan = {};
     form.querySelectorAll('[name^="temuan["]:not(:disabled)').forEach((input) => {
-        if (input.type === 'radio' && !input.checked) {
-            return;
-        }
         const jalur = input.name.slice('temuan'.length).match(/\[([^\]]*)\]/g).map((bagian) => bagian.slice(1, -1));
         let simpul = temuan;
         jalur.slice(0, -1).forEach((kunci) => {
@@ -226,12 +220,7 @@ export function pasangMatriksBpk() {
         if (event.target.matches('[name^="lhp["]')) {
             segarkanPilihanLhp(matriks);
         }
-        if (event.target.matches('[data-matriks-nilai]')) {
-            hitungJumlah(matriks);
-        }
-    });
-    form.addEventListener('change', (event) => {
-        if (event.target.matches('[data-matriks-status]')) {
+        if (event.target.matches('[data-matriks-nilai], [data-matriks-jml]')) {
             hitungJumlah(matriks);
         }
     });

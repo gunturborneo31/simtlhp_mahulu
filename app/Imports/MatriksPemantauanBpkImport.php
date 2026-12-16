@@ -78,6 +78,7 @@ class MatriksPemantauanBpkImport
             if ($judul !== null) {
                 $temuan[] = [
                     'judul_temuan' => $judul,
+                    'jumlah_temuan' => $this->jumlah($row[2] ?? null, 1),
                     'nilai_temuan' => $this->angka($row[3] ?? null),
                     'rekomendasi' => [],
                 ];
@@ -112,12 +113,14 @@ class MatriksPemantauanBpkImport
 
         $hasil = [
             'uraian_rekomendasi' => $uraian,
+            'jumlah_rekomendasi' => $this->jumlah($row[5] ?? null, 1),
             'nilai_rekomendasi' => $this->angka($row[6] ?? null),
             'tindak_lanjut' => $this->teks($row[7] ?? null),
             'status' => $status,
         ];
 
-        foreach (self::KOLOM_STATUS as $kode => [, $kolomNilai]) {
+        foreach (self::KOLOM_STATUS as $kode => [$kolomJml, $kolomNilai]) {
+            $hasil['jml_'.$kode] = $this->jumlah($row[$kolomJml] ?? null, 0);
             $hasil['nilai_'.$kode] = $this->angka($row[$kolomNilai] ?? null);
         }
 
@@ -133,6 +136,12 @@ class MatriksPemantauanBpkImport
         $teks = trim(str_replace(["\r\n", "\r"], "\n", (string) $nilai));
 
         return $teks === '' ? null : $teks;
+    }
+
+    /** Isi kolom Jml; sel kosong memakai nilai bawaan. */
+    private function jumlah(mixed $nilai, int $bawaan): int
+    {
+        return is_numeric($nilai) ? max(0, (int) round((float) $nilai)) : $bawaan;
     }
 
     private function angka(mixed $nilai): float

@@ -242,6 +242,23 @@ class LhpBpkRiController extends Controller
     }
 
     /**
+     * Status rekomendasi mengikuti kolom Jml hasil pemantauan pertama yang terisi
+     * (Sesuai, Belum Sesuai, Belum Ditindaklanjuti, TDTL), seperti membaca file Excel.
+     *
+     * @param  array<string, mixed>  $rekomendasi
+     */
+    private function statusDariJml(array $rekomendasi): string
+    {
+        foreach (LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS as $status => $kolom) {
+            if ((int) ($rekomendasi[$kolom] ?? 0) > 0) {
+                return $status;
+            }
+        }
+
+        return $rekomendasi['status'] ?? 'belum_ditindaklanjuti';
+    }
+
+    /**
      * Isian matriks dikirim sebagai satu field JSON "matriks" (oleh JS form) agar
      * ratusan isian rekomendasi tidak terpotong batas max_input_vars PHP.
      */
@@ -281,18 +298,25 @@ class LhpBpkRiController extends Controller
             'temuan' => ['nullable', 'array'],
             'temuan.*.lhp' => ['required', Rule::in(array_map('strval', array_keys((array) $request->input('lhp', []))))],
             'temuan.*.judul_temuan' => ['required', 'string', 'max:255'],
+            'temuan.*.jumlah_temuan' => ['nullable', 'integer', 'min:0'],
             'temuan.*.nilai_temuan' => ['required', 'numeric', 'min:0'],
             'temuan.*.rekomendasi' => ['nullable', 'array'],
             'temuan.*.rekomendasi.*.uraian_rekomendasi' => ['required', 'string'],
+            'temuan.*.rekomendasi.*.jumlah_rekomendasi' => ['nullable', 'integer', 'min:0'],
             'temuan.*.rekomendasi.*.nilai_rekomendasi' => ['required', 'numeric', 'min:0'],
+            'temuan.*.rekomendasi.*.opd_id' => ['nullable', 'exists:opds,id'],
             'temuan.*.rekomendasi.*.tindak_lanjut' => ['nullable', 'string'],
-            'temuan.*.rekomendasi.*.status' => ['required', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
+            'temuan.*.rekomendasi.*.status' => ['nullable', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
             'temuan.*.rekomendasi.*.kesimpulan' => ['nullable', 'string'],
             'temuan.*.rekomendasi.*.nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
         ];
 
         foreach (LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $kolom) {
             $rules['temuan.*.rekomendasi.*.'.$kolom] = ['nullable', 'numeric', 'min:0'];
+        }
+
+        foreach (LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS as $kolom) {
+            $rules['temuan.*.rekomendasi.*.'.$kolom] = ['nullable', 'integer', 'min:0'];
         }
 
         return $rules;
@@ -310,6 +334,7 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.uraian_rekomendasi' => 'Uraian Rekomendasi',
             'temuan.*.rekomendasi.*.nilai_rekomendasi' => 'Nilai Rekomendasi',
             'temuan.*.rekomendasi.*.status' => 'Hasil Pemantauan',
+            'temuan.*.rekomendasi.*.opd_id' => 'OPD Penanggung Jawab',
         ];
     }
 
@@ -331,15 +356,23 @@ class LhpBpkRiController extends Controller
 
             $temuan = $subObjekPerLhp[$lhp->id]->temuans()->create([
                 'judul_temuan' => $baris['judul_temuan'],
+                'jumlah_temuan' => $baris['jumlah_temuan'] ?? 1,
                 'nilai_temuan' => $baris['nilai_temuan'],
                 'paket_pekerjaan' => '-',
             ]);
 
             foreach ($baris['rekomendasi'] ?? [] as $rekomendasi) {
-                $temuan->rekomendasis()->create(collect($rekomendasi)->only([
-                    'uraian_rekomendasi', 'nilai_rekomendasi', 'tindak_lanjut', 'status', 'kesimpulan', 'nilai_penyetoran',
+                $atribut = collect($rekomendasi)->only([
+                    'uraian_rekomendasi', 'jumlah_rekomendasi', 'nilai_rekomendasi', 'opd_id', 'tindak_lanjut', 'kesimpulan', 'nilai_penyetoran',
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS),
-                ])->map(fn ($nilai, $kolom) => str_starts_with($kolom, 'nilai_') ? ($nilai ?? 0) : $nilai)->all());
+                    ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS),
+                ])->map(fn ($nilai, $kolom) => preg_match('/^(nilai|jml)_/', $kolom) ? ($nilai ?? 0) : $nilai)->all();
+
+                $temuan->rekomendasis()->create([
+                    ...$atribut,
+                    'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1,
+                    'status' => $this->statusDariJml($rekomendasi),
+                ]);
             }
         }
     }

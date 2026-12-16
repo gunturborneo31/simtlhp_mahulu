@@ -6,11 +6,11 @@
 --}}
 @php
     $nama = fn (string $kolom): string => "temuan[{$t}][rekomendasi][{$r}][{$kolom}]";
-    $statusTerpilih = $row['status'] ?? 'belum_ditindaklanjuti';
     $td = 'border border-slate-300 p-0 align-top';
     $sel = 'block w-full border-0 bg-transparent px-1.5 py-1 text-xs leading-snug focus:bg-sky-50 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-sky-400';
     $angka = $sel.' text-right';
     $jml = 'border border-slate-300 px-1 py-1 text-center align-top text-xs text-slate-600';
+    $inputJml = 'block w-full border-0 bg-transparent px-0.5 py-1 text-center text-xs focus:bg-sky-50 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-sky-400';
 @endphp
 <tr data-matriks-rekomendasi @if ($pertama) data-matriks-baris-pertama @endif>
     @if ($pertama)
@@ -26,7 +26,10 @@
                 </select>
             </div>
         </td>
-        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $jml }}">1</td>
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $td }}">
+            <input name="temuan[{{ $t }}][jumlah_temuan]" type="number" min="0" step="1" data-matriks-jml="temuan"
+                class="{{ $inputJml }}" value="{{ $temuan['jumlah_temuan'] ?? 1 }}">
+        </td>
         <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $td }}">
             <input name="temuan[{{ $t }}][nilai_temuan]" type="text" inputmode="decimal" autocomplete="off" required data-matriks-nilai="temuan"
                 class="{{ $angka }}" value="{{ $temuan['nilai_temuan'] ?? '0' }}">
@@ -35,18 +38,31 @@
     <td class="{{ $td }}">
         <textarea name="{{ $nama('uraian_rekomendasi') }}" rows="4" required class="{{ $sel }}" placeholder="Uraian rekomendasi">{{ $row['uraian_rekomendasi'] ?? '' }}</textarea>
     </td>
-    <td class="{{ $jml }}">1</td>
+    <td class="{{ $td }}">
+        <input name="{{ $nama('jumlah_rekomendasi') }}" type="number" min="0" step="1" data-matriks-jml="rekomendasi"
+            class="{{ $inputJml }}" value="{{ $row['jumlah_rekomendasi'] ?? 1 }}">
+    </td>
     <td class="{{ $td }}">
         <input name="{{ $nama('nilai_rekomendasi') }}" type="text" inputmode="decimal" autocomplete="off" required data-matriks-nilai="rekomendasi"
             class="{{ $angka }}" value="{{ $row['nilai_rekomendasi'] ?? '0' }}">
     </td>
     <td class="{{ $td }}">
+        <select name="{{ $nama('opd_id') }}" data-matriks-opd title="OPD yang bertanggung jawab menindaklanjuti rekomendasi ini"
+            class="block w-full border-0 bg-transparent px-1 py-1 text-xs focus:bg-sky-50 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-sky-400">
+            <option value="">-- Pilih OPD --</option>
+            @foreach ($opdOptions as $idOpd => $namaOpd)
+                <option value="{{ $idOpd }}" @selected((string) ($row['opd_id'] ?? '') === (string) $idOpd)>{{ $namaOpd }}</option>
+            @endforeach
+        </select>
+    </td>
+    <td class="{{ $td }}">
         <textarea name="{{ $nama('tindak_lanjut') }}" rows="4" class="{{ $sel }}" placeholder="Tindak lanjut entitas">{{ $row['tindak_lanjut'] ?? '' }}</textarea>
     </td>
     @foreach (\App\Models\LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $status => $kolom)
-        <td class="{{ $jml }}">
-            <input type="radio" name="{{ $nama('status') }}" value="{{ $status }}" required data-matriks-status
-                class="size-3.5 accent-sky-600" title="{{ \App\Models\LhpBpkRiTemuanRekomendasi::STATUS[$status] }}" @checked($statusTerpilih === $status)>
+        <td class="{{ $td }}">
+            <input name="{{ $nama(\App\Models\LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS[$status]) }}" type="number" min="0" step="1"
+                data-matriks-jml="{{ $status }}" title="Jml {{ \App\Models\LhpBpkRiTemuanRekomendasi::STATUS[$status] }}"
+                class="{{ $inputJml }}" value="{{ $row[\App\Models\LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS[$status]] ?? 0 }}">
         </td>
         <td class="{{ $td }}">
             <input name="{{ $nama($kolom) }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="{{ $status }}"

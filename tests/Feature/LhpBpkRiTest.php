@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
+use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
 use App\Models\Role;
 use App\Models\User;
@@ -280,6 +281,10 @@ class LhpBpkRiTest extends TestCase
         $this->assertEquals(70503000, $pertama['nilai_belum_sesuai']);
         $this->assertEquals(87153000, $pertama['nilai_penyetoran']);
         $this->assertSame('Belum sesuai', $pertama['kesimpulan']);
+        $this->assertSame(1, $pertama['jumlah_rekomendasi']);
+        $this->assertSame(1, $pertama['jml_belum_sesuai']);
+        $this->assertSame(0, $pertama['jml_sesuai']);
+        $this->assertSame(1, $respons->json('temuan.0.jumlah_temuan'));
         $this->assertSame('sesuai', $respons->json('temuan.0.rekomendasi.1.status'));
         $this->assertSame('belum_ditindaklanjuti', $respons->json('temuan.1.rekomendasi.0.status'));
         $this->assertEquals(155585650.5, $respons->json('temuan.1.nilai_temuan'));
@@ -378,5 +383,51 @@ class LhpBpkRiTest extends TestCase
         $this->actingAs($this->pengelola)
             ->put(route('lhp-bpk-ri.update', $st->id), $this->payload(['nomor_st' => '']))
             ->assertSessionHasErrors('nomor_st');
+    }
+
+    public function test_jml_matriks_diisi_manual_dan_menentukan_status(): void
+    {
+        $matriks = [
+            ['lhp' => '0', 'judul_temuan' => 'Temuan A', 'jumlah_temuan' => '3', 'nilai_temuan' => '0', 'rekomendasi' => [
+                ['uraian_rekomendasi' => 'Rek 1', 'jumlah_rekomendasi' => '2', 'nilai_rekomendasi' => '0', 'jml_sesuai' => '0', 'jml_belum_sesuai' => '0', 'jml_belum_ditindaklanjuti' => '0', 'jml_tddas' => '1'],
+                ['uraian_rekomendasi' => 'Rek 2', 'nilai_rekomendasi' => '0'],
+            ]],
+        ];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasNoErrors();
+
+        $temuan = LhpBpkRiLhp::where('nomor_lhp', '8.A/LHP/XIX.SMD/V/2015')->firstOrFail()->subObjeks()->firstOrFail()->temuans()->firstOrFail();
+        $this->assertSame(3, $temuan->jumlah_temuan);
+
+        [$pertama, $kedua] = $temuan->rekomendasis()->orderBy('id')->get();
+        $this->assertSame(2, $pertama->jumlah_rekomendasi);
+        $this->assertSame(1, $pertama->jml_tddas);
+        $this->assertSame('tddas', $pertama->status);
+        $this->assertSame(1, $kedua->jumlah_rekomendasi);
+        $this->assertSame('belum_ditindaklanjuti', $kedua->status);
+    }
+
+    public function test_rekomendasi_matriks_menyimpan_opd_penanggung_jawab(): void
+    {
+        $opd = Opd::orderByDesc('id')->firstOrFail();
+        $matriks = [['lhp' => '0', 'judul_temuan' => 'Temuan A', 'nilai_temuan' => '0', 'rekomendasi' => [
+            ['uraian_rekomendasi' => 'Rek dengan OPD', 'nilai_rekomendasi' => '0', 'opd_id' => (string) $opd->id],
+            ['uraian_rekomendasi' => 'Rek tanpa OPD', 'nilai_rekomendasi' => '0', 'opd_id' => ''],
+        ]]];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasNoErrors();
+
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::orderBy('id')->get();
+        $this->assertSame($opd->id, $rekomendasi[0]->opd_id);
+        $this->assertNull($rekomendasi[1]->opd_id);
+
+        $matriks[0]['rekomendasi'][0]['opd_id'] = '999999';
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.opd_id');
     }
 }

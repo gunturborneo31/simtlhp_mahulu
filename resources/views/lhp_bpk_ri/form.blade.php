@@ -184,10 +184,11 @@
                     </div>
 
                     <div class="overflow-x-auto p-3">
-                        <table data-matriks-tabel class="w-full min-w-[1800px] border-collapse text-xs">
+                        <table data-matriks-tabel class="w-full min-w-[2000px] border-collapse text-xs">
                             <colgroup>
                                 <col class="w-10"><col class="w-56"><col class="w-10"><col class="w-32">
                                 <col class="w-80"><col class="w-10"><col class="w-32">
+                                <col class="w-52">
                                 <col class="w-80">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
@@ -198,6 +199,7 @@
                                     <th rowspan="3" class="{{ $th }}">No</th>
                                     <th rowspan="2" colspan="3" class="{{ $th }}">Temuan Pemeriksaan</th>
                                     <th rowspan="2" colspan="3" class="{{ $th }}">Rekomendasi</th>
+                                    <th rowspan="3" class="{{ $th }}">OPD Penanggung Jawab</th>
                                     <th rowspan="3" class="{{ $th }}">Tindak Lanjut Entitas yang Diperiksa</th>
                                     <th colspan="8" class="{{ $th }}">Hasil Pemantauan Tindak Lanjut</th>
                                     <th rowspan="3" class="{{ $th }}">Kesimpulan</th>
@@ -220,12 +222,16 @@
                                 <tr class="font-normal">
                                     @foreach (range(1, 18) as $nomorKolom)
                                         <th class="{{ $th }} font-normal italic text-slate-500">{{ $nomorKolom }}</th>
+                                        @if ($nomorKolom === 7)
+                                            {{-- Kolom tambahan (tidak ada di Lampiran 1), penomoran 1-18 tetap mengikuti Excel. --}}
+                                            <th class="{{ $th }} font-normal italic text-slate-500">&ndash;</th>
+                                        @endif
                                     @endforeach
                                 </tr>
                             </thead>
                             <tbody data-matriks-kosong>
                                 <tr>
-                                    <td colspan="19" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
+                                    <td colspan="20" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
                                 </tr>
                             </tbody>
                             @foreach ($barisTemuan as $t => $row)
@@ -240,6 +246,7 @@
                                     <td class="{{ $kosong }} text-center">Jumlah</td>
                                     <td data-jumlah="rekomendasi_jml" class="{{ $kosong }} text-center"></td>
                                     <td data-jumlah="rekomendasi" class="{{ $kosong }} text-right"></td>
+                                    <td class="{{ $kosong }}"></td>
                                     <td class="{{ $kosong }} text-center">Jumlah</td>
                                     @foreach (array_keys(\App\Models\LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS) as $status)
                                         <td data-jumlah="{{ $status }}_jml" class="{{ $kosong }} text-center"></td>
