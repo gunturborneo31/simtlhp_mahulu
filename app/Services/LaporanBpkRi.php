@@ -11,6 +11,7 @@ use App\Models\LhpBpkRiLhp;
 use App\Models\LhpBpkRiSubObjek;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
+use App\Models\Opd;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -29,7 +30,7 @@ class LaporanBpkRi implements PenyusunLaporan
      * @var array<string, array{menu: string, filter: array<int, string>, lebar_kolom?: array<string, int>}>
      */
     public const DAFTAR = [
-        'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
+        'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun', 'opd_id'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
         'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek'], 'lebar_kolom' => ['A' => 5, 'B' => 30, 'C' => 40, 'D' => 28, 'E' => 32, 'F' => 18, 'G' => 18, 'H' => 18]],
         'drtlhp' => ['menu' => 'DRTLHP', 'filter' => ['tahun', 'semester']],
         'rekapitulasi' => ['menu' => 'Rekapitulasi Hasil Pemantauan TLHP BPK', 'filter' => []],
@@ -88,7 +89,33 @@ class LaporanBpkRi implements PenyusunLaporan
                 ->orderBy('nama_sub_objek')
                 ->distinct()
                 ->pluck('nama_sub_objek', 'nama_sub_objek'),
+            'opd_id' => self::pilihanOpd($tahun),
         ];
+    }
+
+    /**
+     * OPD penanggung jawab yang punya rekomendasi (atau LHP) pada tahun tersebut, urut kode.
+     *
+     * @return Collection<int, string>
+     */
+    public static function pilihanOpd(?int $tahun): Collection
+    {
+        $lhp = fn (Builder $query) => $query->when($tahun, fn (Builder $q) => $q->where('tahun_pemeriksaan', $tahun));
+        $dariRekomendasi = LhpBpkRiTemuanRekomendasi::query()
+            ->whereHas('temuan.subObjek.lhp', $lhp)
+            ->whereNotNull('opd_id')
+            ->pluck('opd_id');
+        $dariLhp = LhpBpkRiLhp::query()->tap($lhp)->whereNotNull('opd_id')->pluck('opd_id');
+
+        return Opd::whereIn('id', $dariRekomendasi->merge($dariLhp)->unique())->orderBy('kode')->get()->pluck('kode_nama', 'id');
+    }
+
+    /**
+     * OPD penanggung jawab rekomendasi: OPD pada rekomendasi, atau OPD LHP bila rekomendasi belum diberi OPD.
+     */
+    private static function opdRekomendasi(LhpBpkRiTemuanRekomendasi $rekomendasi, LhpBpkRiSubObjek $sub): ?int
+    {
+        return $rekomendasi->opd_id ?? $sub->lhp->opd_id;
     }
 
     /**
@@ -302,6 +329,19 @@ class LaporanBpkRi implements PenyusunLaporan
             $subObjeks = $subObjeks->filter(fn (LhpBpkRiSubObjek $sub): bool => $semester == 1
                 ? $sub->lhp->tanggal_lhp->month <= 6
                 : $sub->lhp->tanggal_lhp->month > 6);
+        }
+
+        // Filter OPD: hanya rekomendasi milik OPD itu; temuan tanpa rekomendasi OPD tersebut tidak ditampilkan.
+        if ($opd = $filter['opd_id'] ?? null) {
+            $subObjeks->each(function (LhpBpkRiSubObjek $sub) use ($opd): void {
+                $sub->setRelation('temuans', $sub->temuans
+                    ->each(fn (LhpBpkRiSubObjekTemuan $temuan) => $temuan->setRelation('rekomendasis', $temuan->rekomendasis
+                        ->filter(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): bool => self::opdRekomendasi($rekomendasi, $sub) === $opd)
+                        ->values()))
+                    ->filter(fn (LhpBpkRiSubObjekTemuan $temuan): bool => $temuan->rekomendasis->isNotEmpty())
+                    ->values());
+            });
+            $subObjeks = $subObjeks->filter(fn (LhpBpkRiSubObjek $sub): bool => $sub->temuans->isNotEmpty());
         }
 
         return $subObjeks

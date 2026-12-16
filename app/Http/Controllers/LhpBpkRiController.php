@@ -10,6 +10,7 @@ use App\Models\LhpBpkRiSubObjek;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
+use App\Services\LaporanBpkRi;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,7 @@ class LhpBpkRiController extends Controller
             ->latest('id')
             ->get();
 
-        return view('lhp_bpk_ri.index', ['suratTugas' => $suratTugas, 'tahunAktif' => $tahunAktif]);
+        return view('lhp_bpk_ri.index', ['suratTugas' => $suratTugas, 'tahunAktif' => $tahunAktif, 'opdUnduh' => LaporanBpkRi::pilihanOpd($tahunAktif)]);
     }
 
     public function create(): View

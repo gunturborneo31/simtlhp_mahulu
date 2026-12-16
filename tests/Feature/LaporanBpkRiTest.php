@@ -260,8 +260,51 @@ class LaporanBpkRiTest extends TestCase
     {
         $this->actingAs($this->pengelola)
             ->get(route('lhp-bpk-ri.index'))
-            ->assertSee(route('laporan-bpk-ri.download', 'matrik-temuan').'?tahun=', false)
+            ->assertSee('action="'.route('laporan-bpk-ri.download', 'matrik-temuan').'"', false)
+            ->assertSee('name="tahun" value="2023"', false)
+            ->assertSee('-- Semua OPD --')
             ->assertDontSee(route('laporan-bpk-ri.download', 'daftar-kerugian'), false)
             ->assertSee('Download (2.3)');
+    }
+
+    public function test_download_matriks_dapat_difilter_per_opd(): void
+    {
+        $temuan = $this->buatTemuan();
+        $opdLhp = Opd::findOrFail(Opd::value('id'));
+        $opdLain = Opd::create(['kode' => '9.99.0.00.0.00.01.0000', 'nama' => 'DINAS UJI OPD LAIN', 'is_active' => true]);
+        $temuan->rekomendasis()->orderByDesc('id')->first()->update(['opd_id' => $opdLain->id]);
+
+        $lain = $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan khusus OPD LHP', 'nilai_temuan' => 300000]);
+        $lain->rekomendasis()->create(['uraian_rekomendasi' => 'uraian 3', 'nilai_rekomendasi' => 300000, 'status' => 'sesuai']);
+
+        // Pilihan OPD di halaman Data LHP hanya OPD yang punya data pada tahun aktif.
+        $this->assertEqualsCanonicalizing([$opdLhp->id, $opdLain->id], LaporanBpkRi::pilihanOpd(2023)->keys()->all());
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.index'))->assertSee($opdLain->kode_nama);
+
+        $isi = function (array $query): array {
+            $respons = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', ['matrik-temuan', ...$query]))->assertOk();
+
+            return IOFactory::load($respons->baseResponse->getFile()->getPathname())->getSheet(0)->toArray(null, false, false);
+        };
+        $teks = fn (array $baris): string => collect($baris)->flatten()->filter()->implode('|');
+
+        $semua = $teks($isi(['tahun' => 2023]));
+        $this->assertStringContainsString('uraian 1', $semua);
+        $this->assertStringContainsString('uraian 2', $semua);
+        $this->assertStringContainsString('uraian 3', $semua);
+
+        // Rekomendasi tanpa OPD sendiri mengikuti OPD LHP.
+        $milikLhp = $teks($isi(['tahun' => 2023, 'opd_id' => $opdLhp->id]));
+        $this->assertStringContainsString('uraian 1', $milikLhp);
+        $this->assertStringContainsString('uraian 3', $milikLhp);
+        $this->assertStringNotContainsString('uraian 2', $milikLhp);
+
+        $milikLain = $teks($isi(['tahun' => 2023, 'opd_id' => $opdLain->id]));
+        $this->assertStringContainsString('uraian 2', $milikLain);
+        $this->assertStringNotContainsString('uraian 1', $milikLain);
+        $this->assertStringNotContainsString('Temuan khusus OPD LHP', $milikLain);
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['matrik-temuan', 'opd_id' => $opdLain->id]))
+            ->assertOk()->assertSee('OPD Penanggung Jawab')->assertSee('uraian 2')->assertDontSee('uraian 1');
     }
 }

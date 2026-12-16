@@ -23,13 +23,24 @@
             DAFTAR LAPORAN HASIL PEMERIKSAAN<br>BPK RI PERWAKILAN PROVINSI KALIMANTAN TIMUR
         </h2>
 
-        <div class="mt-4">
-            <a href="{{ route('laporan-bpk-ri.download', ['matrik-temuan', 'tahun' => $tahunAktif]) }}" title="Unduh Matriks Pemantauan Tindak Lanjut (format Lampiran 1 BPK), satu lembar per LHP"
+        <form method="GET" action="{{ route('laporan-bpk-ri.download', 'matrik-temuan') }}" class="mt-4 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="tahun" value="{{ $tahunAktif }}">
+            <div class="w-full sm:w-96">
+                <label for="unduh_opd" class="mb-1 block text-xs font-medium text-slate-600">OPD Penanggung Jawab</label>
+                <select id="unduh_opd" name="opd_id" data-searchable
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200">
+                    <option value="">-- Semua OPD --</option>
+                    @foreach ($opdUnduh as $id => $nama)
+                        <option value="{{ $id }}">{{ $nama }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button type="submit" title="Unduh Matriks Pemantauan Tindak Lanjut (format Lampiran 1 BPK), satu lembar per LHP"
                 class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
                 Download (2.3)
-            </a>
-        </div>
+            </button>
+        </form>
 
         <div class="mt-4 overflow-x-auto">
             <table data-datatable class="w-full text-sm">

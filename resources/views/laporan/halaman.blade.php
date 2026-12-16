@@ -11,6 +11,7 @@
         'objek_pemeriksaan' => 'Objek Pemeriksaan',
         'nama_sub_objek' => 'Nama Sub Objek Pemeriksaan',
     ];
+    $labelFilter = [...$labelFilter, ...($konfigurasi['label_filter'] ?? [])];
     $tanpaPilihanSemua = ['tahun', 'semester'];
     $input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200';
 @endphp
