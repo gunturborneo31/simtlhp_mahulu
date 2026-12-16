@@ -29,3 +29,6 @@ Thumbs.db
 # Bukan bagian aplikasi / berisi cadangan kode & data
 /Python
 /storage/backups
+
+# File uji lokal, jangan ikut ter-push (bisa diunduh publik)
+/public/__uji_*
