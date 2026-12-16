@@ -366,4 +366,26 @@ class LaporanBpkRiTest extends TestCase
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['matrik-temuan', 'opd_id' => $opdLain->id]))
             ->assertOk()->assertSee('OPD Penanggung Jawab')->assertSee('uraian 2')->assertDontSee('uraian 1');
     }
+
+    public function test_daftar_kerugian_dapat_difilter_per_opd(): void
+    {
+        $temuan = $this->buatTemuan();
+        $opdLain = Opd::create(['kode' => '9.99.0.00.0.00.01.0000', 'nama' => 'DINAS UJI OPD LAIN', 'is_active' => true]);
+        $temuan->rekomendasis()->orderByDesc('id')->first()->update(['opd_id' => $opdLain->id, 'nilai_penyetoran' => 75000]);
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
+            ->assertOk()->assertSee('OPD Penanggung Jawab')->assertSee('DINAS UJI OPD LAIN')->assertSee('uraian 1')->assertSee('uraian 2');
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['daftar-kerugian', 'opd_id' => $opdLain->id]))
+            ->assertOk()
+            ->assertSee('OPD PENANGGUNG JAWAB: DINAS UJI OPD LAIN')
+            ->assertSee('uraian 2')
+            ->assertDontSee('uraian 1')
+            ->assertSee('75.000');
+
+        $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', ['opd_id' => $opdLain->id])['data']['grup'];
+        $this->assertSame(75000.0, $grup['Pendapatan']['jumlah']['setor']);
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', ['daftar-kerugian', 'opd_id' => $opdLain->id]))->assertOk();
+    }
 }

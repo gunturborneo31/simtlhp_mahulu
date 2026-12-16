@@ -31,7 +31,7 @@ class LaporanBpkRi implements PenyusunLaporan
      */
     public const DAFTAR = [
         'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun', 'opd_id'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
-        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 34, 'D' => 40, 'E' => 26, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 14, 'M' => 40]],
+        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek', 'opd_id'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 34, 'D' => 40, 'E' => 26, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 14, 'M' => 40]],
         'drtlhp' => ['menu' => 'DRTLHP', 'filter' => ['tahun', 'semester']],
         'rekapitulasi' => ['menu' => 'Rekapitulasi Hasil Pemantauan TLHP BPK', 'filter' => []],
         'matriks-rencana-aksi' => ['menu' => 'Matriks Rencana Aksi', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 42, 'D' => 42, 'E' => 18, 'F' => 24]],
@@ -265,6 +265,7 @@ class LaporanBpkRi implements PenyusunLaporan
                 'HASIL PEMERIKSAAN BPK RI PERWAKILAN PROVINSI KALIMANTAN TIMUR',
                 'PADA PEMERINTAHAN KABUPATEN MAHAKAM ULU',
                 strtoupper($filter['objek_pemeriksaan'] ?? 'SEMUA OBJEK PEMERIKSAAN'),
+                ...(($opd = Opd::find($filter['opd_id'] ?? null)) ? ['OPD PENANGGUNG JAWAB: '.strtoupper($opd->nama)] : []),
             ],
             'ringkasan' => [],
             'data' => ['grup' => $grup],
