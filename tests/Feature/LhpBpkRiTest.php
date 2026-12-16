@@ -430,4 +430,26 @@ class LhpBpkRiTest extends TestCase
             ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
             ->assertSessionHasErrors('temuan.0.rekomendasi.0.opd_id');
     }
+
+    public function test_tambah_tanpa_opd_lhp_mengambil_opd_dari_rekomendasi_matriks(): void
+    {
+        $opd = Opd::orderByDesc('id')->firstOrFail();
+        $payload = $this->payload();
+        unset($payload['lhp'][0]['opd_id'], $payload['lhp'][1]['opd_id']);
+        $matriks = [['lhp' => '0', 'judul_temuan' => 'Temuan A', 'nilai_temuan' => '0', 'rekomendasi' => [
+            ['uraian_rekomendasi' => 'Rek tanpa OPD', 'nilai_rekomendasi' => '0'],
+            ['uraian_rekomendasi' => 'Rek dengan OPD', 'nilai_rekomendasi' => '0', 'opd_id' => (string) $opd->id],
+        ]]];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), [...$payload, 'matriks' => json_encode($matriks)])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($opd->id, LhpBpkRiLhp::where('nomor_lhp', '8.A/LHP/XIX.SMD/V/2015')->value('opd_id'));
+        $this->assertNull(LhpBpkRiLhp::where('nomor_lhp', '8.B/LHP/XIX.SMD/V/2015')->value('opd_id'));
+
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))->assertDontSee('[opd_id]" required', false);
+        $st = LhpBpkRi::firstOrFail();
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertSee('[opd_id]" required', false);
+    }
 }

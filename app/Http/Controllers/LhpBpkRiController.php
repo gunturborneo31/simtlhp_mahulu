@@ -51,8 +51,10 @@ class LhpBpkRiController extends Controller
         foreach (['nomor_st', 'tanggal_st', 'tanggal_mulai_st', 'tanggal_berakhir_st', 'perihal_surat_tugas'] as $kolom) {
             $rules[$kolom][0] = 'nullable';
         }
+        $rules['lhp.*.opd_id'][0] = 'nullable';
 
         $data = $this->lengkapiSuratTugas($request->validate($rules, [], $this->atributMatriks()));
+        $data['lhp'] = $this->opdLhpDariMatriks($data['lhp'], $data['temuan'] ?? []);
 
         DB::transaction(function () use ($data, $request): void {
             $st = LhpBpkRi::create([...$this->stAttributes($data), 'created_by' => $request->user()->id]);
@@ -239,6 +241,32 @@ class LhpBpkRiController extends Controller
         $data['perihal_surat_tugas'] ??= ($lhpPertama['judul_laporan'] ?? null) ?: 'Pemeriksaan BPK RI';
 
         return $data;
+    }
+
+    /**
+     * Form Tambah tidak memuat pilihan OPD per LHP: OPD LHP diisi dengan OPD
+     * rekomendasi pertama yang dipilih pada Matriks untuk LHP tersebut (bisa diubah lewat Edit).
+     *
+     * @param  array<int|string, array<string, mixed>>  $barisLhp
+     * @param  array<int, array<string, mixed>>  $barisTemuan
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function opdLhpDariMatriks(array $barisLhp, array $barisTemuan): array
+    {
+        foreach ($barisLhp as $kunci => $lhp) {
+            if (! empty($lhp['opd_id'])) {
+                continue;
+            }
+
+            $barisLhp[$kunci]['opd_id'] = collect($barisTemuan)
+                ->filter(fn ($temuan) => (string) $temuan['lhp'] === (string) $kunci)
+                ->flatMap(fn ($temuan) => $temuan['rekomendasi'] ?? [])
+                ->pluck('opd_id')
+                ->filter()
+                ->first();
+        }
+
+        return $barisLhp;
     }
 
     /**

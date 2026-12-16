@@ -13,14 +13,17 @@
     <td class="px-2 py-2">
         <input class="{{ $input }}" name="lhp[{{ $index }}][tanggal_lhp]" type="date" required value="{{ $row['tanggal_lhp'] ?? '' }}">
     </td>
-    <td class="px-2 py-2">
-        <select class="{{ $input }}" name="lhp[{{ $index }}][opd_id]" required data-searchable>
-            <option value="">-- Pilih OPD --</option>
-            @foreach ($opdOptions as $id => $nama)
-                <option value="{{ $id }}" @selected((string) ($row['opd_id'] ?? '') === (string) $id)>{{ $nama }}</option>
-            @endforeach
-        </select>
-    </td>
+    {{-- Saat Tambah, OPD LHP diambil dari OPD rekomendasi di Matriks; diubah lewat Edit. --}}
+    @if ($isEdit)
+        <td class="px-2 py-2">
+            <select class="{{ $input }}" name="lhp[{{ $index }}][opd_id]" required data-searchable>
+                <option value="">-- Pilih OPD --</option>
+                @foreach ($opdOptions as $id => $nama)
+                    <option value="{{ $id }}" @selected((string) ($row['opd_id'] ?? '') === (string) $id)>{{ $nama }}</option>
+                @endforeach
+            </select>
+        </td>
+    @endif
     <td class="px-2 py-2">
         <input class="{{ $input }}" name="lhp[{{ $index }}][judul_laporan]" type="text" placeholder="Masukkan Judul Laporan" value="{{ $row['judul_laporan'] ?? '' }}">
     </td>

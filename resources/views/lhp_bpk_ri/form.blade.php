@@ -137,7 +137,9 @@
                             <tr class="text-left text-slate-600">
                                 <th class="w-48 px-2 py-2 font-semibold">Nomor LHP <span class="text-red-500">*</span></th>
                                 <th class="w-40 px-2 py-2 font-semibold">Tanggal LHP <span class="text-red-500">*</span></th>
-                                <th class="w-72 px-2 py-2 font-semibold">OPD Penanggung Jawab <span class="text-red-500">*</span></th>
+                                @if ($isEdit)
+                                    <th class="w-72 px-2 py-2 font-semibold">OPD Penanggung Jawab <span class="text-red-500">*</span></th>
+                                @endif
                                 <th class="px-2 py-2 font-semibold">Judul Laporan</th>
                                 <th class="w-28 px-2 py-2 font-semibold">Tahun Pemeriksaan <span class="text-red-500">*</span></th>
                                 <th class="w-14 px-2 py-2 font-semibold">Aksi</th>
