@@ -1,5 +1,6 @@
-// Matriks Pemantauan Tindak Lanjut pada form tambah LHP BPK RI:
-// pilihan LHP per temuan, isi otomatis dari file Excel, jumlah, dan pengiriman sebagai JSON.
+// Matriks Pemantauan Tindak Lanjut pada form tambah LHP BPK RI, berbentuk tabel seperti file Excel
+// (Lampiran 1): satu <tbody> per temuan, satu baris per rekomendasi, sel temuan digabung ke bawah.
+// Menangani tambah/hapus baris, pilihan LHP, isi dari file Excel, baris Jumlah, dan pengiriman JSON.
 
 const STATUS = ['sesuai', 'belum_sesuai', 'belum_ditindaklanjuti', 'tddas'];
 
@@ -21,63 +22,76 @@ function pilihanLhp() {
     }));
 }
 
-function segarkanPilihanLhp() {
+function segarkanPilihanLhp(matriks) {
     const daftar = pilihanLhp();
-    document.querySelectorAll('[data-matriks] select[data-pilih-lhp]').forEach((select) => {
+    matriks.querySelectorAll('select[data-pilih-lhp]').forEach((select) => {
         const terpilih = select.value || select.dataset.terpilih;
         select.innerHTML = '';
         daftar.forEach(({ kunci, label }) => select.add(new Option(label, kunci)));
         select.value = daftar.some(({ kunci }) => kunci === terpilih) ? terpilih : (daftar[0]?.kunci ?? '');
+        // Dengan satu LHP pilihan tidak perlu ditampilkan, cukup terisi otomatis.
+        select.closest('[data-pilih-lhp-wadah]')?.classList.toggle('hidden', daftar.length < 2);
     });
+
+    const judul = document.querySelector('[name^="lhp["][name$="[judul_laporan]"]')?.value.trim();
+    matriks.querySelector('[data-matriks-judul]').textContent = judul ?? '';
+}
+
+function rapikan(matriks) {
+    const blokTemuan = matriks.querySelectorAll('[data-matriks-temuan]');
+    matriks.querySelector('[data-matriks-kosong]').classList.toggle('hidden', blokTemuan.length > 0);
+    blokTemuan.forEach((blok, urutan) => {
+        blok.querySelector('[data-matriks-nomor]').textContent = String(urutan + 1);
+        const jumlahBaris = blok.querySelectorAll('[data-matriks-rekomendasi]').length;
+        blok.querySelectorAll('[data-sel-temuan]').forEach((sel) => {
+            sel.rowSpan = jumlahBaris;
+        });
+    });
+    hitungJumlah(matriks);
 }
 
 function hitungJumlah(matriks) {
-    const blokTemuan = matriks.querySelectorAll('[data-matriks-temuan]');
-    blokTemuan.forEach((blok, urutan) => {
-        blok.querySelector('[data-matriks-nomor]').textContent = String(urutan + 1);
+    const jumlah = { temuan: 0, rekomendasi: 0, penyetoran: 0, temuan_jml: 0, rekomendasi_jml: 0 };
+    STATUS.forEach((status) => {
+        jumlah[status] = 0;
+        jumlah[`${status}_jml`] = 0;
     });
-
-    const total = { temuan: 0, rekomendasi: 0, penyetoran: 0 };
-    const jumlahStatus = Object.fromEntries(STATUS.map((status) => [status, 0]));
-    const nilaiStatus = Object.fromEntries(STATUS.map((status) => [status, 0]));
-    let jumlahRekomendasi = 0;
 
     matriks.querySelectorAll('[data-matriks-nilai]').forEach((input) => {
-        const jenis = input.dataset.matriksNilai;
-        const nilai = bacaAngka(input.value);
-        if (jenis in nilaiStatus) {
-            nilaiStatus[jenis] += nilai;
-        } else {
-            total[jenis] += nilai;
-        }
+        jumlah[input.dataset.matriksNilai] += bacaAngka(input.value);
     });
+    jumlah.temuan_jml = matriks.querySelectorAll('[data-matriks-temuan]').length;
     matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach((baris) => {
-        jumlahRekomendasi += 1;
+        jumlah.rekomendasi_jml += 1;
         const status = baris.querySelector('[data-matriks-status]:checked')?.value;
         if (status) {
-            jumlahStatus[status] += 1;
+            jumlah[`${status}_jml`] += 1;
         }
     });
 
-    const label = { sesuai: 'Sesuai', belum_sesuai: 'Belum Sesuai', belum_ditindaklanjuti: 'Belum TL', tddas: 'TDTL' };
-    matriks.querySelector('[data-matriks-jumlah]').innerHTML = [
-        `<b>Jumlah:</b> ${blokTemuan.length} temuan (Rp ${formatAngka(total.temuan)})`,
-        `${jumlahRekomendasi} rekomendasi (Rp ${formatAngka(total.rekomendasi)})`,
-        ...STATUS.map((status) => `${label[status]} ${jumlahStatus[status]} (Rp ${formatAngka(nilaiStatus[status])})`),
-        `Setor Rp ${formatAngka(total.penyetoran)}`,
-    ].join(' &middot; ');
+    matriks.querySelectorAll('[data-jumlah]').forEach((sel) => {
+        const kunci = sel.dataset.jumlah;
+        sel.textContent = kunci.endsWith('_jml') ? String(jumlah[kunci]) : formatAngka(jumlah[kunci]);
+    });
 }
 
-// Sisipkan satu baris dari <template> repeater milik scope dan kembalikan elemennya.
-function tambahDariTemplate(scope, placeholder) {
-    const milikScope = (selector) => [...scope.querySelectorAll(selector)]
-        .find((element) => element.closest('[data-repeater]') === scope);
-    const template = milikScope('template[data-repeater-template]');
-    const rows = milikScope('[data-repeater-rows]');
-    const index = parseInt(rows.dataset.nextIndex, 10) || 0;
-    rows.dataset.nextIndex = String(index + 1);
-    rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll(placeholder, String(index)));
-    return rows.lastElementChild;
+function tambahTemuan(matriks) {
+    const kaki = matriks.querySelector('[data-matriks-jumlah]');
+    const t = parseInt(kaki.dataset.nextT, 10) || 0;
+    kaki.dataset.nextT = String(t + 1);
+    const html = matriks.querySelector('template[data-matriks-template-temuan]').innerHTML.replaceAll('__T__', String(t));
+    kaki.insertAdjacentHTML('beforebegin', html);
+    return kaki.previousElementSibling;
+}
+
+function tambahRekomendasi(matriks, blok) {
+    const r = parseInt(blok.dataset.nextR, 10) || 0;
+    blok.dataset.nextR = String(r + 1);
+    const html = matriks.querySelector('template[data-matriks-template-rekomendasi]').innerHTML
+        .replaceAll('__T__', blok.dataset.t)
+        .replaceAll('__R__', String(r));
+    blok.lastElementChild.insertAdjacentHTML('afterend', html);
+    return blok.lastElementChild;
 }
 
 function isi(elemen, akhiranNama, nilai) {
@@ -85,6 +99,18 @@ function isi(elemen, akhiranNama, nilai) {
     if (input) {
         input.value = nilai ?? '';
     }
+}
+
+function isiRekomendasi(baris, rekomendasi) {
+    isi(baris, '[uraian_rekomendasi]', rekomendasi.uraian_rekomendasi);
+    isi(baris, '[nilai_rekomendasi]', formatAngka(rekomendasi.nilai_rekomendasi));
+    isi(baris, '[tindak_lanjut]', rekomendasi.tindak_lanjut);
+    isi(baris, '[kesimpulan]', rekomendasi.kesimpulan);
+    isi(baris, '[nilai_penyetoran]', formatAngka(rekomendasi.nilai_penyetoran));
+    STATUS.forEach((status) => isi(baris, `[nilai_${status}]`, formatAngka(rekomendasi[`nilai_${status}`])));
+    baris.querySelectorAll('[data-matriks-status]').forEach((radio) => {
+        radio.checked = radio.value === rekomendasi.status;
+    });
 }
 
 function terapkanHasilImpor(matriks, hasil) {
@@ -96,26 +122,18 @@ function terapkanHasilImpor(matriks, hasil) {
     }
 
     hasil.temuan.forEach((temuan) => {
-        const blok = tambahDariTemplate(matriks, '__T__');
+        const blok = tambahTemuan(matriks);
         isi(blok, '[judul_temuan]', temuan.judul_temuan);
         isi(blok, '[nilai_temuan]', formatAngka(temuan.nilai_temuan));
 
-        temuan.rekomendasi.forEach((rekomendasi) => {
-            const baris = tambahDariTemplate(blok, '__R__');
-            isi(baris, '[uraian_rekomendasi]', rekomendasi.uraian_rekomendasi);
-            isi(baris, '[nilai_rekomendasi]', formatAngka(rekomendasi.nilai_rekomendasi));
-            isi(baris, '[tindak_lanjut]', rekomendasi.tindak_lanjut);
-            isi(baris, '[kesimpulan]', rekomendasi.kesimpulan);
-            isi(baris, '[nilai_penyetoran]', formatAngka(rekomendasi.nilai_penyetoran));
-            STATUS.forEach((status) => isi(baris, `[nilai_${status}]`, formatAngka(rekomendasi[`nilai_${status}`])));
-            baris.querySelectorAll('[data-matriks-status]').forEach((radio) => {
-                radio.checked = radio.value === rekomendasi.status;
-            });
+        temuan.rekomendasi.forEach((rekomendasi, urutan) => {
+            const baris = urutan === 0 ? blok.querySelector('[data-matriks-rekomendasi]') : tambahRekomendasi(matriks, blok);
+            isiRekomendasi(baris, rekomendasi);
         });
     });
 
-    segarkanPilihanLhp();
-    hitungJumlah(matriks);
+    segarkanPilihanLhp(matriks);
+    rapikan(matriks);
 }
 
 async function imporFile(matriks) {
@@ -201,12 +219,12 @@ export function pasangMatriksBpk() {
         return;
     }
 
-    segarkanPilihanLhp();
-    hitungJumlah(matriks);
+    segarkanPilihanLhp(matriks);
+    rapikan(matriks);
 
     form.addEventListener('input', (event) => {
-        if (event.target.matches('[name$="[nomor_lhp]"]')) {
-            segarkanPilihanLhp();
+        if (event.target.matches('[name^="lhp["]')) {
+            segarkanPilihanLhp(matriks);
         }
         if (event.target.matches('[data-matriks-nilai]')) {
             hitungJumlah(matriks);
@@ -217,16 +235,32 @@ export function pasangMatriksBpk() {
             hitungJumlah(matriks);
         }
     });
-    // Tombol tambah/hapus repeater ditangani app.js; segarkan setelahnya.
     form.addEventListener('click', (event) => {
-        if (event.target.closest('[data-repeater-add], [data-repeater-remove]')) {
-            setTimeout(() => {
-                segarkanPilihanLhp();
-                hitungJumlah(matriks);
-            });
+        const tombol = event.target.closest('button');
+        if (!tombol) {
+            return;
         }
-        if (event.target.closest('[data-matriks-impor]')) {
+        const blok = tombol.closest('[data-matriks-temuan]');
+
+        if (tombol.matches('[data-matriks-impor]')) {
             imporFile(matriks);
+        } else if (tombol.matches('[data-matriks-tambah-temuan]')) {
+            const baru = tambahTemuan(matriks);
+            segarkanPilihanLhp(matriks);
+            rapikan(matriks);
+            baru.querySelector('textarea')?.focus();
+        } else if (tombol.matches('[data-matriks-tambah-rekomendasi]')) {
+            tambahRekomendasi(matriks, blok).querySelector('textarea')?.focus();
+            rapikan(matriks);
+        } else if (tombol.matches('[data-matriks-hapus-rekomendasi]')) {
+            tombol.closest('[data-matriks-rekomendasi]').remove();
+            rapikan(matriks);
+        } else if (tombol.matches('[data-matriks-hapus-temuan]')) {
+            blok.remove();
+            rapikan(matriks);
+        } else if (tombol.matches('[data-repeater-add], [data-repeater-remove]')) {
+            // Baris LHP ditambah/dihapus oleh app.js; perbarui pilihan LHP setelahnya.
+            setTimeout(() => segarkanPilihanLhp(matriks));
         }
     });
     form.addEventListener('submit', () => kemasMatriks(form));

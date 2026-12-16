@@ -47,7 +47,12 @@ class LhpBpkRiController extends Controller
     {
         $this->bukaMatriks($request);
 
-        $data = $request->validate([...$this->rules(), ...$this->rulesMatriks($request)], [], $this->atributMatriks());
+        $rules = [...$this->rules(), ...$this->rulesMatriks($request)];
+        foreach (['nomor_st', 'tanggal_st', 'tanggal_mulai_st', 'tanggal_berakhir_st', 'perihal_surat_tugas'] as $kolom) {
+            $rules[$kolom][0] = 'nullable';
+        }
+
+        $data = $this->lengkapiSuratTugas($request->validate($rules, [], $this->atributMatriks()));
 
         DB::transaction(function () use ($data, $request): void {
             $st = LhpBpkRi::create([...$this->stAttributes($data), 'created_by' => $request->user()->id]);
@@ -214,6 +219,26 @@ class LhpBpkRiController extends Controller
     private function stAttributes(array $data): array
     {
         return collect($data)->except(['anggota', 'lhp', 'temuan'])->all();
+    }
+
+    /**
+     * Form Tambah tidak lagi memuat isian Surat Tugas (format Matriks Pemantauan Tindak Lanjut):
+     * kolom ST yang wajib di database diisi dari LHP pertama dan bisa dilengkapi lewat Edit.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function lengkapiSuratTugas(array $data): array
+    {
+        $lhpPertama = reset($data['lhp']);
+
+        $data['nomor_st'] ??= $lhpPertama['nomor_lhp'];
+        $data['tanggal_st'] ??= $lhpPertama['tanggal_lhp'];
+        $data['tanggal_mulai_st'] ??= $data['tanggal_st'];
+        $data['tanggal_berakhir_st'] ??= $data['tanggal_mulai_st'];
+        $data['perihal_surat_tugas'] ??= ($lhpPertama['judul_laporan'] ?? null) ?: 'Pemeriksaan BPK RI';
+
+        return $data;
     }
 
     /**

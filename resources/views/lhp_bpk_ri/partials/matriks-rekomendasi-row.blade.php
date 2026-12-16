@@ -1,44 +1,78 @@
 {{--
-    Satu baris rekomendasi pada Matriks Pemantauan Tindak Lanjut (kolom 5-18 file Excel).
-    $t: kunci temuan, $r: kunci rekomendasi (atau placeholder "__R__"), $row: nilai isian.
+    Satu baris Matriks Pemantauan Tindak Lanjut (satu rekomendasi), kolom 5-18 file Excel.
+    Pada baris pertama sebuah temuan ($pertama), sel temuan (kolom 1-4) ikut dirender dengan rowspan.
+    $t: kunci temuan, $r: kunci rekomendasi, $row: isian rekomendasi, $temuan: isian temuan,
+    $pertama: baris pertama temuan, $jumlahBaris: rowspan sel temuan.
 --}}
 @php
     $nama = fn (string $kolom): string => "temuan[{$t}][rekomendasi][{$r}][{$kolom}]";
     $statusTerpilih = $row['status'] ?? 'belum_ditindaklanjuti';
-    $sel = 'w-full rounded border border-slate-300 px-2 py-1.5 text-xs focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200';
+    $td = 'border border-slate-300 p-0 align-top';
+    $sel = 'block w-full border-0 bg-transparent px-1.5 py-1 text-xs leading-snug focus:bg-sky-50 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-sky-400';
+    $angka = $sel.' text-right';
+    $jml = 'border border-slate-300 px-1 py-1 text-center align-top text-xs text-slate-600';
 @endphp
-<tr data-repeater-row data-matriks-rekomendasi class="align-top">
-    <td class="px-1.5 py-1.5">
-        <textarea name="{{ $nama('uraian_rekomendasi') }}" rows="3" required class="{{ $sel }}" placeholder="Uraian rekomendasi">{{ $row['uraian_rekomendasi'] ?? '' }}</textarea>
+<tr data-matriks-rekomendasi @if ($pertama) data-matriks-baris-pertama @endif>
+    @if ($pertama)
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $jml }} font-semibold text-slate-700"><span data-matriks-nomor></span></td>
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $td }}">
+            <textarea name="temuan[{{ $t }}][judul_temuan]" rows="4" required maxlength="255" class="{{ $sel }} font-semibold" placeholder="Judul temuan">{{ $temuan['judul_temuan'] ?? '' }}</textarea>
+            <div data-pilih-lhp-wadah class="border-t border-slate-200 px-1.5 py-1">
+                <select name="temuan[{{ $t }}][lhp]" required data-pilih-lhp data-terpilih="{{ $temuan['lhp'] ?? '' }}"
+                    class="w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]" title="LHP untuk temuan ini">
+                    @foreach ($pilihanLhp as $kunci => $labelLhp)
+                        <option value="{{ $kunci }}" @selected((string) ($temuan['lhp'] ?? '') === (string) $kunci)>{{ $labelLhp }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </td>
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $jml }}">1</td>
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $td }}">
+            <input name="temuan[{{ $t }}][nilai_temuan]" type="text" inputmode="decimal" autocomplete="off" required data-matriks-nilai="temuan"
+                class="{{ $angka }}" value="{{ $temuan['nilai_temuan'] ?? '0' }}">
+        </td>
+    @endif
+    <td class="{{ $td }}">
+        <textarea name="{{ $nama('uraian_rekomendasi') }}" rows="4" required class="{{ $sel }}" placeholder="Uraian rekomendasi">{{ $row['uraian_rekomendasi'] ?? '' }}</textarea>
     </td>
-    <td class="px-1.5 py-1.5">
+    <td class="{{ $jml }}">1</td>
+    <td class="{{ $td }}">
         <input name="{{ $nama('nilai_rekomendasi') }}" type="text" inputmode="decimal" autocomplete="off" required data-matriks-nilai="rekomendasi"
-            class="{{ $sel }} text-right" value="{{ $row['nilai_rekomendasi'] ?? '0' }}">
+            class="{{ $angka }}" value="{{ $row['nilai_rekomendasi'] ?? '0' }}">
     </td>
-    <td class="px-1.5 py-1.5">
-        <textarea name="{{ $nama('tindak_lanjut') }}" rows="3" class="{{ $sel }}" placeholder="Tindak lanjut entitas">{{ $row['tindak_lanjut'] ?? '' }}</textarea>
+    <td class="{{ $td }}">
+        <textarea name="{{ $nama('tindak_lanjut') }}" rows="4" class="{{ $sel }}" placeholder="Tindak lanjut entitas">{{ $row['tindak_lanjut'] ?? '' }}</textarea>
     </td>
     @foreach (\App\Models\LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $status => $kolom)
-        <td class="border-l border-slate-100 px-1.5 py-1.5 text-center">
+        <td class="{{ $jml }}">
             <input type="radio" name="{{ $nama('status') }}" value="{{ $status }}" required data-matriks-status
-                class="size-4 accent-sky-600" title="{{ \App\Models\LhpBpkRiTemuanRekomendasi::STATUS[$status] }}" @checked($statusTerpilih === $status)>
+                class="size-3.5 accent-sky-600" title="{{ \App\Models\LhpBpkRiTemuanRekomendasi::STATUS[$status] }}" @checked($statusTerpilih === $status)>
         </td>
-        <td class="px-1.5 py-1.5">
+        <td class="{{ $td }}">
             <input name="{{ $nama($kolom) }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="{{ $status }}"
-                class="{{ $sel }} text-right" value="{{ $row[$kolom] ?? '0' }}">
+                class="{{ $angka }}" value="{{ $row[$kolom] ?? '0' }}">
         </td>
     @endforeach
-    <td class="border-l border-slate-100 px-1.5 py-1.5">
-        <textarea name="{{ $nama('kesimpulan') }}" rows="3" class="{{ $sel }}" placeholder="Kesimpulan">{{ $row['kesimpulan'] ?? '' }}</textarea>
+    <td class="{{ $td }}">
+        <textarea name="{{ $nama('kesimpulan') }}" rows="4" class="{{ $sel }}" placeholder="Kesimpulan">{{ $row['kesimpulan'] ?? '' }}</textarea>
     </td>
-    <td class="px-1.5 py-1.5">
+    <td class="{{ $td }}">
         <input name="{{ $nama('nilai_penyetoran') }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="penyetoran"
-            class="{{ $sel }} text-right" value="{{ $row['nilai_penyetoran'] ?? '0' }}">
+            class="{{ $angka }}" value="{{ $row['nilai_penyetoran'] ?? '0' }}">
     </td>
-    <td class="px-1.5 py-1.5 text-center">
-        <button type="button" data-repeater-remove title="Hapus rekomendasi"
-            class="rounded border border-red-500 p-1.5 text-red-500 hover:bg-red-50">
-            <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
-        </button>
+    <td class="border border-slate-300 bg-slate-50 px-1 py-1 align-top">
+        <div class="flex flex-col items-center gap-1">
+            @if ($pertama)
+                <button type="button" data-matriks-tambah-rekomendasi title="Tambah rekomendasi pada temuan ini"
+                    class="rounded border border-green-500 px-1.5 py-0.5 text-[11px] font-semibold text-green-600 hover:bg-green-50">+&nbsp;Rek</button>
+                <button type="button" data-matriks-hapus-temuan title="Hapus temuan beserta semua rekomendasinya"
+                    class="rounded border border-red-500 px-1.5 py-0.5 text-[11px] font-semibold text-red-500 hover:bg-red-50">Hapus</button>
+            @else
+                <button type="button" data-matriks-hapus-rekomendasi title="Hapus rekomendasi ini"
+                    class="rounded border border-red-500 p-1 text-red-500 hover:bg-red-50">
+                    <svg class="size-3" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            @endif
+        </div>
     </td>
 </tr>

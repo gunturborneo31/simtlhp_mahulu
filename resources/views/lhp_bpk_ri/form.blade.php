@@ -65,6 +65,8 @@
                 @method('PUT')
             @endif
 
+            {{-- Surat Tugas hanya diisi/diubah lewat Edit; saat Tambah datanya diambil dari LHP pertama. --}}
+            @if ($isEdit)
             <div class="grid gap-4 md:grid-cols-4">
                 <div class="md:col-span-1">
                     <label class="{{ $label }}" for="nomor_st">Nomor ST <span class="text-red-500">*</span></label>
@@ -121,6 +123,7 @@
                     @include('lhp_bpk_ri.partials.anggota-row', ['index' => '__INDEX__', 'nama' => '', 'isFirst' => false])
                 </template>
             </div>
+            @endif
 
             <div data-repeater class="rounded-lg border border-slate-200">
                 <div class="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
@@ -156,38 +159,106 @@
             </div>
 
             @unless ($isEdit)
-                <div data-repeater data-repeater-placeholder="__T__" data-matriks
-                    data-impor-url="{{ route('lhp-bpk-ri.impor-matriks') }}" class="rounded-lg border border-slate-200">
-                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
-                        <div>
-                            <p class="text-sm font-semibold text-slate-700">Matriks Pemantauan Tindak Lanjut <span class="font-normal text-slate-500">(opsional)</span></p>
-                            <p class="text-xs text-slate-500">Temuan, rekomendasi, tindak lanjut, hasil pemantauan, kesimpulan dan nilai setor, mengikuti format Lampiran 1.</p>
-                        </div>
-                        <button type="button" data-repeater-add
-                            class="rounded-lg bg-green-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-600">+ Tambah Temuan</button>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
+                @php
+                    $th = 'border border-slate-300 px-1.5 py-1 text-center align-middle font-semibold';
+                    $kosong = 'border border-slate-300 px-1 py-1';
+                @endphp
+                <div data-matriks data-impor-url="{{ route('lhp-bpk-ri.impor-matriks') }}" class="rounded-lg border border-slate-200">
+                    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
                         <label for="file_matriks" class="text-xs font-semibold text-slate-600">Isi dari file Excel (.xlsx):</label>
                         <input id="file_matriks" type="file" accept=".xlsx,.xls" data-matriks-file
                             class="text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold">
                         <button type="button" data-matriks-impor
                             class="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50">Baca File</button>
                         <p data-matriks-pesan class="text-xs"></p>
+                        <button type="button" data-matriks-tambah-temuan
+                            class="ml-auto rounded-lg bg-green-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-600">+ Tambah Temuan</button>
                     </div>
 
-                    <div data-repeater-rows data-next-index="{{ $barisTemuan ? $indexBerikutnya($barisTemuan) : 0 }}" class="space-y-3 p-3">
-                        <p class="hidden rounded-lg border border-dashed border-slate-300 py-4 text-center text-xs font-semibold text-slate-400 only:block">--- Belum Ada Temuan ----</p>
-                        @foreach ($barisTemuan as $t => $row)
-                            @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => $t, 'row' => $row])
-                        @endforeach
+                    <div class="px-3 pt-3">
+                        <div class="flex items-start justify-between gap-4">
+                            <p class="flex-1 text-center text-sm font-bold text-slate-800">MATRIKS PEMANTAUAN TINDAK LANJUT</p>
+                            <p class="text-xs text-slate-600">Lampiran 1</p>
+                        </div>
+                        <p data-matriks-judul class="mt-1 text-center text-xs font-semibold text-slate-700"></p>
                     </div>
 
-                    <template data-repeater-template>
+                    <div class="overflow-x-auto p-3">
+                        <table data-matriks-tabel class="w-full min-w-[1800px] border-collapse text-xs">
+                            <colgroup>
+                                <col class="w-10"><col class="w-56"><col class="w-10"><col class="w-32">
+                                <col class="w-80"><col class="w-10"><col class="w-32">
+                                <col class="w-80">
+                                <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
+                                <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
+                                <col class="w-64"><col class="w-32"><col class="w-14">
+                            </colgroup>
+                            <thead class="bg-slate-100 text-slate-700">
+                                <tr>
+                                    <th rowspan="3" class="{{ $th }}">No</th>
+                                    <th rowspan="2" colspan="3" class="{{ $th }}">Temuan Pemeriksaan</th>
+                                    <th rowspan="2" colspan="3" class="{{ $th }}">Rekomendasi</th>
+                                    <th rowspan="3" class="{{ $th }}">Tindak Lanjut Entitas yang Diperiksa</th>
+                                    <th colspan="8" class="{{ $th }}">Hasil Pemantauan Tindak Lanjut</th>
+                                    <th rowspan="3" class="{{ $th }}">Kesimpulan</th>
+                                    <th rowspan="3" class="{{ $th }}">Nilai Penyerahan aset atau penyetoran uang ke kas negara/daerah</th>
+                                    <th rowspan="4" class="{{ $th }} bg-slate-200">Aksi</th>
+                                </tr>
+                                <tr>
+                                    <th colspan="2" class="{{ $th }}">Sesuai</th>
+                                    <th colspan="2" class="{{ $th }}">Belum Sesuai</th>
+                                    <th colspan="2" class="{{ $th }}">Belum Ditindaklanjuti</th>
+                                    <th colspan="2" class="{{ $th }}">Tidak Dapat Ditindaklanjuti dengan alasan yang sah</th>
+                                </tr>
+                                <tr>
+                                    <th class="{{ $th }}">Judul</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
+                                    <th class="{{ $th }}">Uraian</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
+                                    @foreach (range(1, 4) as $_)
+                                        <th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
+                                    @endforeach
+                                </tr>
+                                <tr class="font-normal">
+                                    @foreach (range(1, 18) as $nomorKolom)
+                                        <th class="{{ $th }} font-normal italic text-slate-500">{{ $nomorKolom }}</th>
+                                    @endforeach
+                                </tr>
+                            </thead>
+                            <tbody data-matriks-kosong>
+                                <tr>
+                                    <td colspan="19" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
+                                </tr>
+                            </tbody>
+                            @foreach ($barisTemuan as $t => $row)
+                                @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => $t, 'row' => $row])
+                            @endforeach
+                            <tfoot data-matriks-jumlah data-next-t="{{ $barisTemuan ? $indexBerikutnya($barisTemuan) : 0 }}" class="bg-slate-100 font-semibold text-slate-700">
+                                <tr>
+                                    <td class="{{ $kosong }}"></td>
+                                    <td class="{{ $kosong }} text-center">Jumlah</td>
+                                    <td data-jumlah="temuan_jml" class="{{ $kosong }} text-center"></td>
+                                    <td data-jumlah="temuan" class="{{ $kosong }} text-right"></td>
+                                    <td class="{{ $kosong }} text-center">Jumlah</td>
+                                    <td data-jumlah="rekomendasi_jml" class="{{ $kosong }} text-center"></td>
+                                    <td data-jumlah="rekomendasi" class="{{ $kosong }} text-right"></td>
+                                    <td class="{{ $kosong }} text-center">Jumlah</td>
+                                    @foreach (array_keys(\App\Models\LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS) as $status)
+                                        <td data-jumlah="{{ $status }}_jml" class="{{ $kosong }} text-center"></td>
+                                        <td data-jumlah="{{ $status }}" class="{{ $kosong }} text-right"></td>
+                                    @endforeach
+                                    <td class="{{ $kosong }}"></td>
+                                    <td data-jumlah="penyetoran" class="{{ $kosong }} text-right"></td>
+                                    <td class="{{ $kosong }}"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <template data-matriks-template-temuan>
                         @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => '__T__', 'row' => []])
                     </template>
-
-                    <div data-matriks-jumlah class="border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"></div>
+                    <template data-matriks-template-rekomendasi>
+                        @include('lhp_bpk_ri.partials.matriks-rekomendasi-row', ['t' => '__T__', 'r' => '__R__', 'row' => [], 'temuan' => [], 'pertama' => false, 'jumlahBaris' => 1])
+                    </template>
                 </div>
             @endunless
 

@@ -3,9 +3,7 @@
 namespace App\Imports;
 
 use Illuminate\Http\UploadedFile;
-use Maatwebsite\Excel\Concerns\ToArray;
-use Maatwebsite\Excel\Concerns\WithCalculatedFormulas;
-use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /**
  * Membaca file "Matriks Pemantauan Tindak Lanjut" BPK RI (Lampiran 1) menjadi
@@ -16,7 +14,7 @@ use Maatwebsite\Excel\Facades\Excel;
  * I/J Sesuai, K/L Belum Sesuai, M/N Belum Ditindaklanjuti, O/P TDTL (Jml/Nilai),
  * Q Kesimpulan, R Nilai Penyetoran. Rumus dihitung lebih dulu.
  */
-class MatriksPemantauanBpkImport implements ToArray, WithCalculatedFormulas
+class MatriksPemantauanBpkImport
 {
     /**
      * Kolom Jml/Nilai hasil pemantauan per status: [indeks kolom Jml, indeks kolom Nilai].
@@ -31,20 +29,18 @@ class MatriksPemantauanBpkImport implements ToArray, WithCalculatedFormulas
     ];
 
     /**
-     * Tidak dipakai: data dibaca lewat Excel::toArray() di baca().
-     *
-     * @param  array<int, array<int, mixed>>  $array
-     */
-    public function array(array $array): void {}
-
-    /**
      * @return array{judul_laporan: string|null, temuan: array<int, array<string, mixed>>}
      */
     public function baca(UploadedFile $file): array
     {
-        $sheets = Excel::toArray($this, $file);
+        // Hanya kolom A-R sampai baris data terakhir yang dibaca: file hasil olahan Excel
+        // sering memiliki format sampai kolom XFD, yang membuat pembacaan seluruh sheet
+        // memakan puluhan detik.
+        $reader = IOFactory::createReaderForFile($file->getRealPath());
+        $reader->setReadDataOnly(true);
+        $sheet = $reader->load($file->getRealPath())->getSheet(0);
 
-        return $this->uraikan($sheets[0] ?? []);
+        return $this->uraikan($sheet->rangeToArray('A1:R'.$sheet->getHighestDataRow(), null, true, false));
     }
 
     /**

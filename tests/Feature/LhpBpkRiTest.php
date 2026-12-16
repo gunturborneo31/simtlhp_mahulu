@@ -345,10 +345,38 @@ class LhpBpkRiTest extends TestCase
     public function test_form_tambah_menampilkan_matriks_tetapi_form_edit_tidak(): void
     {
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))
-            ->assertOk()->assertSee('Matriks Pemantauan Tindak Lanjut')->assertSee('data-matriks-form', false);
+            ->assertOk()->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')->assertSee('data-matriks-form', false);
 
         $st = $this->buatSt();
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
             ->assertOk()->assertDontSee('data-matriks-form', false);
+    }
+
+    public function test_tambah_tanpa_isian_surat_tugas_mengambil_data_dari_lhp(): void
+    {
+        $payload = collect($this->payload())->except(['nomor_st', 'tanggal_st', 'tanggal_mulai_st', 'tanggal_berakhir_st', 'perihal_surat_tugas', 'objek_pemeriksaan', 'ketua_tim', 'anggota'])->all();
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $payload)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('lhp-bpk-ri.index'));
+
+        $st = LhpBpkRi::firstOrFail();
+        $this->assertSame('8.A/LHP/XIX.SMD/V/2015', $st->nomor_st);
+        $this->assertSame('2023-11-12', $st->tanggal_st->format('Y-m-d'));
+        $this->assertSame('2023-11-12', $st->tanggal_berakhir_st->format('Y-m-d'));
+        $this->assertSame('Laporan Keuangan', $st->perihal_surat_tugas);
+
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))->assertDontSee('name="nomor_st"', false);
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertSee('name="nomor_st"', false);
+    }
+
+    public function test_edit_tetap_mewajibkan_isian_surat_tugas(): void
+    {
+        $st = $this->buatSt();
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.update', $st->id), $this->payload(['nomor_st' => '']))
+            ->assertSessionHasErrors('nomor_st');
     }
 }
