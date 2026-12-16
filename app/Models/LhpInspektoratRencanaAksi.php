@@ -11,6 +11,7 @@ class LhpInspektoratRencanaAksi extends Model
 
     protected $fillable = [
         'lhp_inspektorat_id',
+        'lhp_inspektorat_temuan_id',
         'keterangan',
         'created_by',
     ];
@@ -18,6 +19,11 @@ class LhpInspektoratRencanaAksi extends Model
     public function lhpInspektorat(): BelongsTo
     {
         return $this->belongsTo(LhpInspektorat::class);
+    }
+
+    public function lhpInspektoratTemuan(): BelongsTo
+    {
+        return $this->belongsTo(LhpInspektoratTemuan::class);
     }
 
     public function creator(): BelongsTo

@@ -7,6 +7,7 @@ use App\Models\JenisKerugian;
 use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratTemuan;
 use App\Models\Opd;
 use App\Models\Penandatangan;
 use App\Models\Rekomendasi;
@@ -52,12 +53,14 @@ class LaporanInspektoratTest extends TestCase
     }
 
     /**
-     * LHP Setuju (Nov 2023) dengan 2 rekomendasi:
-     * - Kategori S, Kerugian Negara, TPGR Budi nilai 1.000.000 ditarik 400.000
-     * - Kategori DP, Kerugian Daerah, TPGR Ani nilai 500.000 ditarik 0
+     * LHP Setuju (Nov 2023) dengan satu temuan berisi 2 rekomendasi (lihat tambahTemuan()).
+     *
+     * @param  array<string, mixed>  $atribut  Kolom LHP; kolom temuan (judul_temuan, nilai_temuan, dst.) diteruskan ke temuan pertama.
      */
     private function buatLhp(array $atribut = []): LhpInspektorat
     {
+        $kolomTemuan = ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab'];
+
         $lhp = LhpInspektorat::create([
             'nomor_lhp' => '123/AUDIT/001/TEST',
             'tanggal_lhp' => '2023-11-25',
@@ -69,17 +72,36 @@ class LaporanInspektoratTest extends TestCase
             'jenis_pengawasan_id' => $this->auditKinerja->id,
             'jumlah_laporan' => 1,
             'opd_id' => Opd::value('id'),
+            'nomor_st' => '090/001/Inspektorat/I/2023',
+            'tanggal_st' => '2023-09-17',
+            'status' => LhpInspektorat::STATUS_SETUJU,
+            ...array_diff_key($atribut, array_flip($kolomTemuan)),
+        ]);
+
+        $this->tambahTemuan($lhp, array_intersect_key($atribut, array_flip($kolomTemuan)));
+
+        return $lhp->refresh();
+    }
+
+    /**
+     * Temuan bernilai 2.000.000 dengan 2 rekomendasi:
+     * - Kategori S, Kerugian Negara, TPGR Budi nilai 1.000.000 ditarik 400.000
+     * - Kategori DP, Kerugian Daerah, TPGR Ani nilai 500.000 ditarik 0
+     *
+     * @param  array<string, mixed>  $atribut
+     */
+    private function tambahTemuan(LhpInspektorat $lhp, array $atribut = []): LhpInspektoratTemuan
+    {
+        $temuan = $lhp->temuans()->create([
             'judul_temuan' => 'Pengerjaan Proyek',
             'temuan_id' => Temuan::value('id'),
             'nilai_temuan' => 2000000,
             'uraian_ringkas_penyebab' => 'Unbalanced the amount',
-            'nomor_st' => '090/001/Inspektorat/I/2023',
-            'tanggal_st' => '2023-09-17',
-            'status' => LhpInspektorat::STATUS_SETUJU,
             ...$atribut,
         ]);
 
-        $selesai = $lhp->rekomendasis()->create([
+        $selesai = $temuan->rekomendasis()->create([
+            'lhp_inspektorat_id' => $lhp->id,
             'uraian_rekomendasi' => 'Kembalikan kelebihan bayar',
             'rekomendasi_id' => Rekomendasi::value('id'),
             'jenis_status_id' => JenisStatus::where('kode_status', 'S')->value('id'),
@@ -87,7 +109,8 @@ class LaporanInspektoratTest extends TestCase
         ]);
         $selesai->tpgrs()->create(['nama' => 'Budi', 'nilai' => 1000000, 'ditarik' => 400000, 'sisa' => 600000, 'tgl_sts' => '2023-12-01']);
 
-        $proses = $lhp->rekomendasis()->create([
+        $proses = $temuan->rekomendasis()->create([
+            'lhp_inspektorat_id' => $lhp->id,
             'uraian_rekomendasi' => 'Perbaiki prosedur',
             'rekomendasi_id' => Rekomendasi::value('id'),
             'jenis_status_id' => JenisStatus::where('kode_status', 'DP')->value('id'),
@@ -95,7 +118,9 @@ class LaporanInspektoratTest extends TestCase
         ]);
         $proses->tpgrs()->create(['nama' => 'Ani', 'nilai' => 500000, 'ditarik' => 0, 'sisa' => 500000, 'tgl_sts' => '2023-12-02']);
 
-        return $lhp;
+        $lhp->hitungUlangRekap();
+
+        return $temuan;
     }
 
     public function test_semua_halaman_laporan_dapat_dibuka(): void
@@ -217,10 +242,11 @@ class LaporanInspektoratTest extends TestCase
         $this->assertSame(['LHP-LAIN'], $grup->pluck('lhp.nomor_lhp')->all());
     }
 
-    public function test_matrik_temuan_menggabung_temuan_dengan_nomor_lhp_sama_dan_menghitung_nilai_belum_selesai(): void
+    public function test_matrik_temuan_mengelompokkan_temuan_per_lhp_dan_menghitung_nilai_belum_selesai(): void
     {
-        $this->buatLhp()->rencanaAksi()->create(['keterangan' => 'Menyetor kelebihan bayar ke kas daerah']);
-        $this->buatLhp(['judul_temuan' => 'Pajak belum disetor']);
+        $lhp = $this->buatLhp();
+        $lhp->temuans->first()->rencanaAksi()->create(['lhp_inspektorat_id' => $lhp->id, 'keterangan' => 'Menyetor kelebihan bayar ke kas daerah']);
+        $this->tambahTemuan($lhp, ['judul_temuan' => 'Pajak belum disetor']);
         $this->buatLhp(['nomor_lhp' => 'LHP-LAIN']);
 
         $data = app(LaporanInspektorat::class)->susun('matrik-temuan', ['tahun' => 2023])['data'];
@@ -326,10 +352,10 @@ class LaporanInspektoratTest extends TestCase
             ->assertSee(route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => 2023]), false);
     }
 
-    public function test_rekapitulasi_skpd_menghitung_satu_lhp_untuk_beberapa_temuan_dengan_nomor_sama(): void
+    public function test_rekapitulasi_skpd_menghitung_satu_lhp_untuk_beberapa_temuan(): void
     {
-        $this->buatLhp();
-        $this->buatLhp(['judul_temuan' => 'Temuan kedua']);
+        $lhp = $this->buatLhp();
+        $this->tambahTemuan($lhp, ['judul_temuan' => 'Temuan kedua']);
         $this->buatLhp(['nomor_lhp' => 'LHP-LAIN']);
 
         $total = app(LaporanInspektorat::class)->susun('rekapitulasi-skpd', ['tahun' => 2023])['data']['total'];

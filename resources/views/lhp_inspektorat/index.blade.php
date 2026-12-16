@@ -8,13 +8,16 @@
     <span class="text-slate-700">Inspektorat</span>
 @endsection
 
-@php($bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data'))
+@php
+    $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
+    $tahunTampil = session('tahun_aktif', auth()->user()->tahun_aktif ?? now()->year);
+@endphp
 
 @section('content')
     <div class="mb-4 flex justify-end">
         @if ($bisaKelola)
             <a href="{{ route('lhp-inspektorat.create') }}"
-                class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">+ Tambah</a>
+                class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">+ Tambah LHP Baru</a>
         @endif
     </div>
 
@@ -23,8 +26,16 @@
             DAFTAR LAPORAN HASIL PEMERIKSAAN<br>INSPEKTORAT KABUPATEN MAHAKAM ULU
         </h2>
 
+        <p class="mt-2 text-center text-sm text-slate-600">
+            Menampilkan LHP tahun pemeriksaan <span class="font-semibold text-sky-700">{{ $tahunTampil }}</span>.
+            Untuk melihat tahun lain, ganti <span class="font-semibold">Tahun Aktif</span> di bilah atas.
+            @if ($bisaKelola)
+                <br>Temuan untuk LHP yang sudah ada? Klik <span class="font-semibold">+ Tambah Temuan pada LHP ini</span> di baris LHP-nya, tidak perlu Tambah LHP Baru.
+            @endif
+        </p>
+
         <div class="mt-4">
-            <a href="{{ route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => session('tahun_aktif', auth()->user()->tahun_aktif ?? now()->year)]) }}"
+            <a href="{{ route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => $tahunTampil]) }}"
                 title="Unduh Rincian Kerugian (1.3) tahun aktif" class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
                 Download (1.3)
@@ -59,46 +70,65 @@
                             <td class="px-3 py-3">
                                 <p class="font-bold">Jenis Pengawasan/Objek Pemeriksaan</p>
                                 <p class="border-b border-slate-200 pb-2">{{ $lhp->jenisPengawasan?->name }}</p>
-                                <p class="mt-2 font-bold">Judul Temuan</p>
-                                <p class="pb-2">{{ $lhp->judul_temuan }}</p>
+                                <p class="mt-2 font-bold">Objek Pemeriksaan</p>
+                                <p class="border-b border-slate-200 pb-2">{{ $lhp->opd?->nama ?? '-' }}</p>
 
-                                <table class="mt-2 w-full border border-slate-200 text-xs">
-                                    <thead>
-                                        <tr class="bg-slate-50 text-left text-slate-600">
-                                            <th class="border-b border-slate-200 px-2 py-1.5 font-semibold">Uraian Rekomendasi</th>
-                                            <th class="w-28 border-b border-slate-200 px-2 py-1.5 font-semibold">Kode Rekomendasi</th>
-                                            <th class="w-20 border-b border-slate-200 px-2 py-1.5 font-semibold">Kategori</th>
-                                            <th class="w-28 border-b border-slate-200 px-2 py-1.5 font-semibold">Jenis Kerugian</th>
-                                            <th class="w-24 border-b border-slate-200 px-2 py-1.5 font-semibold">Dokumen</th>
-                                            <th class="w-20 border-b border-slate-200 px-2 py-1.5 font-semibold">Data TPGR</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-slate-100">
-                                        @foreach ($lhp->rekomendasis as $rekomendasi)
-                                            <tr>
-                                                <td class="px-2 py-1.5">{{ $rekomendasi->uraian_rekomendasi }}</td>
-                                                <td class="px-2 py-1.5">{{ $rekomendasi->rekomendasi?->kode_rekomendasi }}</td>
-                                                <td class="px-2 py-1.5">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
-                                                <td class="px-2 py-1.5">{{ $rekomendasi->jenisKerugian?->name }}</td>
-                                                <td class="px-2 py-1.5">
-                                                    @if ($rekomendasi->dokumen_path)
-                                                        <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}"
-                                                            class="inline-flex items-center gap-1 rounded border border-cyan-400 px-2 py-0.5 text-cyan-600 hover:bg-cyan-50">
-                                                            <svg class="size-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
-                                                            Download
-                                                        </a>
-                                                    @endif
-                                                </td>
-                                                <td class="px-2 py-1.5">
-                                                    <a href="{{ route('lhp-inspektorat.tpgr.index', $rekomendasi->id) }}" title="{{ $rekomendasi->tpgrs->count() }} Data TPGR"
-                                                        class="inline-flex items-center whitespace-nowrap rounded-full bg-orange-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-orange-600">
-                                                        TPGR ({{ $rekomendasi->tpgrs->count() }})
-                                                    </a>
-                                                </td>
+                                @forelse ($lhp->temuans as $temuan)
+                                    <p class="mt-3 font-bold">Temuan {{ $loop->iteration }}</p>
+                                    <p class="pb-1">{{ $temuan->judul_temuan }}</p>
+
+                                    <table class="mt-1 w-full border border-slate-200 text-xs">
+                                        <thead>
+                                            <tr class="bg-slate-50 text-left text-slate-600">
+                                                <th class="border-b border-slate-200 px-2 py-1.5 font-semibold">Uraian Rekomendasi</th>
+                                                <th class="w-28 border-b border-slate-200 px-2 py-1.5 font-semibold">Kode Rekomendasi</th>
+                                                <th class="w-20 border-b border-slate-200 px-2 py-1.5 font-semibold">Kategori</th>
+                                                <th class="w-28 border-b border-slate-200 px-2 py-1.5 font-semibold">Jenis Kerugian</th>
+                                                <th class="w-24 border-b border-slate-200 px-2 py-1.5 font-semibold">Dokumen</th>
+                                                <th class="w-20 border-b border-slate-200 px-2 py-1.5 font-semibold">Data TPGR</th>
                                             </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100">
+                                            @forelse ($temuan->rekomendasis as $rekomendasi)
+                                                <tr>
+                                                    <td class="px-2 py-1.5">{{ $rekomendasi->uraian_rekomendasi }}</td>
+                                                    <td class="px-2 py-1.5">{{ $rekomendasi->rekomendasi?->kode_rekomendasi }}</td>
+                                                    <td class="px-2 py-1.5">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
+                                                    <td class="px-2 py-1.5">{{ $rekomendasi->jenisKerugian?->name }}</td>
+                                                    <td class="px-2 py-1.5">
+                                                        @if ($rekomendasi->dokumen_path)
+                                                            <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}"
+                                                                class="inline-flex items-center gap-1 rounded border border-cyan-400 px-2 py-0.5 text-cyan-600 hover:bg-cyan-50">
+                                                                <svg class="size-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                                                                Download
+                                                            </a>
+                                                        @endif
+                                                    </td>
+                                                    <td class="px-2 py-1.5">
+                                                        <a href="{{ route('lhp-inspektorat.tpgr.index', $rekomendasi->id) }}" title="{{ $rekomendasi->tpgrs->count() }} Data TPGR"
+                                                            class="inline-flex items-center whitespace-nowrap rounded-full bg-orange-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-orange-600">
+                                                            TPGR ({{ $rekomendasi->tpgrs->count() }})
+                                                        </a>
+                                                    </td>
+                                                </tr>
+                                            @empty
+                                                <tr>
+                                                    <td colspan="6" class="px-2 py-1.5 text-amber-600">Belum ada rekomendasi untuk temuan ini.</td>
+                                                </tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                @empty
+                                    <p class="mt-3 text-amber-600">Belum ada temuan pada LHP ini.</p>
+                                @endforelse
+
+                                @if ($bisaKelola && in_array($lhp->status, ['draft', 'tolak'], true))
+                                    <a href="{{ route('lhp-inspektorat.temuan', $lhp->id) }}#tambah-temuan"
+                                        data-tambah-temuan
+                                        class="mt-3 inline-flex items-center gap-1 rounded-lg border border-sky-500 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100">
+                                        + Tambah Temuan pada LHP ini
+                                    </a>
+                                @endif
                             </td>
                             <td class="px-3 py-3 text-center">
                                 @if ($lhp->status === 'draft')
@@ -142,7 +172,7 @@
                                             <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
                                         </a>
                                         @if ($bisaKelola)
-                                            <a href="{{ route('lhp-inspektorat.temuan', $lhp->id) }}" title="Kelola Rekomendasi"
+                                            <a href="{{ route('lhp-inspektorat.temuan', $lhp->id) }}" title="Kelola Temuan & Rekomendasi"
                                                 class="rounded bg-green-500 p-1.5 text-white hover:bg-green-600">
                                                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                                             </a>

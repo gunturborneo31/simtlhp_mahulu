@@ -29,6 +29,7 @@
             <p class="font-semibold">&#9432; Informasi Rekomendasi :</p>
             <ul class="mt-1 list-inside list-disc">
                 <li>Nomor LHP = {{ $rekomendasi->lhpInspektorat->nomor_lhp }}</li>
+                <li>Judul Temuan = {{ $rekomendasi->lhpInspektoratTemuan?->judul_temuan ?? '-' }}</li>
                 <li>Uraian Rekomendasi = {{ $rekomendasi->uraian_rekomendasi }}</li>
                 <li>Kode Rekomendasi = {{ $rekomendasi->rekomendasi?->kode_rekomendasi }} {{ $rekomendasi->rekomendasi ? '(' . $rekomendasi->rekomendasi->uraian . ')' : '' }}</li>
                 <li>Kategori = {{ $rekomendasi->jenisStatus?->kode_status }} {{ $rekomendasi->jenisStatus ? '(' . $rekomendasi->jenisStatus->jenis_status . ')' : '' }}</li>

@@ -32,10 +32,8 @@
                 'Jumlah Laporan' => $lhp->jumlah_laporan,
                 'Nama Objek Pemeriksaan' => $lhp->opd?->kode_nama,
                 'Kecamatan' => $lhp->opd?->kecamatan ?: '-',
-                'Judul Temuan' => $lhp->judul_temuan,
-                'Kode Temuan' => $lhp->temuan ? $lhp->temuan->kode_lengkap.' - '.$lhp->temuan->deskripsi_jenis : null,
-                'Nilai Temuan' => 'Rp ' . number_format((float) $lhp->nilai_temuan, 0, ',', '.'),
-                'Uraian Ringkas Penyebab' => $lhp->uraian_ringkas_penyebab,
+                'Jumlah Temuan' => $lhp->temuans->count(),
+                'Total Nilai Temuan' => 'Rp ' . number_format($lhp->totalNilaiTemuan(), 0, ',', '.'),
                 'Jumlah Rekomendasi' => $lhp->jumlah_rekomendasi,
                 'Jumlah Selesai' => $lhp->jumlah_selesai,
                 'Jumlah Dalam Proses' => $lhp->jumlah_dalam_proses,
@@ -86,41 +84,59 @@
             </div>
         @endif
 
-        <h3 class="mt-6 font-semibold text-slate-800">Uraian Rekomendasi</h3>
-        <div class="mt-2 overflow-x-auto rounded-lg border border-slate-200">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr class="bg-slate-50 text-left text-slate-600">
-                        <th class="px-3 py-2 font-semibold">Uraian Rekomendasi</th>
-                        <th class="w-36 px-3 py-2 font-semibold">Kode Rekomendasi</th>
-                        <th class="w-24 px-3 py-2 font-semibold">Kategori</th>
-                        <th class="w-36 px-3 py-2 font-semibold">Jenis Kerugian</th>
-                        <th class="px-3 py-2 font-semibold">Dokumen Bahan Tindak Lanjut</th>
-                        <th class="w-28 px-3 py-2 font-semibold">Dokumen</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($lhp->rekomendasis as $rekomendasi)
-                        <tr>
-                            <td class="px-3 py-2">{{ $rekomendasi->uraian_rekomendasi }}</td>
-                            <td class="px-3 py-2">{{ $rekomendasi->rekomendasi?->kode_rekomendasi }}</td>
-                            <td class="px-3 py-2">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
-                            <td class="px-3 py-2">{{ $rekomendasi->jenisKerugian?->name }}</td>
-                            <td class="px-3 py-2 whitespace-pre-line">{{ $rekomendasi->dokumen_bahan_tl ?: '-' }}</td>
-                            <td class="px-3 py-2">
-                                @if ($rekomendasi->dokumen_path)
-                                    <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}"
-                                        class="text-cyan-600 hover:underline">Download</a>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="px-3 py-4 text-center font-semibold text-slate-500">--- Belum Ada Data ----</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+        <h3 class="mt-6 font-semibold text-slate-800">Temuan &amp; Rekomendasi</h3>
+        @forelse ($lhp->temuans as $temuan)
+            <section class="mt-3 rounded-lg border border-slate-200">
+                <div class="rounded-t-lg bg-slate-50 px-4 py-3 text-sm">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-sky-600">Temuan {{ $loop->iteration }}</p>
+                    <p class="font-semibold text-slate-800">{{ $temuan->judul_temuan }}</p>
+                    <dl class="mt-2 grid gap-1 md:grid-cols-[200px_1fr]">
+                        <dt class="text-slate-600">Kode Temuan</dt>
+                        <dd class="text-slate-800">{{ $temuan->temuan ? $temuan->temuan->kode_lengkap.' - '.$temuan->temuan->deskripsi_jenis : '-' }}</dd>
+                        <dt class="text-slate-600">Nilai Temuan</dt>
+                        <dd class="text-slate-800">Rp {{ number_format((float) $temuan->nilai_temuan, 0, ',', '.') }}</dd>
+                        <dt class="text-slate-600">Uraian Ringkas Penyebab</dt>
+                        <dd class="text-slate-800">{{ $temuan->uraian_ringkas_penyebab ?: '-' }}</dd>
+                    </dl>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-t border-slate-200 text-left text-slate-600">
+                                <th class="px-3 py-2 font-semibold">Uraian Rekomendasi</th>
+                                <th class="w-36 px-3 py-2 font-semibold">Kode Rekomendasi</th>
+                                <th class="w-24 px-3 py-2 font-semibold">Kategori</th>
+                                <th class="w-36 px-3 py-2 font-semibold">Jenis Kerugian</th>
+                                <th class="px-3 py-2 font-semibold">Dokumen Bahan Tindak Lanjut</th>
+                                <th class="w-28 px-3 py-2 font-semibold">Dokumen</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse ($temuan->rekomendasis as $rekomendasi)
+                                <tr>
+                                    <td class="px-3 py-2">{{ $rekomendasi->uraian_rekomendasi }}</td>
+                                    <td class="px-3 py-2">{{ $rekomendasi->rekomendasi?->kode_rekomendasi }}</td>
+                                    <td class="px-3 py-2">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
+                                    <td class="px-3 py-2">{{ $rekomendasi->jenisKerugian?->name }}</td>
+                                    <td class="px-3 py-2 whitespace-pre-line">{{ $rekomendasi->dokumen_bahan_tl ?: '-' }}</td>
+                                    <td class="px-3 py-2">
+                                        @if ($rekomendasi->dokumen_path)
+                                            <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}"
+                                                class="text-cyan-600 hover:underline">Download</a>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" class="px-3 py-4 text-center font-semibold text-slate-500">--- Belum Ada Rekomendasi ----</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @empty
+            <p class="mt-2 rounded-lg border border-slate-200 px-4 py-6 text-center font-semibold text-slate-500">--- Belum Ada Temuan ----</p>
+        @endforelse
     </div>
 @endsection

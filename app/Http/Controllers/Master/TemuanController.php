@@ -23,7 +23,7 @@ class TemuanController extends MasterResourceController
 
     protected bool $punyaStatusAktif = true;
 
-    protected array $dipakaiDi = [['lhp_inspektorats', 'temuan_id']];
+    protected array $dipakaiDi = [['lhp_inspektorat_temuans', 'temuan_id']];
 
     protected function fields(): array
     {

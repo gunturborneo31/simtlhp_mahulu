@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LhpBpkRiLhp;
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratTemuan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
@@ -16,7 +17,7 @@ class DashboardController extends Controller
 
         return view('dashboard.index', [
             'totalLhpInspektorat' => LhpInspektorat::where('tahun_pemeriksaan', $tahunAktif)->count(),
-            'totalNomorLhpInspektorat' => LhpInspektorat::where('tahun_pemeriksaan', $tahunAktif)->distinct()->get(['nomor_lhp', 'opd_id', 'jenis_pengawasan_id'])->count(),
+            'totalTemuanInspektorat' => LhpInspektoratTemuan::whereRelation('lhp', 'tahun_pemeriksaan', $tahunAktif)->count(),
             'totalLhpBpkRi' => LhpBpkRiLhp::where('tahun_pemeriksaan', $tahunAktif)->count(),
             'calendar' => $this->buildCalendar(now(config('app.timezone_tampilan'))),
         ]);

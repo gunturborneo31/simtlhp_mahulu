@@ -49,7 +49,7 @@
             </tr>
             @foreach ($grup['temuan'] as $temuan)
                 @php
-                    $lhp = $temuan['lhp'];
+                    $lhp = $temuan['temuan'];
                     $rentangTemuan = max(1, $temuan['rekomendasi']->count());
                     $barisRekomendasi = $temuan['rekomendasi']->isEmpty() ? [null] : $temuan['rekomendasi']->all();
                 @endphp

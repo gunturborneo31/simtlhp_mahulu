@@ -14,7 +14,7 @@ class LhpInspektoratTpgrController extends Controller
 {
     public function index(int $rekomendasiId): View
     {
-        $rekomendasi = LhpInspektoratRekomendasi::with(['lhpInspektorat', 'rekomendasi', 'jenisStatus', 'jenisKerugian', 'tpgrs'])
+        $rekomendasi = LhpInspektoratRekomendasi::with(['lhpInspektorat', 'lhpInspektoratTemuan', 'rekomendasi', 'jenisStatus', 'jenisKerugian', 'tpgrs'])
             ->findOrFail($rekomendasiId);
 
         return view('lhp_inspektorat.tpgr', ['rekomendasi' => $rekomendasi]);

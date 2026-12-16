@@ -158,7 +158,6 @@ class MasterCrudTest extends TestCase
             'judul_laporan' => 'LHP Uji',
             'tahun_pemeriksaan' => 2023,
             'tahun_anggaran_diawasi' => 2023,
-            'judul_temuan' => 'Temuan Uji',
             'bidang_wilayah_kerja_id' => $bidang->id,
             'nomor_st' => '1/ST',
             'tanggal_st' => '2023-01-01',

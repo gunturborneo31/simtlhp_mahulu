@@ -108,12 +108,15 @@ class LhpInspektoratTest extends TestCase
 
         $this->actingAs($this->pengelola)
             ->post(route('lhp-inspektorat.store'), $payload)
-            ->assertRedirect(route('lhp-inspektorat.index'))
-            ->assertSessionHas('success', 'Data LHP Inspektorat berhasil ditambahkan!');
+            ->assertRedirect(route('lhp-inspektorat.temuan', LhpInspektorat::max('id') ?? 1))
+            ->assertSessionHas('success');
 
         $lhp = LhpInspektorat::first();
         $this->assertNotNull($lhp);
         $this->assertSame('draft', $lhp->status);
+        $this->assertSame(['Perjalanan Dinas Tidak Efektif'], $lhp->temuans->pluck('judul_temuan')->all());
+        $this->assertSame('600000.00', $lhp->temuans->first()->nilai_temuan);
+        $this->assertSame([$lhp->temuans->first()->id], $lhp->rekomendasis->pluck('lhp_inspektorat_temuan_id')->unique()->values()->all());
         $this->assertSame(2, $lhp->jumlah_rekomendasi);
         $this->assertSame(1, $lhp->jumlah_selesai);
         $this->assertSame(1, $lhp->jumlah_dalam_proses);
@@ -147,6 +150,23 @@ class LhpInspektoratTest extends TestCase
             ->assertSee($lhp->nomor_st)
             ->assertSee('rekomendasi pertama')
             ->assertSee('Draft');
+    }
+
+    public function test_baris_lhp_draft_memiliki_tombol_tambah_temuan_dan_lhp_setuju_tidak(): void
+    {
+        $lhp = $this->buatLhp();
+        $tautanTambahTemuan = route('lhp-inspektorat.temuan', $lhp->id).'#tambah-temuan';
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.index'))
+            ->assertSee('+ Tambah Temuan pada LHP ini')
+            ->assertSee($tautanTambahTemuan, false);
+
+        $lhp->update(['status' => 'setuju']);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.index'))
+            ->assertDontSee($tautanTambahTemuan, false);
     }
 
     public function test_ajukan_mengubah_status_dan_mencatat_submission(): void
@@ -261,12 +281,13 @@ class LhpInspektoratTest extends TestCase
         $this->assertDatabaseCount('lhp_inspektorat_rekomendasis', 0);
     }
 
-    public function test_tambah_temuan_menambah_baris_dan_menghitung_ulang_jumlah(): void
+    public function test_tambah_rekomendasi_pada_temuan_menghitung_ulang_jumlah(): void
     {
         $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans->first();
 
         $this->actingAs($this->pengelola)
-            ->post(route('lhp-inspektorat.temuan.store', $lhp->id), [
+            ->post(route('lhp-inspektorat.rekomendasi.store', [$lhp->id, $temuan->id]), [
                 'uraian_rekomendasi' => 'rekomendasi ketiga',
                 'rekomendasi_id' => Rekomendasi::value('id'),
                 'jenis_status_id' => JenisStatus::where('kode_status', 'B')->value('id'),
@@ -276,7 +297,105 @@ class LhpInspektoratTest extends TestCase
 
         $lhp->refresh();
         $this->assertSame(3, $lhp->jumlah_rekomendasi);
-        $this->assertCount(3, $lhp->rekomendasis);
+        $this->assertSame(1, $lhp->jumlah_belum_ditindaklanjuti);
+        $this->assertCount(3, $temuan->rekomendasis()->get());
+    }
+
+    public function test_tambah_temuan_kedua_tanpa_mengisi_ulang_data_lhp(): void
+    {
+        $lhp = $this->buatLhp();
+        $payload = $this->payload();
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.temuan.store', $lhp->id), [
+                'judul_temuan' => 'Pajak belum disetor',
+                'temuan_id' => Temuan::value('id'),
+                'nilai_temuan' => '1.250.000',
+                'uraian_ringkas_penyebab' => 'Bendahara lalai',
+                'rekomendasi' => [$payload['rekomendasi'][0]],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('lhp-inspektorat.temuan', $lhp->id));
+
+        $lhp->refresh();
+        $this->assertSame(1, LhpInspektorat::count(), 'Temuan kedua masuk ke LHP yang sama, bukan LHP baru.');
+        $this->assertSame(['Perjalanan Dinas Tidak Efektif', 'Pajak belum disetor'], $lhp->temuans->pluck('judul_temuan')->all());
+        $this->assertSame('1250000.00', $lhp->temuans[1]->nilai_temuan);
+        $this->assertSame(3, $lhp->jumlah_rekomendasi);
+        $this->assertSame(2, $lhp->jumlah_selesai);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.temuan', $lhp->id))
+            ->assertOk()
+            ->assertSeeInOrder(['Temuan 1', 'Perjalanan Dinas Tidak Efektif', 'Temuan 2', 'Pajak belum disetor', 'Tambah Temuan pada LHP ini']);
+    }
+
+    public function test_tambah_temuan_wajib_berisi_minimal_satu_rekomendasi(): void
+    {
+        $lhp = $this->buatLhp();
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.temuan.store', $lhp->id), [
+                'judul_temuan' => 'Tanpa rekomendasi',
+                'temuan_id' => Temuan::value('id'),
+                'nilai_temuan' => 0,
+                'uraian_ringkas_penyebab' => 'U',
+            ])
+            ->assertSessionHasErrors('rekomendasi');
+
+        $this->assertSame(1, $lhp->temuans()->count());
+    }
+
+    public function test_ubah_temuan_dan_hapus_temuan_beserta_rekomendasinya(): void
+    {
+        Storage::fake('local');
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans->first();
+        $temuan->rekomendasis()->first()->update(['dokumen_path' => UploadedFile::fake()->create('bukti.pdf', 10)->store('lhp-dokumen')]);
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.temuan.update', [$lhp->id, $temuan->id]), [
+                'judul_temuan' => 'Judul diperbaiki',
+                'temuan_id' => Temuan::value('id'),
+                'nilai_temuan' => '750.000',
+                'uraian_ringkas_penyebab' => 'Uraian diperbaiki',
+            ])
+            ->assertRedirect(route('lhp-inspektorat.temuan', $lhp->id));
+        $this->assertSame(['Judul diperbaiki', '750000.00'], [$temuan->refresh()->judul_temuan, $temuan->nilai_temuan]);
+
+        $this->actingAs($this->pengelola)
+            ->delete(route('lhp-inspektorat.temuan.destroy', [$lhp->id, $temuan->id]))
+            ->assertRedirect(route('lhp-inspektorat.temuan', $lhp->id));
+
+        $this->assertModelMissing($temuan);
+        $this->assertDatabaseCount('lhp_inspektorat_rekomendasis', 0);
+        $this->assertSame(0, $lhp->refresh()->jumlah_rekomendasi);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_temuan_lhp_lain_tidak_bisa_diubah_lewat_lhp_ini(): void
+    {
+        $lhp = $this->buatLhp();
+        $lhpLain = $this->buatLhp();
+
+        $this->actingAs($this->pengelola)
+            ->delete(route('lhp-inspektorat.temuan.destroy', [$lhp->id, $lhpLain->temuans->first()->id]))
+            ->assertNotFound();
+        $this->actingAs($this->pengelola)
+            ->delete(route('lhp-inspektorat.rekomendasi.destroy', [$lhp->id, $lhpLain->rekomendasis->first()->id]))
+            ->assertNotFound();
+    }
+
+    public function test_ajukan_ditolak_bila_ada_temuan_tanpa_rekomendasi(): void
+    {
+        $lhp = $this->buatLhp();
+        $lhp->temuans()->create(['judul_temuan' => 'Temuan kosong', 'nilai_temuan' => 0]);
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.ajukan', $lhp->id))
+            ->assertSessionHas('error');
+
+        $this->assertSame('draft', $lhp->refresh()->status);
     }
 
     public function test_dokumen_bahan_tindak_lanjut_tersimpan_saat_tambah_dan_ubah_rekomendasi(): void
@@ -290,23 +409,23 @@ class LhpInspektoratTest extends TestCase
             'dokumen_bahan_tl' => 'Bukti setor pajak (SSP)',
         ];
 
-        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.temuan.store', $lhp->id), $isian);
+        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.rekomendasi.store', [$lhp->id, $lhp->temuans->first()->id]), $isian);
         $baris = $lhp->rekomendasis()->where('uraian_rekomendasi', 'Setor pajak ke kas negara')->firstOrFail();
         $this->assertSame('Bukti setor pajak (SSP)', $baris->dokumen_bahan_tl);
 
         $this->actingAs($this->pengelola)
-            ->put(route('lhp-inspektorat.temuan.update', [$lhp->id, $baris->id]), [...$isian, 'dokumen_bahan_tl' => 'SSP tervalidasi bank'])
+            ->put(route('lhp-inspektorat.rekomendasi.update', [$lhp->id, $baris->id]), [...$isian, 'dokumen_bahan_tl' => 'SSP tervalidasi bank'])
             ->assertRedirect(route('lhp-inspektorat.temuan', $lhp->id));
         $this->assertSame('SSP tervalidasi bank', $baris->refresh()->dokumen_bahan_tl);
     }
 
-    public function test_hapus_temuan_menghitung_ulang_jumlah(): void
+    public function test_hapus_rekomendasi_menghitung_ulang_jumlah(): void
     {
         $lhp = $this->buatLhp();
         $baris = $lhp->rekomendasis->first();
 
         $this->actingAs($this->pengelola)
-            ->delete(route('lhp-inspektorat.temuan.destroy', [$lhp->id, $baris->id]))
+            ->delete(route('lhp-inspektorat.rekomendasi.destroy', [$lhp->id, $baris->id]))
             ->assertRedirect(route('lhp-inspektorat.temuan', $lhp->id));
 
         $this->assertSame(1, $lhp->refresh()->jumlah_rekomendasi);
@@ -326,21 +445,22 @@ class LhpInspektoratTest extends TestCase
     public function test_pilihan_kode_temuan_dan_detail_memuat_deskripsi(): void
     {
         $lhp = $this->buatLhp();
-        $lhp->temuan->update(['deskripsi_jenis' => 'Deskripsi kode uji']);
+        $kodeTemuan = $lhp->temuans->first()->temuan;
+        $kodeTemuan->update(['deskripsi_jenis' => 'Deskripsi kode uji']);
         $lhp->opd->update(['kecamatan' => 'Long Apari']);
         $lhp->rekomendasis->first()->update(['dokumen_bahan_tl' => 'Bukti uji STS']);
 
-        $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.create'))->assertSee($lhp->temuan->kode_lengkap.' - Deskripsi kode uji');
+        $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.create'))->assertSee($kodeTemuan->kode_lengkap.' - Deskripsi kode uji');
         $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.show', $lhp->id))
             ->assertSeeInOrder(['Long Apari', 'Deskripsi kode uji', 'Bukti uji STS']);
     }
 
-    public function test_dashboard_membedakan_jumlah_lhp_dan_isian_temuan(): void
+    public function test_dashboard_menampilkan_jumlah_lhp_dan_temuan(): void
     {
         $lhp = $this->buatLhp();
-        $lhp->replicate()->save();
+        $lhp->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 0]);
 
-        $this->actingAs($this->pengelola)->get(route('dashboard'))->assertSee('2 Data')->assertSee('1 LHP (2 isian temuan)');
+        $this->actingAs($this->pengelola)->get(route('dashboard'))->assertSee('1 LHP')->assertSee('2 temuan');
     }
 
     public function test_form_tambah_lhp_memuat_isian_dokumen_bahan_tindak_lanjut(): void
@@ -431,7 +551,7 @@ class LhpInspektoratTest extends TestCase
 
         $lhp = LhpInspektorat::latest('id')->firstOrFail();
         $this->assertSame('1500000.00', $lhp->pagu_anggaran);
-        $this->assertSame('600000.50', $lhp->nilai_temuan);
+        $this->assertSame('600000.50', $lhp->temuans->first()->nilai_temuan);
 
         $rekomendasi = $lhp->rekomendasis->first();
         $this->actingAs($this->pengelola)
@@ -515,12 +635,18 @@ class LhpInspektoratTest extends TestCase
     {
         $lhp = $this->buatLhp('setuju');
 
+        $temuan = $lhp->temuans->first();
+
         $this->actingAs($this->pengelola)
             ->post(route('lhp-inspektorat.rencana-aksi.store', $lhp->id), ['keterangan' => 'Kembalikan kelebihan bayar'])
+            ->assertSessionHasErrors('lhp_inspektorat_temuan_id');
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.rencana-aksi.store', $lhp->id), ['keterangan' => 'Kembalikan kelebihan bayar', 'lhp_inspektorat_temuan_id' => $temuan->id])
             ->assertRedirect(route('lhp-inspektorat.rencana-aksi.index', $lhp->id))
             ->assertSessionHas('success', 'Data Rencana Aksi berhasil ditambahkan!');
 
-        $rencanaAksi = $lhp->rencanaAksi()->firstOrFail();
+        $rencanaAksi = $temuan->rencanaAksi()->firstOrFail();
+        $this->assertSame($lhp->id, $rencanaAksi->lhp_inspektorat_id);
 
         $this->actingAs($this->pengelola)
             ->put(route('lhp-inspektorat.rencana-aksi.update', [$lhp->id, $rencanaAksi->id]), ['keterangan' => 'Revisi rencana'])
@@ -577,7 +703,7 @@ class LhpInspektoratTest extends TestCase
         $barisSelesai = $lhp->rekomendasis->first();
 
         $this->actingAs($this->pengelola)
-            ->put(route('lhp-inspektorat.temuan.update', [$lhp->id, $barisSelesai->id]), [
+            ->put(route('lhp-inspektorat.rekomendasi.update', [$lhp->id, $barisSelesai->id]), [
                 'uraian_rekomendasi' => $barisSelesai->uraian_rekomendasi,
                 'rekomendasi_id' => $barisSelesai->rekomendasi_id,
                 'jenis_status_id' => JenisStatus::where('kode_status', 'B')->value('id'),
@@ -708,7 +834,8 @@ class LhpInspektoratTest extends TestCase
         $this->actingAs($this->pengelola)
             ->from(route('lhp-inspektorat.temuan', $lhp->id))
             ->followingRedirects()
-            ->post(route('lhp-inspektorat.temuan.store', $lhp->id), [
+            ->post(route('lhp-inspektorat.rekomendasi.store', [$lhp->id, $lhp->temuans->first()->id]), [
+                '_form' => 'rekomendasi-baru-'.$lhp->temuans->first()->id,
                 'uraian_rekomendasi' => 'rekomendasi berkas salah',
                 'rekomendasi_id' => Rekomendasi::value('id'),
                 'jenis_status_id' => JenisStatus::where('kode_status', 'B')->value('id'),
@@ -737,6 +864,20 @@ class LhpInspektoratTest extends TestCase
         $this->assertLessThanOrEqual(LhpInspektoratRekomendasi::BATAS_DOKUMEN_KB, LhpInspektoratRekomendasi::batasDokumenKb());
     }
 
+    /**
+     * Ukuran kiriman (byte) yang pasti melebihi post_max_size PHP yang sedang berlaku.
+     */
+    private function melebihiBatasKiriman(): int
+    {
+        $batas = ini_parse_quantity((string) ini_get('post_max_size'));
+
+        if ($batas <= 0) {
+            $this->markTestSkipped('post_max_size tidak dibatasi pada PHP ini.');
+        }
+
+        return $batas + 1024 * 1024;
+    }
+
     public function test_kiriman_melebihi_batas_server_kembali_dengan_pesan_bukan_halaman_error(): void
     {
         $lhp = $this->buatLhp();
@@ -744,7 +885,7 @@ class LhpInspektoratTest extends TestCase
 
         $this->actingAs($this->pengelola)
             ->call('POST', route('lhp-inspektorat.temuan.store', $lhp->id), [], [], [], [
-                'CONTENT_LENGTH' => 50 * 1024 * 1024,
+                'CONTENT_LENGTH' => $this->melebihiBatasKiriman(),
                 'HTTP_REFERER' => $halaman,
             ])
             ->assertRedirect($halaman.'?kiriman=terlalu-besar');
@@ -761,7 +902,7 @@ class LhpInspektoratTest extends TestCase
 
         $this->actingAs($this->pengelola)
             ->call('POST', route('lhp-inspektorat.temuan.store', $lhp->id), [], [], [], [
-                'CONTENT_LENGTH' => 50 * 1024 * 1024,
+                'CONTENT_LENGTH' => $this->melebihiBatasKiriman(),
                 'HTTP_REFERER' => 'https://situs-lain.test/jebakan',
             ])
             ->assertRedirect(url('/dashboard').'?kiriman=terlalu-besar');

@@ -36,7 +36,7 @@
                         @if ($loop->first)
                             <td class="{{ $sel }}" rowspan="{{ $rentang }}" style="{{ $tengah }}">{{ $loop->parent->iteration }}</td>
                             <td class="{{ $sel }}" rowspan="{{ $rentang }}">{{ $lhp->nomor_lhp }}<br>{{ $tanggal($lhp->tanggal_lhp) }}</td>
-                            <td class="{{ $sel }}" rowspan="{{ $rentang }}"><b>{{ $lhp->judul_temuan }}</b><br>{{ $lhp->uraian_ringkas_penyebab }}</td>
+                            <td class="{{ $sel }}" rowspan="{{ $rentang }}"><b>{{ $item['temuan']->judul_temuan }}</b><br>{{ $item['temuan']->uraian_ringkas_penyebab }}</td>
                             <td class="{{ $sel }}" rowspan="{{ $rentang }}">{{ $lhp->opd?->nama }}</td>
                         @endif
                         <td class="{{ $sel }}">{{ $baris['tpgr']->nama ?? '-' }}</td>

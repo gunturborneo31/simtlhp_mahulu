@@ -7,6 +7,7 @@ use App\Models\JenisKerugian;
 use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratTemuan;
 use App\Models\LhpSubmission;
 use App\Models\Opd;
 use App\Models\Penandatangan;
@@ -74,7 +75,7 @@ class ContohExcel2019 extends Command
             }
         });
 
-        $this->info($this->lhpContoh()->count().' isian temuan contoh berhasil dimuat (tahun 2019).');
+        $this->info($this->lhpContoh()->count().' LHP contoh dengan '.LhpInspektoratTemuan::whereIn('lhp_inspektorat_id', $this->lhpContoh()->select('id'))->count().' temuan berhasil dimuat (tahun 2019).');
 
         return self::SUCCESS;
     }
@@ -91,49 +92,54 @@ class ContohExcel2019 extends Command
             ? BidangWilayahKerja::firstOrCreate(['name' => 'IRBAN '.str_replace('1', 'I', strtoupper($cocok[1]))])->id
             : null;
 
+        $lhp = LhpInspektorat::create([
+            'nomor_lhp' => $isi['nomor'],
+            'tanggal_lhp' => $isi['tanggal'],
+            'judul_laporan' => self::TANDA.' '.$isi['obyek'],
+            'tahun_pemeriksaan' => 2019,
+            'pagu_anggaran' => $isi['pagu'],
+            'tahun_anggaran_diawasi' => 2018,
+            'bidang_wilayah_kerja_id' => $bidang,
+            'jenis_pengawasan_id' => JenisPengawasan::where('name', self::JENIS_PENGAWASAN[$isi['grup']])->value('id'),
+            'jumlah_laporan' => 1,
+            'opd_id' => $opd->id,
+            'nomor_st' => '(tidak tercantum di Excel)',
+            'tanggal_st' => $isi['tanggal'],
+            'status' => LhpInspektorat::STATUS_SETUJU,
+            'keterangan_validasi' => self::TANDA,
+            'created_by' => $pengelola,
+            'validated_by' => $verifikator,
+            'submitted_at' => now(),
+            'validated_at' => now(),
+        ]);
+
         foreach ($isi['temuan'] as $temuan) {
-            $nilai = collect($temuan['rek'])->flatMap(fn (array $rekomendasi): array => $rekomendasi['tpgr'])->sum('nilai');
-            $lhp = LhpInspektorat::create([
-                'nomor_lhp' => $isi['nomor'],
-                'tanggal_lhp' => $isi['tanggal'],
-                'judul_laporan' => self::TANDA.' '.$isi['obyek'],
-                'tahun_pemeriksaan' => 2019,
-                'pagu_anggaran' => $isi['pagu'],
-                'tahun_anggaran_diawasi' => 2018,
-                'bidang_wilayah_kerja_id' => $bidang,
-                'jenis_pengawasan_id' => JenisPengawasan::where('name', self::JENIS_PENGAWASAN[$isi['grup']])->value('id'),
-                'jumlah_laporan' => 1,
-                'opd_id' => $opd->id,
+            $isianTemuan = $lhp->temuans()->create([
                 'judul_temuan' => $temuan['judul'],
                 'temuan_id' => $this->kodeTemuan($temuan['kode']),
-                'nilai_temuan' => $nilai,
+                'nilai_temuan' => collect($temuan['rek'])->flatMap(fn (array $rekomendasi): array => $rekomendasi['tpgr'])->sum('nilai'),
                 'uraian_ringkas_penyebab' => $temuan['uraian'],
-                'nomor_st' => '(tidak tercantum di Excel)',
-                'tanggal_st' => $isi['tanggal'],
-                'status' => LhpInspektorat::STATUS_SETUJU,
-                'keterangan_validasi' => self::TANDA,
                 'created_by' => $pengelola,
-                'validated_by' => $verifikator,
-                'submitted_at' => now(),
-                'validated_at' => now(),
             ]);
 
             foreach ($temuan['rek'] as $rekomendasi) {
-                $this->satuRekomendasi($lhp, $rekomendasi, $pengelola);
+                $this->satuRekomendasi($isianTemuan, $rekomendasi, $pengelola);
             }
-            $lhp->hitungUlangRekap();
-
-            LhpSubmission::create(['lhp_type' => 'lhp_inspektorat', 'lhp_id' => $lhp->id, 'submitted_by' => $pengelola, 'validated_by' => $verifikator, 'validation_status' => LhpInspektorat::STATUS_SETUJU, 'keterangan' => self::TANDA, 'submitted_at' => now(), 'validated_at' => now()]);
         }
+
+        $lhp->hitungUlangRekap();
+
+        LhpSubmission::create(['lhp_type' => 'lhp_inspektorat', 'lhp_id' => $lhp->id, 'submitted_by' => $pengelola, 'validated_by' => $verifikator, 'validation_status' => LhpInspektorat::STATUS_SETUJU, 'keterangan' => self::TANDA, 'submitted_at' => now(), 'validated_at' => now()]);
     }
 
     /**
      * @param  array<string, mixed>  $isi
      */
-    private function satuRekomendasi(LhpInspektorat $lhp, array $isi, ?int $pengelola): void
+    private function satuRekomendasi(LhpInspektoratTemuan $temuan, array $isi, ?int $pengelola): void
     {
         $jenis = $isi['tpgr'][0]['jenis'] ?? null;
-        $rekomendasi = $lhp->rekomendasis()->create([
+        $rekomendasi = $temuan->rekomendasis()->create([
+            'lhp_inspektorat_id' => $temuan->lhp_inspektorat_id,
             'uraian_rekomendasi' => $isi['uraian'],
             'dokumen_bahan_tl' => $isi['dok'],
             'rekomendasi_id' => Rekomendasi::where('kode_rekomendasi', $isi['kode'])->value('id'),
@@ -176,7 +182,7 @@ class ContohExcel2019 extends Command
                 ->whereNotIn('id', DB::table('lhp_bpk_ri_lhps')->whereNotNull('opd_id')->select('opd_id'))
                 ->delete();
             Temuan::where('deskripsi_jenis', 'like', self::TANDA.'%')
-                ->whereNotIn('id', LhpInspektorat::whereNotNull('temuan_id')->select('temuan_id'))
+                ->whereNotIn('id', LhpInspektoratTemuan::whereNotNull('temuan_id')->select('temuan_id'))
                 ->delete();
             foreach (self::PENANDATANGAN as $pejabat) {
                 Penandatangan::where(['nama' => $pejabat['nama'], 'nip' => $pejabat['nip']])->delete();

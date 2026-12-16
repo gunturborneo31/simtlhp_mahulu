@@ -27,6 +27,13 @@
         </a>
 
         <h2 class="mt-4 text-lg font-bold text-slate-800">{{ $isEdit ? 'Edit' : 'Tambah' }} LHP Inspektorat</h2>
+        @unless ($isEdit)
+            <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Form ini untuk <span class="font-semibold">LHP baru</span>. Bila hanya ingin menambah temuan pada LHP yang sudah ada,
+                kembali ke <a href="{{ route('lhp-inspektorat.index') }}" class="font-semibold underline">Data LHP</a>
+                lalu klik <span class="font-semibold">+ Tambah Temuan pada LHP ini</span> di baris LHP-nya.
+            </p>
+        @endunless
         <p class="mt-1 text-sm font-semibold text-slate-600">Yang bertanda <span class="text-red-500">*</span> wajib diisi/dipilih.</p>
 
         @if ($errors->any())
@@ -116,30 +123,6 @@
                 </div>
             </div>
 
-            <div class="grid gap-4 md:grid-cols-[1fr_150px_180px_1fr]">
-                <div>
-                    <label class="{{ $label }}" for="judul_temuan">Judul Temuan <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="judul_temuan" name="judul_temuan" type="text" required placeholder="Masukkan Judul Temuan" value="{{ $old('judul_temuan') }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="temuan_id">Kode Temuan <span class="text-red-500">*</span></label>
-                    <select class="{{ $input }}" id="temuan_id" name="temuan_id" required data-searchable>
-                        <option value="">-- Pilih --</option>
-                        @foreach ($temuanOptions as $id => $kode)
-                            <option value="{{ $id }}" @selected((string) $old('temuan_id') === (string) $id)>{{ $kode }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="nilai_temuan">Nilai Temuan <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="nilai_temuan" name="nilai_temuan" type="text" inputmode="numeric" autocomplete="off" data-rupiah required value="{{ $oldRupiah('nilai_temuan', 0) }}">
-                </div>
-                <div>
-                    <label class="{{ $label }}" for="uraian_ringkas_penyebab">Uraian Ringkas Penyebab <span class="text-red-500">*</span></label>
-                    <textarea class="{{ $input }}" id="uraian_ringkas_penyebab" name="uraian_ringkas_penyebab" rows="2" required placeholder="Masukkan Uraian Ringkas Penyebab">{{ $old('uraian_ringkas_penyebab') }}</textarea>
-                </div>
-            </div>
-
             @php
                 $rekapFields = [
                     'jumlah_selesai' => ['Jumlah Selesai', 'S'],
@@ -153,6 +136,11 @@
                 @php
                     $barisRekomendasi = old('rekomendasi', [[]]);
                 @endphp
+                <div class="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
+                    <h3 class="font-semibold text-slate-800">Temuan Pertama</h3>
+                    <p class="mt-0.5 text-xs text-slate-500">Isi satu temuan beserta rekomendasinya. Temuan lain dalam LHP yang sama ditambahkan sesudah disimpan, tanpa mengisi ulang data LHP.</p>
+                    <div class="mt-3 space-y-4">
+                        @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => null, 'kunci' => ''])
                 <div class="overflow-x-auto rounded-lg border border-slate-200">
                     <table class="w-full text-sm">
                         <thead>
@@ -179,6 +167,8 @@
                 <template data-repeater-template>
                     @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => '__INDEX__', 'row' => [], 'isFirst' => false])
                 </template>
+                    </div>
+                </div>
             @endunless
 
             <div class="grid gap-4 md:grid-cols-6">
@@ -202,7 +192,7 @@
                 </div>
             </div>
             <p class="-mt-2 text-xs text-slate-500">
-                Jumlah di atas dihitung otomatis dari Kategori setiap rekomendasi{{ $isEdit ? ' (ubah lewat tombol Kelola Rekomendasi)' : '' }}.
+                Jumlah di atas dihitung otomatis dari Kategori setiap rekomendasi{{ $isEdit ? ' pada seluruh temuan LHP ini (ubah lewat tombol Kelola Temuan & Rekomendasi)' : '' }}.
             </p>
 
             <div class="grid gap-4 md:grid-cols-3">

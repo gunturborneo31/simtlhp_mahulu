@@ -54,8 +54,11 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
         Route::post('{id}/ajukan', [LhpInspektoratController::class, 'ajukan'])->name('ajukan');
         Route::get('{id}/temuan', [LhpInspektoratController::class, 'temuan'])->name('temuan');
         Route::post('{id}/temuan', [LhpInspektoratController::class, 'temuanStore'])->name('temuan.store');
-        Route::put('{id}/temuan/{rekomendasiId}', [LhpInspektoratController::class, 'temuanUpdate'])->name('temuan.update');
-        Route::delete('{id}/temuan/{rekomendasiId}', [LhpInspektoratController::class, 'temuanDestroy'])->name('temuan.destroy');
+        Route::put('{id}/temuan/{temuanId}', [LhpInspektoratController::class, 'temuanUpdate'])->name('temuan.update');
+        Route::delete('{id}/temuan/{temuanId}', [LhpInspektoratController::class, 'temuanDestroy'])->name('temuan.destroy');
+        Route::post('{id}/temuan/{temuanId}/rekomendasi', [LhpInspektoratController::class, 'rekomendasiStore'])->name('rekomendasi.store');
+        Route::put('{id}/rekomendasi/{rekomendasiId}', [LhpInspektoratController::class, 'rekomendasiUpdate'])->name('rekomendasi.update');
+        Route::delete('{id}/rekomendasi/{rekomendasiId}', [LhpInspektoratController::class, 'rekomendasiDestroy'])->name('rekomendasi.destroy');
 
         Route::post('rekomendasi/{rekomendasiId}/tpgr', [LhpInspektoratTpgrController::class, 'store'])->name('tpgr.store');
         Route::put('rekomendasi/{rekomendasiId}/tpgr/{tpgrId}', [LhpInspektoratTpgrController::class, 'update'])->name('tpgr.update');

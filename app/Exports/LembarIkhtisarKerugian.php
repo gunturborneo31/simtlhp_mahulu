@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratTemuan;
 
 /**
  * Acuan: sheet "3 rekap 01 I" — Ikhtisar Kerugian Negara/Daerah (01), laporan 1.3.
@@ -33,7 +34,7 @@ class LembarIkhtisarKerugian extends LembarAcuan
         $huruf = [];
         // Seperti acuan: hanya temuan yang memiliki data kerugian (TPGR), berurutan menurut input.
         $grupTerisi = $this->data['grup']
-            ->map(fn (array $grup): array => [...$grup, 'lhps' => $grup['lhps']->filter(fn (array $item): bool => $item['tpgr']->isNotEmpty())->sortBy(fn (array $item): int => $item['lhp']->id)->values()])
+            ->map(fn (array $grup): array => [...$grup, 'lhps' => $grup['lhps']->filter(fn (array $item): bool => $item['tpgr']->isNotEmpty())->sortBy(fn (array $item): string => sprintf('%010d-%010d', $item['lhp']->id, $item['temuan']->id))->values()])
             ->filter(fn (array $grup): bool => $grup['lhps']->isNotEmpty())
             ->values();
 
@@ -46,7 +47,7 @@ class LembarIkhtisarKerugian extends LembarAcuan
             $this->tinggi($baris, 25.1);
             $awal = ++$baris;
 
-            foreach ($grup['lhps']->groupBy(fn (array $item): string => json_encode([$item['lhp']->nomor_lhp, $item['lhp']->opd_id]))->values() as $nomor => $lhps) {
+            foreach ($grup['lhps']->groupBy(fn (array $item): int => $item['lhp']->id)->values() as $nomor => $lhps) {
                 $baris = $this->satuLhp($baris, $nomor + 1, $lhps->all());
             }
 
@@ -87,7 +88,7 @@ class LembarIkhtisarKerugian extends LembarAcuan
     }
 
     /**
-     * @param  array<int, array{lhp: LhpInspektorat, tpgr: mixed}>  $lhps  Temuan-temuan dalam satu LHP.
+     * @param  array<int, array{lhp: LhpInspektorat, temuan: LhpInspektoratTemuan, tpgr: mixed}>  $lhps  Temuan-temuan dalam satu LHP.
      */
     private function satuLhp(int $baris, int $nomor, array $lhps): int
     {
@@ -98,7 +99,7 @@ class LembarIkhtisarKerugian extends LembarAcuan
             $jumlah = max(1, $item['tpgr']->count());
             $terakhir = $item === end($lhps);
             $rentang = $terakhir ? max($jumlah, $awal + 3 - $baris) : $jumlah;
-            $tinggi = max(15, $this->tinggiTeks($item['lhp']->judul_temuan, 34.2, 15) / $rentang);
+            $tinggi = max(15, $this->tinggiTeks($item['temuan']->judul_temuan, 34.2, 15) / $rentang);
 
             for ($i = 0; $i < $rentang; $i++) {
                 $b = $baris + $i;
@@ -115,7 +116,7 @@ class LembarIkhtisarKerugian extends LembarAcuan
             if ($rentang > 1) {
                 $this->sheet->mergeCells("C{$baris}:C".($baris + $rentang - 1));
             }
-            $this->tulis("C{$baris}", $item['lhp']->judul_temuan);
+            $this->tulis("C{$baris}", $item['temuan']->judul_temuan);
             $this->sheet->getStyle("C{$baris}:Q{$baris}")->getBorders()->getTop()->setBorderStyle('thin');
             $baris += $rentang;
         }

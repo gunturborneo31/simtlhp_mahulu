@@ -13,6 +13,7 @@ use App\Exports\LembarRekapTindakLanjut;
 use App\Models\JenisPengawasan;
 use App\Models\LhpInspektorat;
 use App\Models\LhpInspektoratRekomendasi;
+use App\Models\LhpInspektoratTemuan;
 use App\Models\Opd;
 use App\Models\Rekomendasi;
 use App\Models\Temuan;
@@ -23,7 +24,7 @@ use Illuminate\Support\Collection;
  *
  * Aturan yang dipakai seluruh laporan:
  * - Hanya LHP berstatus Setuju (sudah divalidasi) yang dilaporkan.
- * - Satu LHP = satu temuan; Nilai Temuan = nilai_temuan LHP.
+ * - Satu LHP memiliki banyak temuan; setiap temuan memiliki Nilai Temuan dan rekomendasinya sendiri.
  * - Nilai sebuah rekomendasi = jumlah Nilai TPGR pada rekomendasi tersebut.
  * - Status tindak lanjut rekomendasi = Kategori (S/DP/B/TDDAS).
  * - Kerugian Negara/Daerah/Kampung mengikuti Jenis Kerugian rekomendasi.
@@ -175,24 +176,23 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * Daftar Temuan dan Tindak Lanjut (format Excel Inspektorat): per Nomor LHP → per temuan → per rekomendasi.
-     * Satu LHP di aplikasi = satu temuan, jadi LHP dengan Nomor LHP yang sama digabung menjadi satu kelompok.
+     * Daftar Temuan dan Tindak Lanjut (format Excel Inspektorat): per LHP → per temuan → per rekomendasi.
      *
      * @param  array<string, mixed>  $filter
      */
     private function matrikTemuan(array $filter): array
     {
-        $lhps = $this->lhp($filter);
+        $temuans = $this->daftarTemuan($filter);
 
-        $grup = $lhps->groupBy(fn (LhpInspektorat $lhp): string => json_encode([$lhp->nomor_lhp, $lhp->opd_id]))->values()->map(function (Collection $lhpSeNomor): array {
-            $temuan = $lhpSeNomor->map(fn (LhpInspektorat $lhp): array => [
-                'lhp' => $lhp,
-                'tindak_lanjut' => $lhp->rencanaAksi->pluck('keterangan')->filter()->values(),
-                'rekomendasi' => $lhp->rekomendasis->map(fn (LhpInspektoratRekomendasi $rekomendasi): array => $this->nilaiTindakLanjut($rekomendasi))->values(),
+        $grup = $temuans->groupBy('lhp_inspektorat_id')->values()->map(function (Collection $temuanSeLhp): array {
+            $temuan = $temuanSeLhp->map(fn (LhpInspektoratTemuan $temuan): array => [
+                'temuan' => $temuan,
+                'tindak_lanjut' => $temuan->rencanaAksi->pluck('keterangan')->filter()->values(),
+                'rekomendasi' => $temuan->rekomendasis->map(fn (LhpInspektoratRekomendasi $rekomendasi): array => $this->nilaiTindakLanjut($rekomendasi))->values(),
             ]);
 
             return [
-                'lhp' => $lhpSeNomor->first(),
+                'lhp' => $temuanSeLhp->first()->lhp,
                 'temuan' => $temuan,
                 'jumlah_baris' => $temuan->sum(fn (array $item): int => max(1, $item['rekomendasi']->count())),
             ];
@@ -210,7 +210,7 @@ class LaporanInspektorat implements PenyusunLaporan
             'data' => [
                 'grup' => $grup,
                 'total' => [
-                    'temuan' => (float) $lhps->sum('nilai_temuan'),
+                    'temuan' => (float) $temuans->sum('nilai_temuan'),
                     'nilai' => (float) $semuaRekomendasi->sum('nilai'),
                     'sesuai' => (float) $semuaRekomendasi->sum('sesuai'),
                     'belum' => (float) $semuaRekomendasi->sum('belum'),
@@ -233,18 +233,19 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * Per Jenis Pengawasan → per LHP → per TPGR (LHP tanpa TPGR tetap tampil satu baris).
+     * Per Jenis Pengawasan → per temuan → per TPGR (temuan tanpa TPGR tetap tampil satu baris).
      *
      * @param  array<string, mixed>  $filter
      */
     private function rincianKerugian(array $filter): array
     {
-        $lhps = $this->lhp($filter);
+        $temuans = $this->daftarTemuan($filter);
 
-        $grup = $this->daftarJenisPengawasan($filter)->map(function (JenisPengawasan $jenis) use ($lhps): array {
-            $daftarLhp = $lhps->where('jenis_pengawasan_id', $jenis->id)->values()->map(fn (LhpInspektorat $lhp): array => [
-                'lhp' => $lhp,
-                'tpgr' => $lhp->rekomendasis->flatMap(fn (LhpInspektoratRekomendasi $rekomendasi) => $rekomendasi->tpgrs->map(fn ($tpgr): array => [
+        $grup = $this->daftarJenisPengawasan($filter)->map(function (JenisPengawasan $jenis) use ($temuans): array {
+            $daftarLhp = $temuans->where('lhp.jenis_pengawasan_id', $jenis->id)->values()->map(fn (LhpInspektoratTemuan $temuan): array => [
+                'lhp' => $temuan->lhp,
+                'temuan' => $temuan,
+                'tpgr' => $temuan->rekomendasis->flatMap(fn (LhpInspektoratRekomendasi $rekomendasi) => $rekomendasi->tpgrs->map(fn ($tpgr): array => [
                     'tpgr' => $tpgr,
                     'jenis' => $this->jenisKerugian($rekomendasi),
                 ]))->values(),
@@ -278,13 +279,13 @@ class LaporanInspektorat implements PenyusunLaporan
      */
     private function rekapitulasi1(array $filter): array
     {
-        $lhps = $this->lhp($filter);
+        $temuans = $this->daftarTemuan($filter);
 
         $baris = JenisPengawasan::orderBy('id')->get()->map(fn (JenisPengawasan $jenis): array => [
             'jenis' => $jenis,
-            'ringkas' => $this->ringkasStatus($lhps->where('jenis_pengawasan_id', $jenis->id)),
+            'ringkas' => $this->ringkasStatus($temuans->where('lhp.jenis_pengawasan_id', $jenis->id)),
         ]);
-        $total = $this->ringkasStatus($lhps);
+        $total = $this->ringkasStatus($temuans);
 
         return [
             'judul' => [
@@ -302,19 +303,19 @@ class LaporanInspektorat implements PenyusunLaporan
      */
     private function rekapitulasi2(): array
     {
-        $lhps = $this->lhp([]);
+        $temuans = $this->daftarTemuan([]);
 
         $grup = JenisPengawasan::orderBy('id')->get()
             ->map(fn (JenisPengawasan $jenis): array => [
                 'jenis' => $jenis,
-                'tahun' => $lhps->where('jenis_pengawasan_id', $jenis->id)
-                    ->groupBy('tahun_pemeriksaan')
+                'tahun' => $temuans->where('lhp.jenis_pengawasan_id', $jenis->id)
+                    ->groupBy('lhp.tahun_pemeriksaan')
                     ->sortKeysDesc()
-                    ->map(fn (Collection $lhpTahun): array => $this->ringkasStatus($lhpTahun)),
+                    ->map(fn (Collection $temuanTahun): array => $this->ringkasStatus($temuanTahun)),
             ])
             ->filter(fn (array $item): bool => $item['tahun']->isNotEmpty())
             ->values();
-        $total = $this->ringkasStatus($lhps);
+        $total = $this->ringkasStatus($temuans);
 
         return [
             'judul' => ['DAFTAR REKAPITULASI HASIL PEMANTAUAN TINDAK LANJUT HASIL PEMERIKSAAN', self::INSTANSI],
@@ -328,17 +329,17 @@ class LaporanInspektorat implements PenyusunLaporan
      */
     private function kerugianNegaraDaerah(array $filter): array
     {
-        $lhps = $this->lhp($filter);
+        $temuans = $this->daftarTemuan($filter);
 
         $baris = JenisPengawasan::orderBy('id')->get()->map(fn (JenisPengawasan $jenis): array => [
             'jenis' => $jenis,
-            'ringkas' => $this->ringkasKerugian($lhps->where('jenis_pengawasan_id', $jenis->id)),
+            'ringkas' => $this->ringkasKerugian($temuans->where('lhp.jenis_pengawasan_id', $jenis->id)),
         ]);
 
         return [
             'judul' => ['REKAPITULASI TEMUAN KERUGIAN NEGARA, DAERAH, DAN KAMPUNG', self::INSTANSI, 'TAHUN '.($filter['tahun'] ?? '')],
             'ringkasan' => [],
-            'data' => ['baris' => $baris, 'total' => $this->ringkasKerugian($lhps)],
+            'data' => ['baris' => $baris, 'total' => $this->ringkasKerugian($temuans)],
         ];
     }
 
@@ -351,7 +352,7 @@ class LaporanInspektorat implements PenyusunLaporan
      */
     private function rekapitulasiSkpd(array $filter): array
     {
-        $lhps = $this->lhp($filter);
+        $temuans = $this->daftarTemuan($filter);
 
         $kodeTemuan = Temuan::orderBy('kode_kelompok')->orderBy('kode_sub_kelompok')->get()
             ->groupBy('kode_kelompok')
@@ -362,66 +363,66 @@ class LaporanInspektorat implements PenyusunLaporan
             ]);
         $kodeRekomendasi = Rekomendasi::orderBy('kode_rekomendasi')->pluck('kode_rekomendasi', 'id');
 
-        $hitung = function (Collection $lhpOpd) use ($kodeTemuan, $kodeRekomendasi): array {
-            $rekomendasi = $lhpOpd->flatMap->rekomendasis;
-            $subTemuan = $lhpOpd->map(fn (LhpInspektorat $lhp): ?string => $lhp->temuan
-                ? "{$lhp->temuan->kode_kelompok}.{$lhp->temuan->kode_sub_kelompok}"
+        $hitung = function (Collection $temuanOpd) use ($kodeTemuan, $kodeRekomendasi): array {
+            $rekomendasi = $temuanOpd->flatMap->rekomendasis;
+            $subTemuan = $temuanOpd->map(fn (LhpInspektoratTemuan $temuan): ?string => $temuan->temuan
+                ? "{$temuan->temuan->kode_kelompok}.{$temuan->temuan->kode_sub_kelompok}"
                 : null);
 
             return [
-                'lhp' => $lhpOpd->unique(fn (LhpInspektorat $lhp): string => json_encode([$lhp->nomor_lhp, $lhp->opd_id, $lhp->jenis_pengawasan_id]))->count(),
+                'lhp' => $temuanOpd->unique('lhp_inspektorat_id')->count(),
                 'temuan' => $kodeTemuan->flatMap(fn (array $kelompok) => $kelompok['sub'])
                     ->map(fn ($deskripsi, string $kode): int => $subTemuan->filter(fn (?string $sub): bool => $sub === $kode)->count()),
-                'jumlah_temuan' => $lhpOpd->count(),
+                'jumlah_temuan' => $temuanOpd->count(),
                 'rekomendasi' => $kodeRekomendasi->map(fn ($kode, int $id): int => $rekomendasi->where('rekomendasi_id', $id)->count()),
                 'jumlah_rekomendasi' => $rekomendasi->count(),
-                'rinci' => $this->rinciTindakLanjut($lhpOpd),
+                'rinci' => $this->rinciTindakLanjut($temuanOpd),
                 'tindak_lanjut' => collect(self::STATUS)
                     ->mapWithKeys(fn (string $kode): array => [$kode => $rekomendasi->filter(fn ($item): bool => $item->jenisStatus?->kode_status === $kode)->count()])
                     ->all(),
             ];
         };
 
-        $grup = $this->daftarJenisPengawasan($filter)->map(function (JenisPengawasan $jenis) use ($lhps, $hitung): array {
-            $lhpJenis = $lhps->where('jenis_pengawasan_id', $jenis->id);
+        $grup = $this->daftarJenisPengawasan($filter)->map(function (JenisPengawasan $jenis) use ($temuans, $hitung): array {
+            $temuanJenis = $temuans->where('lhp.jenis_pengawasan_id', $jenis->id);
 
             return [
                 'jenis' => $jenis,
-                'baris' => $lhpJenis->groupBy('opd_id')->map(fn (Collection $lhpOpd): array => [
-                    'opd' => $lhpOpd->first()->opd,
-                    ...$hitung($lhpOpd),
+                'baris' => $temuanJenis->groupBy('lhp.opd_id')->map(fn (Collection $temuanOpd): array => [
+                    'opd' => $temuanOpd->first()->lhp->opd,
+                    ...$hitung($temuanOpd),
                 ])->sortBy(fn (array $baris) => $baris['opd']?->kode)->values(),
-                'total' => $hitung($lhpJenis),
+                'total' => $hitung($temuanJenis),
             ];
         });
 
         return [
             'judul' => ['REKAPITULASI TEMUAN, REKOMENDASI DAN TINDAK LANJUT PEMERIKSAAN', self::INSTANSI],
             'ringkasan' => $this->ringkasanFilter($filter, ['tahun', 'jenis_pengawasan_id', 'opd_id']),
-            'data' => ['grup' => $grup, 'total' => $hitung($lhps), 'kodeTemuan' => $kodeTemuan, 'kodeRekomendasi' => $kodeRekomendasi],
+            'data' => ['grup' => $grup, 'total' => $hitung($temuans), 'kodeTemuan' => $kodeTemuan, 'kodeRekomendasi' => $kodeRekomendasi],
         ];
     }
 
     /**
      * Rincian lembar REKAP TL: jumlah temuan & rekomendasi per kode untuk setiap status, beserta nilainya.
      *
-     * @param  Collection<int, LhpInspektorat>  $lhps
+     * @param  Collection<int, LhpInspektoratTemuan>  $temuans
      * @return array{temuan: array<string, array<string, int>>, nilai_temuan: array<string, array<string, float>>, rekomendasi: array<string, array<int, int>>, nilai_rekomendasi: array<string, float>}
      */
-    private function rinciTindakLanjut(Collection $lhps): array
+    private function rinciTindakLanjut(Collection $temuans): array
     {
         $kosong = array_fill_keys(self::STATUS, []);
         $hasil = ['temuan' => $kosong, 'nilai_temuan' => $kosong, 'rekomendasi' => $kosong, 'nilai_rekomendasi' => array_fill_keys(self::STATUS, 0.0)];
 
-        foreach ($lhps as $lhp) {
-            $kelompok = $lhp->temuan?->kode_kelompok;
-            $sub = $lhp->temuan ? "{$kelompok}.{$lhp->temuan->kode_sub_kelompok}" : null;
-            $statusTemuan = $this->statusTemuan($lhp);
+        foreach ($temuans as $temuan) {
+            $kelompok = $temuan->temuan?->kode_kelompok;
+            $sub = $temuan->temuan ? "{$kelompok}.{$temuan->temuan->kode_sub_kelompok}" : null;
+            $statusTemuan = $this->statusTemuan($temuan);
             if ($sub !== null) {
                 $hasil['temuan'][$statusTemuan][$sub] = ($hasil['temuan'][$statusTemuan][$sub] ?? 0) + 1;
             }
 
-            foreach ($lhp->rekomendasis as $rekomendasi) {
+            foreach ($temuan->rekomendasis as $rekomendasi) {
                 $status = $rekomendasi->jenisStatus?->kode_status;
                 if (! in_array($status, self::STATUS, true)) {
                     continue;
@@ -442,9 +443,9 @@ class LaporanInspektorat implements PenyusunLaporan
      * Status satu temuan dari seluruh rekomendasinya (Permenpan 9/2009): Selesai bila semuanya selesai,
      * Belum bila semuanya belum, selain itu Dalam Proses. Rekomendasi TDDAS hanya menentukan bila semuanya TDDAS.
      */
-    private function statusTemuan(LhpInspektorat $lhp): string
+    private function statusTemuan(LhpInspektoratTemuan $temuan): string
     {
-        $status = $lhp->rekomendasis->map(fn (LhpInspektoratRekomendasi $item) => $item->jenisStatus?->kode_status)->filter();
+        $status = $temuan->rekomendasis->map(fn (LhpInspektoratRekomendasi $item) => $item->jenisStatus?->kode_status)->filter();
         $aktif = $status->reject(fn (string $kode): bool => $kode === 'TDDAS')->unique();
 
         return match (true) {
@@ -457,28 +458,33 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
+     * Seluruh temuan dari LHP berstatus Setuju yang lolos filter, urut tanggal LHP lalu urutan input.
+     *
      * @param  array<string, mixed>  $filter
-     * @return Collection<int, LhpInspektorat>
+     * @return Collection<int, LhpInspektoratTemuan>
      */
-    private function lhp(array $filter): Collection
+    private function daftarTemuan(array $filter): Collection
     {
-        $lhps = LhpInspektorat::query()
-            ->where('status', LhpInspektorat::STATUS_SETUJU)
-            ->when($filter['tahun'] ?? null, fn ($query, $tahun) => $query->where('tahun_pemeriksaan', $tahun))
-            ->when($filter['opd_id'] ?? null, fn ($query, $opd) => $query->where('opd_id', $opd))
-            ->when($filter['nomor_lhp'] ?? null, fn ($query, $nomor) => $query->where('nomor_lhp', $nomor))
-            ->when($filter['nomor_st'] ?? null, fn ($query, $nomor) => $query->where('nomor_st', $nomor))
-            ->when($filter['jenis_pengawasan_id'] ?? null, fn ($query, $jenis) => $query->where('jenis_pengawasan_id', $jenis))
-            ->with(['jenisPengawasan', 'bidangWilayahKerja', 'opd', 'temuan', 'rencanaAksi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.rekomendasi', 'rekomendasis.tpgrs'])
-            ->orderBy('tanggal_lhp')
-            ->orderBy('id')
+        $temuans = LhpInspektoratTemuan::query()
+            ->select('lhp_inspektorat_temuans.*')
+            ->join('lhp_inspektorats', 'lhp_inspektorats.id', '=', 'lhp_inspektorat_temuans.lhp_inspektorat_id')
+            ->where('lhp_inspektorats.status', LhpInspektorat::STATUS_SETUJU)
+            ->when($filter['tahun'] ?? null, fn ($query, $tahun) => $query->where('lhp_inspektorats.tahun_pemeriksaan', $tahun))
+            ->when($filter['opd_id'] ?? null, fn ($query, $opd) => $query->where('lhp_inspektorats.opd_id', $opd))
+            ->when($filter['nomor_lhp'] ?? null, fn ($query, $nomor) => $query->where('lhp_inspektorats.nomor_lhp', $nomor))
+            ->when($filter['nomor_st'] ?? null, fn ($query, $nomor) => $query->where('lhp_inspektorats.nomor_st', $nomor))
+            ->when($filter['jenis_pengawasan_id'] ?? null, fn ($query, $jenis) => $query->where('lhp_inspektorats.jenis_pengawasan_id', $jenis))
+            ->with(['lhp.jenisPengawasan', 'lhp.bidangWilayahKerja', 'lhp.opd', 'temuan', 'rencanaAksi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.rekomendasi', 'rekomendasis.tpgrs'])
+            ->orderBy('lhp_inspektorats.tanggal_lhp')
+            ->orderBy('lhp_inspektorats.id')
+            ->orderBy('lhp_inspektorat_temuans.id')
             ->get();
 
         $semester = $filter['semester'] ?? null;
 
         return $semester
-            ? $lhps->filter(fn (LhpInspektorat $lhp): bool => $semester == 1 ? $lhp->tanggal_lhp->month <= 6 : $lhp->tanggal_lhp->month > 6)->values()
-            : $lhps;
+            ? $temuans->filter(fn (LhpInspektoratTemuan $temuan): bool => $semester == 1 ? $temuan->lhp->tanggal_lhp->month <= 6 : $temuan->lhp->tanggal_lhp->month > 6)->values()
+            : $temuans;
     }
 
     /**
@@ -533,16 +539,16 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * @param  Collection<int, LhpInspektorat>  $lhps
+     * @param  Collection<int, LhpInspektoratTemuan>  $temuans
      * @return array{temuan_jumlah: int, temuan_nilai: float, rekomendasi_jumlah: int, rekomendasi_nilai: float, status: array<string, array{jumlah: int, nilai: float}>}
      */
-    private function ringkasStatus(Collection $lhps): array
+    private function ringkasStatus(Collection $temuans): array
     {
-        $rekomendasi = $lhps->flatMap->rekomendasis;
+        $rekomendasi = $temuans->flatMap->rekomendasis;
 
         return [
-            'temuan_jumlah' => $lhps->count(),
-            'temuan_nilai' => (float) $lhps->sum('nilai_temuan'),
+            'temuan_jumlah' => $temuans->count(),
+            'temuan_nilai' => (float) $temuans->sum('nilai_temuan'),
             'rekomendasi_jumlah' => $rekomendasi->count(),
             'rekomendasi_nilai' => (float) $rekomendasi->sum(fn ($item) => $this->nilaiRekomendasi($item)),
             'status' => collect(self::STATUS)->mapWithKeys(function (string $kode) use ($rekomendasi): array {
@@ -570,12 +576,12 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * @param  Collection<int, LhpInspektorat>  $lhps
+     * @param  Collection<int, LhpInspektoratTemuan>  $temuans
      * @return array<string, mixed>
      */
-    private function ringkasKerugian(Collection $lhps): array
+    private function ringkasKerugian(Collection $temuans): array
     {
-        $rekomendasi = $lhps->flatMap->rekomendasis;
+        $rekomendasi = $temuans->flatMap->rekomendasis;
         $nilaiPerJenis = fn (Collection $baris): array => collect(self::JENIS_KERUGIAN)
             ->mapWithKeys(fn (string $jenis): array => [$jenis => (float) $baris->filter(fn ($item): bool => $this->jenisKerugian($item) === $jenis)->sum(fn ($item) => $this->nilaiRekomendasi($item))])
             ->all();
@@ -592,9 +598,9 @@ class LaporanInspektorat implements PenyusunLaporan
         $sisa = $rekomendasi->filter(fn ($item): bool => in_array($item->jenisStatus?->kode_status, ['DP', 'B'], true));
 
         return [
-            'obyek' => $lhps->pluck('opd_id')->filter()->unique()->count(),
-            'temuan_jumlah' => $lhps->count(),
-            'temuan_nilai' => (float) $lhps->sum('nilai_temuan'),
+            'obyek' => $temuans->pluck('lhp.opd_id')->filter()->unique()->count(),
+            'temuan_jumlah' => $temuans->count(),
+            'temuan_nilai' => (float) $temuans->sum('nilai_temuan'),
             'rekomendasi_jumlah' => $rekomendasi->count(),
             'rekomendasi_nilai' => $nilaiPerJenis($rekomendasi),
             'selesai_jumlah' => $selesai->count(),

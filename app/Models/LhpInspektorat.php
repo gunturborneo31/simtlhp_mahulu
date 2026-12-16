@@ -39,10 +39,6 @@ class LhpInspektorat extends Model
         'jenis_pengawasan_id',
         'jumlah_laporan',
         'opd_id',
-        'judul_temuan',
-        'temuan_id',
-        'nilai_temuan',
-        'uraian_ringkas_penyebab',
         'jumlah_rekomendasi',
         'jumlah_selesai',
         'jumlah_dalam_proses',
@@ -67,7 +63,6 @@ class LhpInspektorat extends Model
         'tanggal_st' => 'date',
         'tanggal_lhp' => 'date',
         'pagu_anggaran' => 'decimal:2',
-        'nilai_temuan' => 'decimal:2',
         'nilai_selesai' => 'decimal:2',
         'nilai_dalam_proses' => 'decimal:2',
         'nilai_belum_ditindaklanjuti' => 'decimal:2',
@@ -76,12 +71,21 @@ class LhpInspektorat extends Model
     ];
 
     /**
+     * Total nilai seluruh temuan dalam LHP ini.
+     */
+    public function totalNilaiTemuan(): float
+    {
+        return (float) ($this->relationLoaded('temuans') ? $this->temuans->sum('nilai_temuan') : $this->temuans()->sum('nilai_temuan'));
+    }
+
+    /**
      * Jumlah rekomendasi per status diturunkan dari Kategori (kode Jenis Status)
      * setiap baris rekomendasi, sehingga selalu konsisten dengan datanya.
      */
     public function hitungUlangRekap(): void
     {
         $perKategori = $this->rekomendasis()
+            ->reorder()
             ->join('jenis_statuses', 'jenis_statuses.id', '=', 'lhp_inspektorat_rekomendasis.jenis_status_id')
             ->selectRaw('jenis_statuses.kode_status, COUNT(*) as total')
             ->groupBy('jenis_statuses.kode_status')
@@ -115,11 +119,11 @@ class LhpInspektorat extends Model
     }
 
     /**
-     * Kolom "Kode Temuan" pada form (master Temuan).
+     * Temuan-temuan dalam LHP ini, berurutan sesuai input.
      */
-    public function temuan(): BelongsTo
+    public function temuans(): HasMany
     {
-        return $this->belongsTo(Temuan::class);
+        return $this->hasMany(LhpInspektoratTemuan::class)->orderBy('id');
     }
 
     public function creator(): BelongsTo
@@ -132,14 +136,17 @@ class LhpInspektorat extends Model
         return $this->belongsTo(User::class, 'validated_by');
     }
 
+    /**
+     * Seluruh rekomendasi dari semua temuan LHP ini.
+     */
     public function rekomendasis(): HasMany
     {
-        return $this->hasMany(LhpInspektoratRekomendasi::class);
+        return $this->hasMany(LhpInspektoratRekomendasi::class)->orderBy('id');
     }
 
     public function rencanaAksi(): HasMany
     {
-        return $this->hasMany(LhpInspektoratRencanaAksi::class);
+        return $this->hasMany(LhpInspektoratRencanaAksi::class)->orderBy('id');
     }
 
     public function submissions(): HasMany

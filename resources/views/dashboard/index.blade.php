@@ -7,8 +7,8 @@
         <div class="flex items-center justify-between rounded-xl border-l-4 border-green-500 bg-white p-5 shadow-sm">
             <div>
                 <p class="text-sm text-slate-500">LHP Inspektorat</p>
-                <p class="text-2xl font-bold text-green-600">{{ $totalLhpInspektorat }} Data</p>
-                <p class="text-xs text-slate-500">{{ $totalNomorLhpInspektorat }} LHP ({{ $totalLhpInspektorat }} isian temuan)</p>
+                <p class="text-2xl font-bold text-green-600">{{ $totalLhpInspektorat }} LHP</p>
+                <p class="text-xs text-slate-500">{{ $totalTemuanInspektorat }} temuan</p>
             </div>
             <span class="flex size-12 items-center justify-center rounded-full bg-green-100">
                 <svg class="size-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z"/></svg>

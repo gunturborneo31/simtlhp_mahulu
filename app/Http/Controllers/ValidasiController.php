@@ -17,6 +17,7 @@ class ValidasiController extends Controller
         $tahunAktif = (int) $request->session()->get('tahun_aktif', $request->user()->tahun_aktif ?? now()->year);
 
         $lhps = LhpInspektorat::with('jenisPengawasan')
+            ->withCount(['temuans', 'rekomendasis'])
             ->where('tahun_pemeriksaan', $tahunAktif)
             ->where('status', '!=', LhpInspektorat::STATUS_DRAFT)
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [LhpInspektorat::STATUS_MENUNGGU_VALIDASI])

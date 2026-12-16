@@ -8,12 +8,14 @@ use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
 use App\Models\LhpInspektorat;
 use App\Models\LhpInspektoratRekomendasi;
+use App\Models\LhpInspektoratTemuan;
 use App\Models\LhpSubmission;
 use App\Models\Opd;
 use App\Models\Rekomendasi;
 use App\Models\Temuan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -23,7 +25,7 @@ class LhpInspektoratController extends Controller
 {
     public function index(Request $request): View
     {
-        $lhps = LhpInspektorat::with(['jenisPengawasan', 'rekomendasis.rekomendasi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.tpgrs'])
+        $lhps = LhpInspektorat::with(['jenisPengawasan', 'opd', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian', 'temuans.rekomendasis.tpgrs'])
             ->where('tahun_pemeriksaan', $this->tahunAktif($request))
             ->latest('id')
             ->get();
@@ -36,35 +38,34 @@ class LhpInspektoratController extends Controller
         return view('lhp_inspektorat.form', ['lhp' => null, ...$this->formOptions()]);
     }
 
+    /**
+     * Menyimpan kepala LHP sekaligus temuan pertamanya; temuan berikutnya ditambah di halaman Kelola Temuan.
+     */
     public function store(Request $request): RedirectResponse
     {
         $this->normalisasiRupiah($request, ['pagu_anggaran', 'nilai_temuan', ...array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)]);
 
-        $data = $request->validate([
-            ...$this->lhpRules(),
-            'rekomendasi' => ['required', 'array', 'min:1'],
-            ...$this->rekomendasiRules('rekomendasi.*.'),
-        ]);
+        $data = $request->validate([...$this->lhpRules(), ...$this->temuanRules(), ...$this->rekomendasiBaruRules()]);
 
-        $lhp = LhpInspektorat::create([
-            ...$this->lhpAttributes($data),
-            'status' => LhpInspektorat::STATUS_DRAFT,
-            'created_by' => $request->user()->id,
-        ]);
+        $lhp = DB::transaction(function () use ($data, $request): LhpInspektorat {
+            $lhp = LhpInspektorat::create([
+                ...$this->lhpAttributes($data),
+                'status' => LhpInspektorat::STATUS_DRAFT,
+                'created_by' => $request->user()->id,
+            ]);
 
-        foreach ($data['rekomendasi'] as $i => $rekomendasi) {
-            $this->simpanRekomendasi($lhp, $rekomendasi, $request->file("rekomendasi.$i.dokumen"), $request->user()->id);
-        }
+            $this->simpanTemuan($lhp, $data, $request);
 
-        $lhp->hitungUlangRekap();
+            return $lhp;
+        });
 
-        return redirect()->route('lhp-inspektorat.index')
-            ->with('success', 'Data LHP Inspektorat berhasil ditambahkan!');
+        return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
+            ->with('success', 'Data LHP Inspektorat berhasil ditambahkan! Bila LHP ini memiliki temuan lain, tambahkan di bawah tanpa mengisi ulang data LHP.');
     }
 
     public function show(int $id): View
     {
-        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'temuan', 'rekomendasis.rekomendasi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian'])
+        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])
             ->findOrFail($id);
 
         return view('lhp_inspektorat.show', ['lhp' => $lhp]);
@@ -81,7 +82,7 @@ class LhpInspektoratController extends Controller
     {
         $lhp = $this->lhpYangBisaDiubah($id);
 
-        $this->normalisasiRupiah($request, ['pagu_anggaran', 'nilai_temuan', ...array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)]);
+        $this->normalisasiRupiah($request, ['pagu_anggaran', ...array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)]);
         $data = $request->validate($this->lhpRules());
 
         $lhp->update([...$this->lhpAttributes($data), 'updated_by' => $request->user()->id]);
@@ -105,9 +106,16 @@ class LhpInspektoratController extends Controller
     {
         $lhp = $this->lhpYangBisaDiubah($id);
 
-        if (! $lhp->rekomendasis()->exists()) {
+        if (! $lhp->temuans()->exists()) {
             return redirect()->route('lhp-inspektorat.index')
-                ->with('error', 'LHP belum memiliki rekomendasi. Tambahkan minimal satu rekomendasi sebelum diajukan.');
+                ->with('error', 'LHP belum memiliki temuan. Tambahkan minimal satu temuan sebelum diajukan.');
+        }
+
+        $tanpaRekomendasi = $lhp->temuans()->doesntHave('rekomendasis')->pluck('judul_temuan');
+
+        if ($tanpaRekomendasi->isNotEmpty()) {
+            return redirect()->route('lhp-inspektorat.index')
+                ->with('error', 'Temuan berikut belum memiliki rekomendasi: '.$tanpaRekomendasi->map(fn (string $judul): string => '"'.Str::limit($judul, 60).'"')->join(', ').'. Tambahkan minimal satu rekomendasi pada setiap temuan sebelum diajukan.');
         }
 
         $lhp->update([
@@ -181,11 +189,11 @@ class LhpInspektoratController extends Controller
     }
 
     /**
-     * Halaman kelola temuan (baris rekomendasi) sebuah LHP — manual p18-20.
+     * Halaman Kelola Temuan: daftar temuan LHP beserta rekomendasinya, dan form tambah temuan.
      */
     public function temuan(int $id): View
     {
-        $lhp = LhpInspektorat::with(['rekomendasis.rekomendasi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian'])->findOrFail($id);
+        $lhp = LhpInspektorat::with(['opd', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])->findOrFail($id);
 
         abort_unless($this->bisaDiubah($lhp), 403);
 
@@ -196,16 +204,55 @@ class LhpInspektoratController extends Controller
     {
         $lhp = $this->lhpYangBisaDiubah($id);
 
+        $this->normalisasiRupiah($request, ['nilai_temuan']);
+        $data = $request->validate([...$this->temuanRules(), ...$this->rekomendasiBaruRules()]);
+
+        DB::transaction(fn () => $this->simpanTemuan($lhp, $data, $request));
+
+        return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
+            ->with('success', 'Data Temuan berhasil ditambahkan!');
+    }
+
+    public function temuanUpdate(Request $request, int $id, int $temuanId): RedirectResponse
+    {
+        $lhp = $this->lhpYangBisaDiubah($id);
+        $temuan = $lhp->temuans()->findOrFail($temuanId);
+
+        $this->normalisasiRupiah($request, ['nilai_temuan']);
+        $temuan->update($request->validate($this->temuanRules()));
+
+        return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
+            ->with('success', 'Data Temuan berhasil diubah!');
+    }
+
+    public function temuanDestroy(int $id, int $temuanId): RedirectResponse
+    {
+        $lhp = $this->lhpYangBisaDiubah($id);
+        $temuan = $lhp->temuans()->findOrFail($temuanId);
+
+        Storage::delete($temuan->rekomendasis()->whereNotNull('dokumen_path')->pluck('dokumen_path')->all());
+        $temuan->delete();
+        $lhp->hitungUlangRekap();
+
+        return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
+            ->with('success', 'Data Temuan berhasil dihapus!');
+    }
+
+    public function rekomendasiStore(Request $request, int $id, int $temuanId): RedirectResponse
+    {
+        $lhp = $this->lhpYangBisaDiubah($id);
+        $temuan = $lhp->temuans()->findOrFail($temuanId);
+
         $data = $request->validate($this->rekomendasiRules());
 
-        $this->simpanRekomendasi($lhp, $data, $request->file('dokumen'), $request->user()->id);
+        $this->simpanRekomendasi($temuan, $data, $request->file('dokumen'), $request->user()->id);
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
             ->with('success', 'Data Rekomendasi berhasil ditambahkan!');
     }
 
-    public function temuanUpdate(Request $request, int $id, int $rekomendasiId): RedirectResponse
+    public function rekomendasiUpdate(Request $request, int $id, int $rekomendasiId): RedirectResponse
     {
         $lhp = $this->lhpYangBisaDiubah($id);
         $baris = $lhp->rekomendasis()->findOrFail($rekomendasiId);
@@ -230,7 +277,7 @@ class LhpInspektoratController extends Controller
             ->with('success', 'Data Rekomendasi berhasil diubah!');
     }
 
-    public function temuanDestroy(int $id, int $rekomendasiId): RedirectResponse
+    public function rekomendasiDestroy(int $id, int $rekomendasiId): RedirectResponse
     {
         $lhp = $this->lhpYangBisaDiubah($id);
         $baris = $lhp->rekomendasis()->findOrFail($rekomendasiId);
@@ -288,7 +335,7 @@ class LhpInspektoratController extends Controller
             'bidangOptions' => BidangWilayahKerja::aktifAtau([$lhp?->bidang_wilayah_kerja_id])->orderBy('name')->pluck('name', 'id'),
             'jenisPengawasanOptions' => JenisPengawasan::aktifAtau([$lhp?->jenis_pengawasan_id])->orderBy('id')->pluck('name', 'id'),
             'opdOptions' => Opd::aktifAtau([$lhp?->opd_id])->orderBy('kode')->get()->pluck('kode_nama', 'id'),
-            'temuanOptions' => Temuan::aktifAtau([$lhp?->temuan_id])->orderBy('kode_kelompok')->orderBy('kode_sub_kelompok')->orderBy('kode_jenis')->get()
+            'temuanOptions' => Temuan::aktifAtau($lhp?->temuans()->pluck('temuan_id')->all() ?? [])->orderBy('kode_kelompok')->orderBy('kode_sub_kelompok')->orderBy('kode_jenis')->get()
                 ->mapWithKeys(fn (Temuan $temuan): array => [$temuan->id => $temuan->kode_lengkap.' - '.Str::limit($temuan->deskripsi_jenis, 80)]),
             'rekomendasiOptions' => Rekomendasi::aktifAtau($rekomendasiTerpakai)->orderBy('kode_rekomendasi')->get()
                 ->mapWithKeys(fn (Rekomendasi $rekomendasi): array => [$rekomendasi->id => $rekomendasi->kode_rekomendasi.' - '.Str::limit($rekomendasi->uraian, 60)]),
@@ -315,15 +362,37 @@ class LhpInspektoratController extends Controller
             'jenis_pengawasan_id' => ['required', 'exists:jenis_pengawasans,id'],
             'jumlah_laporan' => ['required', 'integer', 'min:0'],
             'opd_id' => ['required', 'exists:opds,id'],
-            'judul_temuan' => ['required', 'string', 'max:255'],
-            'temuan_id' => ['required', 'exists:temuans,id'],
-            'nilai_temuan' => ['required', 'numeric', 'min:0'],
-            'uraian_ringkas_penyebab' => ['required', 'string'],
             'nilai_selesai' => ['nullable', 'numeric', 'min:0'],
             'nilai_dalam_proses' => ['nullable', 'numeric', 'min:0'],
             'nilai_belum_ditindaklanjuti' => ['nullable', 'numeric', 'min:0'],
             'nomor_st' => ['required', 'string', 'max:255'],
             'tanggal_st' => ['required', 'date'],
+        ];
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function temuanRules(): array
+    {
+        return [
+            'judul_temuan' => ['required', 'string', 'max:255'],
+            'temuan_id' => ['required', 'exists:temuans,id'],
+            'nilai_temuan' => ['required', 'numeric', 'min:0'],
+            'uraian_ringkas_penyebab' => ['required', 'string'],
+        ];
+    }
+
+    /**
+     * Baris-baris rekomendasi yang diisi bersama temuan baru (minimal satu).
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function rekomendasiBaruRules(): array
+    {
+        return [
+            'rekomendasi' => ['required', 'array', 'min:1'],
+            ...$this->rekomendasiRules('rekomendasi.*.'),
         ];
     }
 
@@ -348,7 +417,7 @@ class LhpInspektoratController extends Controller
      */
     private function lhpAttributes(array $data): array
     {
-        $attributes = collect($data)->except(['rekomendasi'])->all();
+        $attributes = collect($data)->only(array_keys($this->lhpRules()))->all();
 
         // Nominal tindak lanjut boleh dikosongkan; kosong berarti Rp 0.
         foreach (array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT) as $kolom) {
@@ -361,11 +430,33 @@ class LhpInspektoratController extends Controller
     }
 
     /**
+     * Menyimpan satu temuan beserta baris-baris rekomendasinya, lalu memperbarui rekap LHP.
+     *
      * @param  array<string, mixed>  $data
      */
-    private function simpanRekomendasi(LhpInspektorat $lhp, array $data, mixed $dokumen, int $userId): void
+    private function simpanTemuan(LhpInspektorat $lhp, array $data, Request $request): LhpInspektoratTemuan
     {
-        $lhp->rekomendasis()->create([
+        $temuan = $lhp->temuans()->create([
+            ...collect($data)->only(array_keys($this->temuanRules()))->all(),
+            'created_by' => $request->user()->id,
+        ]);
+
+        foreach ($data['rekomendasi'] as $i => $rekomendasi) {
+            $this->simpanRekomendasi($temuan, $rekomendasi, $request->file("rekomendasi.$i.dokumen"), $request->user()->id);
+        }
+
+        $lhp->hitungUlangRekap();
+
+        return $temuan;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function simpanRekomendasi(LhpInspektoratTemuan $temuan, array $data, mixed $dokumen, int $userId): void
+    {
+        $temuan->rekomendasis()->create([
+            'lhp_inspektorat_id' => $temuan->lhp_inspektorat_id,
             'uraian_rekomendasi' => $data['uraian_rekomendasi'],
             'dokumen_bahan_tl' => $data['dokumen_bahan_tl'] ?? null,
             'rekomendasi_id' => $data['rekomendasi_id'],

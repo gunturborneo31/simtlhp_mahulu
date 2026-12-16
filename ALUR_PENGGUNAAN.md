@@ -39,7 +39,7 @@ flowchart TD
     B --> C["SEMUA PERAN<br/>Login, pilih Tahun Aktif"]
     C --> D{"Jenis pemeriksaan"}
 
-    D -->|Inspektorat| E["PENGELOLA DATA<br/>Input LHP + rekomendasi<br/>status: Draft"]
+    D -->|Inspektorat| E["PENGELOLA DATA<br/>Input data LHP sekali,<br/>lalu Temuan + Rekomendasi<br/>status: Draft"]
     E --> F["PENGELOLA DATA<br/>Ajukan LHP<br/>status: Menunggu Validasi"]
     F --> G{"VERIFIKATOR<br/>Validasi"}
     G -->|Tolak + keterangan| H["PENGELOLA DATA<br/>Perbaiki, ajukan ulang"]
@@ -106,7 +106,7 @@ Untuk setiap master: klik **+ Tambah**, isi form, lalu klik **Simpan**. Ubah dat
 | Langkah | Cara |
 |---|---|
 | **Login** | Masukkan username dan password. Klik ikon mata untuk melihat password yang diketik. |
-| **Pilih Tahun Aktif** | Klik **Tahun Aktif ▾** di kanan atas, lalu pilih tahun. Daftar LHP, halaman Validasi, dan filter laporan mengikuti tahun ini. |
+| **Pilih Tahun Aktif** | Klik **Tahun Aktif ▾** di kanan atas, lalu pilih tahun. Daftar LHP, halaman Validasi, Dashboard, dan filter laporan mengikuti tahun ini. **LHP tahun lain tidak tampil di daftar** sampai Tahun Aktif diganti (mis. data 2019 hanya terlihat saat Tahun Aktif 2019). |
 | **Lihat panduan** | Klik badge **PANDUAN** di kanan atas. |
 | **Cari data di tabel** | Ketik di kotak **Cari**. Jumlah baris per halaman bisa diatur. |
 | **Pakai di HP** | Ketuk tombol **☰** untuk membuka menu. |
@@ -139,26 +139,40 @@ stateDiagram-v2
 | **Setuju** | Tidak (terkunci) | Pengelola Data: mengisi **Rencana Aksi**. LHP ikut masuk ke laporan. |
 
 ### 5.2 Input LHP (**Pengelola Data**)
+
+Satu LHP bisa memuat **banyak temuan**, dan setiap temuan memuat **satu atau lebih rekomendasi**:
+
+```
+LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
+ ├─ Temuan 1 (Judul, Kode, Nilai, Penyebab)
+ │   ├─ Rekomendasi 1.1
+ │   └─ Rekomendasi 1.2
+ └─ Temuan 2
+     └─ Rekomendasi 2.1
+```
+
 1. Buka **LHP Inspektorat → Data LHP (1.1)**, lalu klik **+ Tambah**.
-2. Isi **data utama LHP**:
+2. Isi **data utama LHP** (cukup sekali untuk satu LHP):
    - Nomor LHP, Tanggal LHP, Judul Laporan
    - Pagu Anggaran, Bidang, Jenis Pengawasan, OPD
-   - Judul Temuan, Kode Temuan, Nilai Temuan
-   - Uraian Ringkas Penyebab
    - Nomor dan Tanggal Surat Tugas
-3. Di bagian **Rekomendasi**, isi minimal satu baris:
+3. Di kotak **Temuan Pertama**, isi Judul Temuan, Kode Temuan, Nilai Temuan, dan Uraian Ringkas Penyebab.
+4. Di bagian **Rekomendasi** untuk temuan tersebut, isi minimal satu baris:
    - Uraian Rekomendasi, Kode Rekomendasi, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
    - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).
    - **Upload dokumen** pendukung bila ada.
    - Klik **+** untuk menambah baris dan ikon hapus untuk membuang baris.
-4. Kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori setiap baris. Kolom ini tidak perlu diketik.
-5. Di bawahnya, isi **nominal (Rp) tindak lanjut** secara manual:
+5. Kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori setiap baris. Kolom ini tidak perlu diketik.
+6. Di bawahnya, isi **nominal (Rp) tindak lanjut** secara manual:
    - **Jumlah Nominal Selesai**
    - **Jumlah Nominal Dalam Proses**
    - **Jumlah Nominal Belum Ditindaklanjuti**
 
    Ketiganya boleh dikosongkan (dianggap Rp 0) dan bisa diubah lagi lewat **Edit** selama LHP berstatus Draft atau Tolak.
-6. Klik **Simpan**. LHP masuk ke daftar dengan status **Draft**.
+7. Klik **Simpan**. LHP masuk ke daftar dengan status **Draft**, dan Anda langsung dibawa ke halaman **Kelola Temuan & Rekomendasi** (5.3).
+8. Bila LHP memiliki temuan lain, tambahkan di halaman tersebut. **Data LHP tidak perlu diketik ulang.**
+
+> **Menambah temuan pada LHP yang sudah ada?** Jangan klik **+ Tambah LHP Baru**. Di daftar LHP, klik tombol **+ Tambah Temuan pada LHP ini** pada baris LHP-nya (tersedia saat status Draft atau Tolak). Form temuan langsung terbuka tanpa perlu mengisi data LHP lagi.
 
 > **Tips pengisian**
 > - Kolom rupiah otomatis memakai titik ribuan. Ketik `1500000`, tampil `1.500.000`.
@@ -166,19 +180,27 @@ stateDiagram-v2
 > - **Dokumen** boleh berupa PDF, JPG, PNG, Word, atau Excel. Batas ukurannya tertulis di bawah kolom unggah. File yang tipenya salah atau terlalu besar langsung ditolak saat dipilih.
 > - Kalau ada isian yang salah saat Simpan, isian lain tetap tersimpan di form, **kecuali file dokumen**, yang perlu dipilih ulang.
 
-### 5.3 Kelola rekomendasi (**Pengelola Data**, saat status Draft atau Tolak)
-Di daftar LHP, klik tombol **Kelola Rekomendasi** untuk menambah, mengubah, atau menghapus rekomendasi beserta dokumennya. Rekap jumlah status dihitung ulang otomatis.
+### 5.3 Kelola Temuan & Rekomendasi (**Pengelola Data**, saat status Draft atau Tolak)
+Di daftar LHP, klik tombol **Kelola Temuan & Rekomendasi**. Di halaman ini:
+- **+ Tambah Temuan** (bagian bawah): isi temuan baru beserta minimal satu rekomendasinya, lalu Simpan. Temuan otomatis masuk ke LHP yang sama.
+- **Ubah Temuan**: mengubah judul, kode, nilai, atau penyebab temuan.
+- **Hapus Temuan**: menghapus temuan **beserta semua rekomendasi dan dokumennya**.
+- **+ Tambah Rekomendasi untuk Temuan n**: menambah rekomendasi pada temuan tertentu.
+- Setiap rekomendasi bisa diubah atau dihapus, termasuk dokumennya.
+- Tombol **Edit Data LHP** untuk mengubah data utama (nomor, tanggal, OPD, dll.).
+
+Rekap jumlah status dihitung ulang otomatis.
 
 ### 5.4 Ajukan LHP (**Pengelola Data**)
 1. Di daftar LHP, klik tombol **Ajukan** pada LHP berstatus Draft atau Tolak.
 2. Konfirmasi di jendela yang muncul.
 3. Status berubah menjadi **Menunggu Validasi** dan LHP tidak bisa diubah lagi.
 
-> LHP yang **belum memiliki rekomendasi tidak bisa diajukan**.
+> LHP hanya bisa diajukan bila **memiliki minimal satu temuan** dan **setiap temuan memiliki minimal satu rekomendasi**. Bila ada temuan tanpa rekomendasi, judul temuannya ditampilkan di pesan error.
 
 ### 5.5 Validasi (**Verifikator**)
-1. Buka menu **Validasi**. Halaman ini menampilkan LHP pada Tahun Aktif yang sudah diajukan. LHP yang Menunggu Validasi berada di urutan atas, dan LHP Draft tidak tampil.
-2. Klik **Validasi** pada LHP yang akan diperiksa. Detail LHP dan rekomendasinya bisa dilihat lebih dulu.
+1. Buka menu **Validasi**. Halaman ini menampilkan LHP pada Tahun Aktif yang sudah diajukan, beserta jumlah temuan dan rekomendasinya. LHP yang Menunggu Validasi berada di urutan atas, dan LHP Draft tidak tampil.
+2. Klik **Validasi** pada LHP yang akan diperiksa. Detail LHP, setiap temuan, dan rekomendasinya bisa dilihat lebih dulu.
 3. Pilih keputusan:
    - **Setuju**: LHP disahkan.
    - **Tolak**: isi **Keterangan** dengan apa yang harus diperbaiki. Kolom ini tidak wajib, tetapi sangat disarankan, karena hanya dari keterangan inilah Pengelola Data tahu apa yang perlu diperbaiki.
@@ -186,7 +208,7 @@ Di daftar LHP, klik tombol **Kelola Rekomendasi** untuk menambah, mengubah, atau
 
 ### 5.6 Perbaikan setelah ditolak (**Pengelola Data**)
 1. Di daftar LHP, LHP berstatus **Tolak** menampilkan keterangan dari Verifikator.
-2. Klik **Edit** dan perbaiki sesuai keterangan, termasuk rekomendasinya bila perlu.
+2. Perbaiki sesuai keterangan: **Edit** untuk data utama LHP, atau **Kelola Temuan & Rekomendasi** untuk temuan dan rekomendasinya.
 3. Klik **Ajukan** lagi. Proses kembali ke langkah 5.5.
 
 ### 5.7 TPGR (**Pengelola Data**)
@@ -200,7 +222,8 @@ TPGR (Tuntutan Perbendaharaan / Ganti Rugi) dicatat **per rekomendasi**.
 
 ### 5.8 Rencana Aksi (**Pengelola Data**, hanya untuk LHP berstatus **Setuju**)
 1. Di daftar LHP, klik tombol **Rencana Aksi** pada LHP yang sudah Setuju.
-2. Tambah, ubah, atau hapus butir rencana aksi tindak lanjut.
+2. Rencana aksi diisi **per temuan**. Setiap temuan punya formulir tambah dan daftarnya sendiri.
+3. Tambah, ubah, atau hapus butir rencana aksi tindak lanjut.
 
 ---
 
@@ -295,7 +318,7 @@ Pintasan ke dua laporan kerugian:
 | 1 | Kelola data master dan akun pengguna | ✅ | – | – |
 | 2 | Kelola panduan dan hak aksesnya | ✅ | – | – |
 | 3 | Input, ubah, hapus LHP Inspektorat (Draft/Tolak) | ✅ | ✅ | – |
-| 4 | Kelola rekomendasi dan unggah dokumen | ✅ | ✅ | – |
+| 4 | Kelola temuan, rekomendasi, dan unggah dokumen | ✅ | ✅ | – |
 | 5 | Ajukan LHP Inspektorat | ✅ | ✅ | – |
 | 6 | **Setujui / Tolak** LHP Inspektorat | ✅ | – | ✅ |
 | 7 | Input TPGR | ✅ | ✅ | lihat |
@@ -311,10 +334,10 @@ Pintasan ke dua laporan kerugian:
 | Langkah | Siapa | Kegiatan | Status LHP |
 |---|---|---|---|
 | 1 | Admin | Mengisi master (Bidang, OPD, Temuan, dll.) dan membuat akun Pengelola Data dan Verifikator | – |
-| 2 | Pengelola Data | Login, memilih Tahun Aktif, menginput LHP dengan 3 rekomendasi dan dokumen | Draft |
+| 2 | Pengelola Data | Login, memilih Tahun Aktif, menginput data LHP dengan Temuan 1 (2 rekomendasi), lalu menambah Temuan 2 (1 rekomendasi) di Kelola Temuan & Rekomendasi | Draft |
 | 3 | Pengelola Data | Mengajukan LHP | Menunggu Validasi |
 | 4 | Verifikator | Menolak dengan keterangan "Pagu anggaran belum sesuai" | Tolak |
 | 5 | Pengelola Data | Membaca keterangan, mengedit pagu, mengajukan ulang | Menunggu Validasi |
 | 6 | Verifikator | Menyetujui | Setuju |
-| 7 | Pengelola Data | Mengisi Rencana Aksi dan data TPGR | Setuju |
+| 7 | Pengelola Data | Mengisi Rencana Aksi per temuan dan data TPGR | Setuju |
 | 8 | Semua | Melihat Matrik Temuan, Rincian Kerugian, dan laporan lain, lalu Download Excel | Setuju |

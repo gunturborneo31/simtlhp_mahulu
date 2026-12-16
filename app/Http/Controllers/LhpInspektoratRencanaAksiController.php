@@ -5,17 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\LhpInspektorat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Rencana Aksi LHP Inspektorat, hanya untuk LHP berstatus Setuju (PRD §8.2, manual p23-25).
+ * Rencana Aksi per temuan LHP Inspektorat, hanya untuk LHP berstatus Setuju (PRD §8.2, manual p23-25).
  */
 class LhpInspektoratRencanaAksiController extends Controller
 {
     public function index(int $id): View
     {
         $lhp = $this->lhpDisetujui($id);
-        $lhp->load('rencanaAksi');
+        $lhp->load(['temuans.rencanaAksi', 'temuans.temuan']);
 
         return view('lhp_inspektorat.rencana_aksi', ['lhp' => $lhp]);
     }
@@ -24,7 +25,10 @@ class LhpInspektoratRencanaAksiController extends Controller
     {
         $lhp = $this->lhpDisetujui($id);
 
-        $data = $request->validate($this->rules());
+        $data = $request->validate([
+            ...$this->rules(),
+            'lhp_inspektorat_temuan_id' => ['required', 'integer', Rule::exists('lhp_inspektorat_temuans', 'id')->where('lhp_inspektorat_id', $lhp->id)],
+        ]);
 
         $lhp->rencanaAksi()->create([...$data, 'created_by' => $request->user()->id]);
 

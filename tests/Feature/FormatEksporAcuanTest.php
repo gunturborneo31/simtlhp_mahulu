@@ -44,20 +44,25 @@ class FormatEksporAcuanTest extends TestCase
     }
 
     /**
+     * Menambah satu temuan ke LHP bernomor $nomor (LHP dibuat bila belum ada).
+     *
      * @param  array<int, array{0: string, 1: string, 2: int, 3: int}>  $rekomendasi  [status, jenis kerugian, nilai, ditarik]
      */
     private function buatLhp(string $nomor, string $judul, array $rekomendasi): LhpInspektorat
     {
-        $lhp = LhpInspektorat::create([
-            'nomor_lhp' => $nomor, 'tanggal_lhp' => '2026-03-02', 'judul_laporan' => 'Pemeriksaan', 'tahun_pemeriksaan' => 2026,
+        $lhp = LhpInspektorat::firstOrCreate(['nomor_lhp' => $nomor], [
+            'tanggal_lhp' => '2026-03-02', 'judul_laporan' => 'Pemeriksaan', 'tahun_pemeriksaan' => 2026,
             'pagu_anggaran' => 1000000, 'tahun_anggaran_diawasi' => 2025, 'bidang_wilayah_kerja_id' => BidangWilayahKerja::value('id'),
             'jenis_pengawasan_id' => JenisPengawasan::orderBy('id')->value('id'), 'jumlah_laporan' => 1, 'opd_id' => Opd::value('id'),
-            'judul_temuan' => $judul, 'temuan_id' => Temuan::orderBy('id')->value('id'), 'nilai_temuan' => 5000, 'uraian_ringkas_penyebab' => 'Sebab',
             'nomor_st' => 'ST', 'tanggal_st' => '2026-02-01', 'status' => LhpInspektorat::STATUS_SETUJU,
+        ]);
+        $temuan = $lhp->temuans()->create([
+            'judul_temuan' => $judul, 'temuan_id' => Temuan::orderBy('id')->value('id'), 'nilai_temuan' => 5000, 'uraian_ringkas_penyebab' => 'Sebab',
         ]);
 
         foreach ($rekomendasi as [$status, $jenis, $nilai, $ditarik]) {
-            $lhp->rekomendasis()->create([
+            $temuan->rekomendasis()->create([
+                'lhp_inspektorat_id' => $lhp->id,
                 'uraian_rekomendasi' => 'Rekomendasi', 'rekomendasi_id' => Rekomendasi::orderBy('kode_rekomendasi')->value('id'),
                 'jenis_status_id' => JenisStatus::where('kode_status', $status)->value('id'),
                 'jenis_kerugian_id' => JenisKerugian::where('name', "Kerugian {$jenis}")->value('id'),

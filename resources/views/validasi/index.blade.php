@@ -46,6 +46,8 @@
                                 <p class="font-medium">{{ $lhp->judul_laporan }}</p>
                                 <p class="mt-1 text-xs text-slate-500">Tahun Pemeriksaan</p>
                                 <p class="font-medium">{{ $lhp->tahun_pemeriksaan }}</p>
+                                <p class="mt-1 text-xs text-slate-500">Isi LHP</p>
+                                <p class="font-medium">{{ $lhp->temuans_count }} temuan, {{ $lhp->rekomendasis_count }} rekomendasi</p>
                             </td>
                             <td class="px-3 py-3 text-center">
                                 @if ($lhp->status === 'menunggu_validasi')

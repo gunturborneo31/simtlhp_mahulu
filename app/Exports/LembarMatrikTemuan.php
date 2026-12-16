@@ -139,7 +139,7 @@ class LembarMatrikTemuan extends LembarAcuan
      */
     private function satuTemuan(int $baris, int $nomor, array $temuan): int
     {
-        $lhp = $temuan['lhp'];
+        $lhp = $temuan['temuan'];
         $rekomendasi = $temuan['rekomendasi'];
         $jumlah = max(1, $rekomendasi->count());
         $isiAwal = $baris + 1;
