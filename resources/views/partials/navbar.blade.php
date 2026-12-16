@@ -18,7 +18,6 @@
         'Daftar Kerugian Negara dan Daerah Per Laporan' => route('laporan-bpk-ri.show', 'daftar-kerugian'),
         'DRTLHP' => route('laporan-bpk-ri.show', 'drtlhp'),
         'Rekapitulasi Hasil Pemantauan TLHP BPK' => route('laporan-bpk-ri.show', 'rekapitulasi'),
-        'Matriks Rencana Aksi' => route('laporan-bpk-ri.show', 'matriks-rencana-aksi'),
     ];
     $menuPemantauan = [
         'Rincian Kerugian (Inspektorat)' => route('laporan-inspektorat.show', 'rincian-kerugian'),

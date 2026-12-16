@@ -388,4 +388,13 @@ class LaporanBpkRiTest extends TestCase
 
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', ['daftar-kerugian', 'opd_id' => $opdLain->id]))->assertOk();
     }
+
+    public function test_menu_matriks_rencana_aksi_tidak_tampil_di_navbar(): void
+    {
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.index'))
+            ->assertOk()
+            ->assertSee('Rekapitulasi Hasil Pemantauan TLHP BPK')
+            ->assertDontSee('Matriks Rencana Aksi')
+            ->assertDontSee(route('laporan-bpk-ri.show', 'matriks-rencana-aksi'), false);
+    }
 }
