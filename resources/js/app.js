@@ -113,7 +113,8 @@ document.addEventListener('click', (event) => {
     }
 
     const removeButton = event.target.closest('[data-repeater-remove]');
-    if (removeButton) {
+    // Baris/blok yang sudah tersimpan (form Edit LHP) akan dihapus permanen saat Simpan, jadi minta konfirmasi.
+    if (removeButton && (!removeButton.dataset.konfirmasiHapus || window.confirm(removeButton.dataset.konfirmasiHapus))) {
         const rows = removeButton.closest('[data-repeater-rows]');
         removeButton.closest('[data-repeater-row]')?.remove();
         updateRepeaterCount();

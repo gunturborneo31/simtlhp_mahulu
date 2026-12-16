@@ -123,49 +123,63 @@
                 </div>
             </div>
 
-            @unless ($isEdit)
-                @php
-                    $daftarTemuan = old('temuan', [['rekomendasi' => [[]]]]);
-                    $daftarTemuan = $daftarTemuan === [] ? [['rekomendasi' => [[]]]] : $daftarTemuan;
-                @endphp
-                @include('lhp_inspektorat.partials.upload-tlhp')
-
-                <div data-repeater data-repeater-placeholder="__TEMUAN__" class="space-y-3">
-                    <div data-repeater-rows data-next-index="{{ max(array_map('intval', array_keys($daftarTemuan))) + 1 }}" class="space-y-4">
-                        @foreach ($daftarTemuan as $t => $isian)
-                            @include('lhp_inspektorat.partials.blok-temuan-baru', ['t' => $t, 'isian' => $isian, 'nomor' => $loop->iteration, 'bisaDihapus' => ! $loop->first])
-                        @endforeach
-                    </div>
-                    <template data-repeater-template>
-                        @include('lhp_inspektorat.partials.blok-temuan-baru', ['t' => '__TEMUAN__', 'isian' => [], 'nomor' => null, 'bisaDihapus' => true])
-                    </template>
-
-                    <div class="flex flex-wrap items-center gap-3">
-                        <button type="button" data-repeater-add data-tambah-temuan-baru
-                            class="rounded-lg border border-sky-500 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100">+ Temuan</button>
-                        <span class="text-xs text-slate-500">Klik untuk menambah temuan lain pada LHP ini. Data LHP di atas tidak perlu diisi ulang.</span>
-                    </div>
-                    @include('lhp_inspektorat.partials.akumulasi-temuan')
-                    @if (old('temuan'))
-                        <p class="text-xs text-amber-600">File dokumen yang sudah dipilih perlu dipilih ulang setelah ada isian yang salah.</p>
-                    @endif
-                </div>
-            @endunless
+            @php
+                if ($isEdit) {
+                    $temuanTersimpan = $lhp->temuans->keyBy('id');
+                    $rekomendasiBerdokumen = $lhp->temuans->flatMap->rekomendasis->whereNotNull('dokumen_path')->pluck('id')->map(fn ($id) => (int) $id)->all();
+                    $isianTersimpan = $lhp->temuans->map(fn ($temuan) => [
+                        'id' => $temuan->id,
+                        'rekomendasi' => $temuan->rekomendasis
+                            ->map(fn ($baris) => $baris->only(['id', 'uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']))
+                            ->values()->all() ?: [[]],
+                    ])->values()->all();
+                    $daftarTemuan = old('temuan', $isianTersimpan);
+                } else {
+                    $temuanTersimpan = collect();
+                    $rekomendasiBerdokumen = [];
+                    $daftarTemuan = old('temuan', []);
+                }
+                $daftarTemuan = $daftarTemuan === [] ? [['rekomendasi' => [[]]]] : $daftarTemuan;
+            @endphp
 
             @if ($isEdit)
-                <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                    <h3 class="text-sm font-semibold text-slate-800">Total Rekap LHP (dari {{ $lhp->temuans()->count() }} temuan)</h3>
-                    <dl class="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                        @foreach (\App\Models\LhpInspektoratTemuan::LABEL_JUMLAH as $field => [$fieldLabel])
-                            <div class="flex justify-between gap-3 border-b border-slate-200 py-1"><dt class="text-slate-600">{{ $fieldLabel }}</dt><dd class="font-semibold">{{ $lhp->{$field} }}</dd></div>
-                        @endforeach
-                        @foreach (\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT as $field => $fieldLabel)
-                            <div class="flex justify-between gap-3 border-b border-slate-200 py-1"><dt class="text-slate-600">{{ $fieldLabel }}</dt><dd class="font-semibold">Rp {{ number_format((float) $lhp->{$field}, 0, ',', '.') }}</dd></div>
-                        @endforeach
-                    </dl>
-                    <p class="mt-2 text-xs text-slate-500">Rekap diisi per temuan. Ubah lewat tombol <span class="font-semibold">Kelola Temuan &amp; Rekomendasi</span>.</p>
-                </div>
+                <input type="hidden" name="_kelola_temuan" value="1">
+                @if ($lhp->berkasTlhp->isNotEmpty())
+                    <div class="space-y-2 rounded-lg border border-emerald-200 p-4">
+                        <h3 class="font-semibold text-slate-800">File Upload LHP tersimpan ({{ $lhp->berkasTlhp->count() }})</h3>
+                        @include('lhp_inspektorat.partials.daftar-tlhp', ['daftarBerkas' => $lhp->berkasTlhp, 'pilihHapus' => true])
+                        <p class="text-xs text-slate-500">Centang <span class="font-semibold">Hapus</span> pada file yang ingin dibuang; file terhapus saat Simpan. Tambah file baru di bawah.</p>
+                    </div>
+                @endif
             @endif
+            @include('lhp_inspektorat.partials.upload-tlhp')
+
+            <div data-repeater data-repeater-placeholder="__TEMUAN__" class="space-y-3">
+                <div data-repeater-rows data-next-index="{{ max(array_map('intval', array_keys($daftarTemuan))) + 1 }}" class="space-y-4">
+                    @foreach ($daftarTemuan as $t => $isian)
+                        @include('lhp_inspektorat.partials.blok-temuan-baru', [
+                            't' => $t,
+                            'isian' => $isian,
+                            'nomor' => $loop->iteration,
+                            'bisaDihapus' => $isEdit ? $loop->count > 1 : ! $loop->first,
+                            'temuanModel' => $temuanTersimpan->get((int) ($isian['id'] ?? 0)),
+                        ])
+                    @endforeach
+                </div>
+                <template data-repeater-template>
+                    @include('lhp_inspektorat.partials.blok-temuan-baru', ['t' => '__TEMUAN__', 'isian' => [], 'nomor' => null, 'bisaDihapus' => true, 'temuanModel' => null])
+                </template>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" data-repeater-add data-tambah-temuan-baru
+                        class="rounded-lg border border-sky-500 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100">+ Temuan</button>
+                    <span class="text-xs text-slate-500">Klik untuk menambah temuan lain pada LHP ini. Data LHP di atas tidak perlu diisi ulang.</span>
+                </div>
+                @include('lhp_inspektorat.partials.akumulasi-temuan')
+                @if (old('temuan'))
+                    <p class="text-xs text-amber-600">File dokumen yang sudah dipilih perlu dipilih ulang setelah ada isian yang salah.</p>
+                @endif
+            </div>
 
             <div class="grid gap-4 md:grid-cols-2">
                 <div>

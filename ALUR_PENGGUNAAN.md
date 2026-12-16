@@ -201,9 +201,17 @@ Di daftar LHP, klik tombol **Kelola Temuan & Rekomendasi**. Di halaman ini:
 - Setiap rekomendasi bisa diubah atau dihapus, termasuk dokumennya.
 - **Upload LHP** (di atas daftar temuan): melihat, mengunduh (**Download**), dan menghapus file LHP, serta mengunggah file baru beserta keterangannya lewat tombol **Unggah File LHP**.
 - **File TLHP Temuan n** (di setiap temuan): daftar file TLHP milik temuan itu beserta tombol Download dan Hapus. Klik **+ Upload TLHP Temuan n** untuk mengunggah file baru beserta keterangannya. Form **+ Tambah Temuan** juga memiliki kotak Upload TLHP Temuan.
-- Tombol **Edit Data LHP** untuk mengubah data utama (nomor, tanggal, OPD, dll.).
+- Tombol **Edit Data LHP** membuka form Edit (lihat di bawah).
 
 Rekap jumlah status dihitung ulang otomatis.
+
+### 5.3a Edit LHP (**Pengelola Data**, saat status Draft atau Tolak)
+Di daftar LHP, klik **Edit**. Tampilannya **sama dengan form Tambah LHP** dan semua isi LHP langsung tampil terisi:
+- Data utama LHP, **Upload LHP**, lalu setiap **Temuan** beserta rekomendasi, **Upload TLHP Temuan**, rekap, dan nominalnya, serta kotak **Akumulasi Temuan**.
+- Ubah isian mana saja lalu klik **Simpan** sekali untuk menyimpan semuanya.
+- **+ Temuan** dan **+ Rekomendasi** menambah data baru. **Hapus Temuan Ini** dan tombol **×** pada rekomendasi membuang data. Untuk data yang sudah tersimpan, muncul konfirmasi dulu, dan data **baru benar-benar terhapus saat Simpan**. Menghapus rekomendasi ikut menghapus dokumen dan TPGR-nya.
+- File yang sudah tersimpan tampil di tabel. Centang **Hapus** untuk membuangnya saat Simpan. Untuk dokumen rekomendasi, pilih file baru bila ingin mengganti.
+- Setiap temuan wajib memiliki minimal satu rekomendasi. Bila ada isian yang salah, perubahan Anda tetap ada di form (kecuali file yang dipilih) dan tidak ada data yang tersimpan sebagian.
 
 ### 5.4 Ajukan LHP (**Pengelola Data**)
 1. Di daftar LHP, klik tombol **Ajukan** pada LHP berstatus Draft atau Tolak.
@@ -222,7 +230,7 @@ Rekap jumlah status dihitung ulang otomatis.
 
 ### 5.6 Perbaikan setelah ditolak (**Pengelola Data**)
 1. Di daftar LHP, LHP berstatus **Tolak** menampilkan keterangan dari Verifikator.
-2. Perbaiki sesuai keterangan: **Edit** untuk data utama LHP, atau **Kelola Temuan & Rekomendasi** untuk temuan dan rekomendasinya.
+2. Perbaiki sesuai keterangan lewat **Edit** (semua data LHP, temuan, dan rekomendasi dalam satu halaman) atau **Kelola Temuan & Rekomendasi**.
 3. Klik **Ajukan** lagi. Proses kembali ke langkah 5.5.
 
 ### 5.7 TPGR (**Pengelola Data**)

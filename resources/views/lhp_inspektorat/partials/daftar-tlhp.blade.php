@@ -4,9 +4,11 @@
     $daftarBerkas: koleksi Document; default berkas Upload LHP milik $lhp
     $labelBerkas: sebutan berkas di pesan kosong & konfirmasi hapus (default "file LHP")
     $bisaHapus: tampilkan tombol hapus (halaman Kelola)
+    $pilihHapus: tampilkan kotak centang "Hapus" (hapus_berkas[]) yang diproses saat form Edit LHP disimpan
 --}}
 @php
     $bisaHapus ??= false;
+    $pilihHapus ??= false;
     $daftarBerkas ??= $lhp->berkasTlhp;
     $labelBerkas ??= 'file LHP';
 @endphp
@@ -35,6 +37,12 @@
                             <div class="flex flex-wrap gap-1.5">
                                 <a href="{{ route('lhp-inspektorat.tlhp.unduh', $berkas->id) }}"
                                     class="inline-flex items-center rounded border border-cyan-400 px-2 py-0.5 text-xs text-cyan-600 hover:bg-cyan-50">Download</a>
+                                @if ($pilihHapus)
+                                    <label class="inline-flex items-center gap-1 rounded border border-red-300 px-2 py-0.5 text-xs text-red-600">
+                                        <input type="checkbox" name="hapus_berkas[]" value="{{ $berkas->id }}" @checked(in_array((string) $berkas->id, (array) old('hapus_berkas', []), true))>
+                                        Hapus
+                                    </label>
+                                @endif
                                 @if ($bisaHapus)
                                     <button type="button"
                                         data-delete data-delete-action="{{ route('lhp-inspektorat.tlhp.destroy', [$lhp->id, $berkas->id]) }}"

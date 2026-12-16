@@ -107,6 +107,27 @@ class LhpInspektoratTest extends TestCase
         ];
     }
 
+    /**
+     * Bentuk isian form Edit LHP dari data tersimpan: data LHP + semua temuan & rekomendasi beserta id-nya.
+     *
+     * @return array<string, mixed>
+     */
+    private function isianFormEdit(LhpInspektorat $lhp): array
+    {
+        $lhp->load('temuans.rekomendasis');
+
+        return [
+            ...Arr::only($this->payload(), ['nomor_lhp', 'tanggal_lhp', 'judul_laporan', 'tahun_pemeriksaan', 'pagu_anggaran', 'tahun_anggaran_diawasi', 'bidang_wilayah_kerja_id', 'jenis_pengawasan_id', 'jumlah_laporan', 'opd_id', 'nomor_st', 'tanggal_st']),
+            '_kelola_temuan' => '1',
+            'temuan' => $lhp->temuans->map(fn ($temuan) => [
+                'id' => $temuan->id,
+                ...$temuan->only(['judul_temuan', 'temuan_id', 'uraian_ringkas_penyebab']),
+                'nilai_temuan' => number_format((float) $temuan->nilai_temuan, 0, ',', '.'),
+                'rekomendasi' => $temuan->rekomendasis->map(fn ($baris) => $baris->only(['id', 'uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']))->all(),
+            ])->all(),
+        ];
+    }
+
     private function buatLhp(string $status = 'draft'): LhpInspektorat
     {
         $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload()));
@@ -727,6 +748,156 @@ class LhpInspektoratTest extends TestCase
             ->assertRedirect(route('lhp-inspektorat.index'));
 
         $this->assertSame('Judul Revisi', $lhp->refresh()->judul_laporan);
+    }
+
+    public function test_halaman_edit_menampilkan_semua_temuan_dan_rekomendasi_seperti_form_tambah(): void
+    {
+        Storage::fake('local');
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans()->firstOrFail();
+        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.temuan.tlhp.store', [$lhp->id, $temuan->id]), [
+            'tlhp' => [['berkas' => [UploadedFile::fake()->create('tl-lama.pdf', 5, 'application/pdf')]]],
+        ]);
+        $rekomendasi = $temuan->rekomendasis()->orderBy('id')->get();
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.edit', $lhp->id))
+            ->assertOk()
+            ->assertSee('Edit LHP Inspektorat')
+            ->assertSee('name="_kelola_temuan"', false)
+            ->assertSee('name="temuan[0][id]" value="'.$temuan->id.'"', false)
+            ->assertSee('value="Perjalanan Dinas Tidak Efektif"', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][id]" value="'.$rekomendasi[0]->id.'"', false)
+            ->assertSeeInOrder(['rekomendasi pertama', 'rekomendasi kedua'])
+            ->assertSee('Upload LHP')
+            ->assertSee('Upload TLHP Temuan')
+            ->assertSee('tl-lama.pdf')
+            ->assertSee('name="hapus_berkas[]"', false)
+            ->assertSee('+ Temuan')
+            ->assertSee('+ Rekomendasi')
+            ->assertSee('Akumulasi Temuan');
+    }
+
+    public function test_edit_lhp_mengubah_menambah_dan_menghapus_temuan_serta_rekomendasi_sekaligus(): void
+    {
+        Storage::fake('local');
+        $lhp = $this->buatLhp();
+        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.temuan.store', $lhp->id), [
+            'judul_temuan' => 'Temuan yang akan dibuang',
+            'temuan_id' => Temuan::value('id'),
+            'nilai_temuan' => '100',
+            'uraian_ringkas_penyebab' => 'Sebab',
+            'rekomendasi' => [[...$this->payload()['rekomendasi'][0], 'dokumen' => UploadedFile::fake()->create('dibuang.pdf', 5, 'application/pdf')]],
+            'tlhp' => [['berkas' => [UploadedFile::fake()->create('tlhp-dibuang.pdf', 5, 'application/pdf')]]],
+        ]);
+        $temuanDibuang = $lhp->temuans()->where('judul_temuan', 'Temuan yang akan dibuang')->firstOrFail();
+        $fileDibuang = [$temuanDibuang->rekomendasis()->value('dokumen_path'), $temuanDibuang->berkasTlhp()->value('file_path')];
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['judul_laporan'] = 'Judul LHP Revisi';
+        $isian['temuan'][0]['judul_temuan'] = 'Judul temuan revisi';
+        $isian['temuan'][0]['nilai_temuan'] = '750.000';
+        $isian['temuan'][0]['nilai_selesai'] = '250.000';
+        $isian['temuan'][0]['rekomendasi'][0]['uraian_rekomendasi'] = 'rekomendasi pertama direvisi';
+        $isian['temuan'][0]['rekomendasi'][0]['dokumen'] = UploadedFile::fake()->create('bukti-baru.pdf', 5, 'application/pdf');
+        $idRekomendasiKedua = $isian['temuan'][0]['rekomendasi'][1]['id'];
+        unset($isian['temuan'][0]['rekomendasi'][1]);
+        $isian['temuan'][0]['rekomendasi'][5] = [...$this->payload()['rekomendasi'][1], 'uraian_rekomendasi' => 'rekomendasi baru'];
+        $isian['temuan'][0]['tlhp'] = [['berkas' => [UploadedFile::fake()->create('tl-edit.pdf', 5, 'application/pdf')], 'keterangan' => 'dari edit']];
+        unset($isian['temuan'][1]);
+        $isian['temuan'][9] = [
+            'judul_temuan' => 'Temuan baru dari edit',
+            'temuan_id' => Temuan::value('id'),
+            'nilai_temuan' => '2.000.000',
+            'uraian_ringkas_penyebab' => 'Sebab baru',
+            'rekomendasi' => [[...$this->payload()['rekomendasi'][0], 'uraian_rekomendasi' => 'rek temuan baru']],
+        ];
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('lhp-inspektorat.index'));
+
+        $lhp->refresh()->load('temuans.rekomendasis');
+        $this->assertSame('Judul LHP Revisi', $lhp->judul_laporan);
+        $this->assertSame(['Judul temuan revisi', 'Temuan baru dari edit'], $lhp->temuans->pluck('judul_temuan')->all());
+        $this->assertSame('750000.00', $lhp->temuans[0]->nilai_temuan);
+        $this->assertSame('250000.00', $lhp->temuans[0]->nilai_selesai);
+        $this->assertSame(['rekomendasi pertama direvisi', 'rekomendasi baru'], $lhp->temuans[0]->rekomendasis->pluck('uraian_rekomendasi')->all());
+        Storage::assertExists($lhp->temuans[0]->rekomendasis[0]->dokumen_path);
+        $this->assertDatabaseMissing('lhp_inspektorat_rekomendasis', ['id' => $idRekomendasiKedua]);
+        $this->assertSame(['tl-edit.pdf'], $lhp->temuans[0]->berkasTlhp()->pluck('file_name')->all());
+        $this->assertSame(['rek temuan baru'], $lhp->temuans[1]->rekomendasis->pluck('uraian_rekomendasi')->all());
+        $this->assertDatabaseMissing('lhp_inspektorat_temuans', ['id' => $temuanDibuang->id]);
+        foreach ($fileDibuang as $path) {
+            Storage::assertMissing($path);
+        }
+        $this->assertSame(3, $lhp->jumlah_rekomendasi);
+        $this->assertSame(2, $lhp->jumlah_selesai);
+        $this->assertSame(1, $lhp->jumlah_dalam_proses);
+    }
+
+    public function test_edit_lhp_menghapus_file_yang_dicentang_dan_menambah_upload_lhp(): void
+    {
+        Storage::fake('local');
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans()->firstOrFail();
+        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.tlhp.store', $lhp->id), [
+            'tlhp' => [['berkas' => [UploadedFile::fake()->create('lhp-a.pdf', 5, 'application/pdf'), UploadedFile::fake()->create('lhp-b.pdf', 5, 'application/pdf')]]],
+        ]);
+        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.temuan.tlhp.store', [$lhp->id, $temuan->id]), [
+            'tlhp' => [['berkas' => [UploadedFile::fake()->create('temuan-a.pdf', 5, 'application/pdf')]]],
+        ]);
+        $berkasA = $lhp->berkasTlhp()->where('file_name', 'lhp-a.pdf')->firstOrFail();
+        $berkasTemuan = $temuan->berkasTlhp()->firstOrFail();
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['hapus_berkas'] = [$berkasA->id, $berkasTemuan->id];
+        $isian['tlhp'] = [['berkas' => [UploadedFile::fake()->create('lhp-c.pdf', 5, 'application/pdf')], 'keterangan' => 'baru']];
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['lhp-b.pdf', 'lhp-c.pdf'], $lhp->berkasTlhp()->pluck('file_name')->all());
+        $this->assertSame(0, $temuan->berkasTlhp()->count());
+        Storage::assertMissing($berkasA->file_path);
+        Storage::assertMissing($berkasTemuan->file_path);
+    }
+
+    public function test_edit_lhp_menolak_id_temuan_atau_rekomendasi_milik_lhp_lain(): void
+    {
+        $lhp = $this->buatLhp();
+        $lhpLain = $this->buatLhp();
+        $temuanLain = $lhpLain->temuans()->with('rekomendasis')->firstOrFail();
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['temuan'][0]['id'] = $temuanLain->id;
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasErrors('temuan.0.id');
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['temuan'][0]['rekomendasi'][0]['id'] = $temuanLain->rekomendasis->first()->id;
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.id');
+
+        $this->assertSame(1, $temuanLain->refresh()->rekomendasis()->where('uraian_rekomendasi', 'rekomendasi pertama')->count());
+        $this->assertSame(2, $lhp->rekomendasis()->count());
+    }
+
+    public function test_edit_lhp_tanpa_temuan_ditolak_dan_data_tidak_terhapus(): void
+    {
+        $lhp = $this->buatLhp();
+        $isian = $this->isianFormEdit($lhp);
+        unset($isian['temuan']);
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasErrors('temuan');
+
+        $this->assertSame(1, $lhp->temuans()->count());
     }
 
     public function test_hapus_lhp_ikut_menghapus_rekomendasi(): void
@@ -1427,7 +1598,9 @@ class LhpInspektoratTest extends TestCase
 
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.edit', $lhp->id))
-            ->assertSee('Total Rekap LHP (dari 2 temuan)')
+            ->assertSee('Akumulasi Temuan')
+            ->assertSee('name="temuan[0][nilai_selesai]"', false)
+            ->assertSee('value="3.000.000"', false)
             ->assertDontSee('name="nilai_selesai"', false);
 
         $this->actingAs($this->pengelola)

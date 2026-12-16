@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -58,7 +59,7 @@ class LhpInspektoratController extends Controller
                 ...$this->rekomendasiRules('temuan.*.rekomendasi.*.'),
                 ...$this->tlhpRules('temuan.*.'),
             ],
-            [],
+            $this->pesanTemuan(),
             [...$this->namaIsianTemuanBaru(), ...$this->namaIsianTlhp(), ...$this->namaIsianTlhp('temuan.*.', 'TLHP Temuan')],
         );
 
@@ -91,21 +92,55 @@ class LhpInspektoratController extends Controller
         return view('lhp_inspektorat.show', ['lhp' => $lhp]);
     }
 
+    /**
+     * Form Edit memakai tampilan yang sama dengan Tambah LHP: data LHP, Upload LHP, dan semua temuan
+     * beserta rekomendasi, Upload TLHP, dan rekapnya langsung tampil dan bisa diubah sekaligus.
+     */
     public function edit(int $id): View
     {
         $lhp = $this->lhpYangBisaDiubah($id);
+        $lhp->load(['berkasTlhp', 'temuans.berkasTlhp', 'temuans.rekomendasis']);
 
         return view('lhp_inspektorat.form', ['lhp' => $lhp, ...$this->formOptions($lhp)]);
     }
 
+    /**
+     * Menyimpan form Edit. Bila form memuat bagian temuan (_kelola_temuan), temuan & rekomendasi
+     * disinkronkan: yang ada diubah, yang baru ditambah, dan yang dibuang dari form dihapus.
+     */
     public function update(Request $request, int $id): RedirectResponse
     {
         $lhp = $this->lhpYangBisaDiubah($id);
+        $kelolaTemuan = $request->boolean('_kelola_temuan');
 
-        $this->normalisasiRupiah($request, ['pagu_anggaran']);
-        $data = $request->validate($this->lhpRules());
+        $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti']);
 
-        $lhp->update([...$this->lhpAttributes($data), 'updated_by' => $request->user()->id]);
+        $aturan = $this->lhpRules();
+        if ($kelolaTemuan) {
+            $aturan = [
+                ...$aturan,
+                ...$this->tlhpRules(),
+                'hapus_berkas' => ['nullable', 'array'],
+                'hapus_berkas.*' => ['integer'],
+                'temuan' => ['required', 'array', 'min:1'],
+                'temuan.*.id' => ['nullable', 'integer', 'distinct', Rule::in($lhp->temuans()->pluck('id')->all())],
+                ...$this->temuanRules('temuan.*.'),
+                'temuan.*.rekomendasi' => ['required', 'array', 'min:1'],
+                'temuan.*.rekomendasi.*.id' => ['nullable', 'integer', 'distinct', Rule::in($lhp->rekomendasis()->pluck('lhp_inspektorat_rekomendasis.id')->all())],
+                ...$this->rekomendasiRules('temuan.*.rekomendasi.*.'),
+                ...$this->tlhpRules('temuan.*.'),
+            ];
+        }
+
+        $data = $request->validate($aturan, $this->pesanTemuan(), [...$this->namaIsianTemuanBaru(), ...$this->namaIsianTlhp(), ...$this->namaIsianTlhp('temuan.*.', 'TLHP Temuan')]);
+
+        DB::transaction(function () use ($lhp, $data, $request, $kelolaTemuan): void {
+            $lhp->update([...$this->lhpAttributes($data), 'updated_by' => $request->user()->id]);
+
+            if ($kelolaTemuan) {
+                $this->sinkronkanTemuan($lhp, $data, $request);
+            }
+        });
 
         return redirect()->route('lhp-inspektorat.index')
             ->with('success', 'Data LHP Inspektorat berhasil diubah!');
@@ -257,9 +292,7 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
         $temuan = $lhp->temuans()->findOrFail($temuanId);
 
-        Storage::delete($temuan->rekomendasis()->whereNotNull('dokumen_path')->pluck('dokumen_path')->all());
-        $this->hapusDokumen($temuan->documents());
-        $temuan->delete();
+        $this->hapusTemuan($temuan);
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -287,18 +320,7 @@ class LhpInspektoratController extends Controller
 
         $data = $request->validate($this->rekomendasiRules());
 
-        if ($request->hasFile('dokumen')) {
-            $dokumenLama = $baris->dokumen_path;
-            $data['dokumen_path'] = $request->file('dokumen')->store('lhp-dokumen');
-        }
-
-        unset($data['dokumen']);
-        $baris->update($data);
-
-        if (isset($dokumenLama)) {
-            Storage::delete($dokumenLama);
-        }
-
+        $this->ubahRekomendasi($baris, $data, $request->file('dokumen'));
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -310,11 +332,7 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
         $baris = $lhp->rekomendasis()->findOrFail($rekomendasiId);
 
-        if ($baris->dokumen_path) {
-            Storage::delete($baris->dokumen_path);
-        }
-
-        $baris->delete();
+        $this->hapusRekomendasi($baris);
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -577,6 +595,19 @@ class LhpInspektoratController extends Controller
     }
 
     /**
+     * Pesan validasi khusus form banyak temuan (Tambah & Edit LHP).
+     *
+     * @return array<string, string>
+     */
+    private function pesanTemuan(): array
+    {
+        return [
+            'temuan.required' => 'LHP harus memiliki minimal satu temuan.',
+            'temuan.*.rekomendasi.required' => 'Setiap temuan harus memiliki minimal satu rekomendasi. Tambahkan rekomendasi atau hapus temuannya.',
+        ];
+    }
+
+    /**
      * Nama isian yang mudah dibaca untuk pesan validasi form Tambah LHP (banyak temuan).
      *
      * @return array<string, string>
@@ -675,5 +706,97 @@ class LhpInspektoratController extends Controller
             'dokumen_path' => $dokumen?->store('lhp-dokumen'),
             'created_by' => $userId,
         ]);
+    }
+
+    /**
+     * Sinkronisasi temuan & rekomendasi dari form Edit LHP.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function sinkronkanTemuan(LhpInspektorat $lhp, array $data, Request $request): void
+    {
+        $userId = $request->user()->id;
+
+        $idBerkasDihapus = array_map('intval', $data['hapus_berkas'] ?? []);
+        if ($idBerkasDihapus !== []) {
+            $this->hapusDokumen($this->berkasTlhpMilikLhp($lhp)->whereIn('id', $idBerkasDihapus));
+        }
+        $this->simpanBerkasTlhp($lhp, $request);
+
+        $temuanAda = $lhp->temuans()->with('rekomendasis')->get()->keyBy('id');
+        $idTemuanDipertahankan = collect($data['temuan'])->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+        $temuanAda->except($idTemuanDipertahankan)->each(fn (LhpInspektoratTemuan $temuan) => $this->hapusTemuan($temuan));
+
+        foreach ($data['temuan'] as $kunci => $isianTemuan) {
+            $temuan = empty($isianTemuan['id'])
+                ? $lhp->temuans()->create([...$this->isianTemuan($isianTemuan), 'created_by' => $userId])
+                : tap($temuanAda->get((int) $isianTemuan['id']))->update($this->isianTemuan($isianTemuan));
+
+            $rekomendasiAda = $temuan->rekomendasis()->get()->keyBy('id');
+            $idRekomendasiDipertahankan = collect($isianTemuan['rekomendasi'])->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+            $rekomendasiAda->except($idRekomendasiDipertahankan)->each(fn (LhpInspektoratRekomendasi $baris) => $this->hapusRekomendasi($baris));
+
+            foreach ($isianTemuan['rekomendasi'] as $i => $rekomendasi) {
+                $dokumen = $request->file("temuan.$kunci.rekomendasi.$i.dokumen");
+                $baris = empty($rekomendasi['id']) ? null : $rekomendasiAda->get((int) $rekomendasi['id']);
+
+                if ($baris === null && ! empty($rekomendasi['id'])) {
+                    abort(422, 'Rekomendasi tidak termasuk dalam temuan ini.');
+                }
+
+                $baris === null
+                    ? $this->simpanRekomendasi($temuan, $rekomendasi, $dokumen, $userId)
+                    : $this->ubahRekomendasi($baris, $rekomendasi, $dokumen);
+            }
+
+            $this->simpanBerkasTlhp($temuan, $request, "temuan.$kunci.tlhp");
+        }
+
+        $lhp->hitungUlangRekap();
+    }
+
+    /**
+     * Mengubah satu rekomendasi; dokumen lama diganti bila ada file baru.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function ubahRekomendasi(LhpInspektoratRekomendasi $baris, array $data, mixed $dokumen): void
+    {
+        $isian = collect($data)->only(['uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id'])->all();
+        $isian['dokumen_bahan_tl'] ??= null;
+        $dokumenLama = null;
+
+        if ($dokumen) {
+            $dokumenLama = $baris->dokumen_path;
+            $isian['dokumen_path'] = $dokumen->store('lhp-dokumen');
+        }
+
+        $baris->update($isian);
+
+        if ($dokumenLama) {
+            Storage::delete($dokumenLama);
+        }
+    }
+
+    /**
+     * Menghapus rekomendasi beserta file dokumennya (TPGR ikut terhapus lewat foreign key).
+     */
+    private function hapusRekomendasi(LhpInspektoratRekomendasi $baris): void
+    {
+        if ($baris->dokumen_path) {
+            Storage::delete($baris->dokumen_path);
+        }
+
+        $baris->delete();
+    }
+
+    /**
+     * Menghapus temuan beserta rekomendasi, dokumen rekomendasi, dan file Upload TLHP-nya.
+     */
+    private function hapusTemuan(LhpInspektoratTemuan $temuan): void
+    {
+        Storage::delete($temuan->rekomendasis()->whereNotNull('dokumen_path')->pluck('dokumen_path')->all());
+        $this->hapusDokumen($temuan->documents());
+        $temuan->delete();
     }
 }

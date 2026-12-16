@@ -4,12 +4,19 @@
     $row: nilai lama baris (dari old()), boleh kosong
     $isFirst: baris pertama memakai tombol tambah, baris lain tombol hapus
     $namaAwal: awalan nama input (default "rekomendasi"; mis. "temuan[0][rekomendasi]")
+    $row['id']: diisi bila baris ini rekomendasi yang sudah tersimpan (form Edit LHP)
+    $rekomendasiBerdokumen: daftar id rekomendasi yang sudah punya dokumen (form Edit LHP)
 --}}
 @php
     $namaAwal ??= 'rekomendasi';
+    $idRekomendasi = $row['id'] ?? null;
+    $adaDokumen = $idRekomendasi && in_array((int) $idRekomendasi, $rekomendasiBerdokumen ?? [], true);
 @endphp
 <tr data-repeater-row>
     <td class="px-3 py-2">
+        @if ($idRekomendasi)
+            <input type="hidden" name="{{ $namaAwal }}[{{ $index }}][id]" value="{{ $idRekomendasi }}">
+        @endif
         <textarea class="{{ $input }}" name="{{ $namaAwal }}[{{ $index }}][uraian_rekomendasi]" rows="2" required placeholder="Masukkan Uraian Rekomendasi">{{ $row['uraian_rekomendasi'] ?? '' }}</textarea>
         <textarea class="{{ $input }} mt-1" name="{{ $namaAwal }}[{{ $index }}][dokumen_bahan_tl]" rows="2" aria-label="Dokumen bahan tindak lanjut yang harus ada" placeholder="Dokumen bahan tindak lanjut yang harus ada (boleh kosong)">{{ $row['dokumen_bahan_tl'] ?? '' }}</textarea>
     </td>
@@ -39,6 +46,10 @@
     </td>
     <td class="px-3 py-2">
         @include('lhp_inspektorat.partials.input-dokumen', ['name' => "{$namaAwal}[{$index}][dokumen]"])
+        @if ($adaDokumen)
+            <a href="{{ route('lhp-inspektorat.dokumen', $idRekomendasi) }}" class="text-xs text-cyan-600 hover:underline">Download dokumen saat ini</a>
+            <p class="text-[11px] text-slate-500">Pilih file baru untuk mengganti.</p>
+        @endif
     </td>
     <td class="px-3 py-2">
         @if ($isFirst)
@@ -48,6 +59,7 @@
             </button>
         @else
             <button type="button" data-repeater-remove
+                @if ($idRekomendasi) data-konfirmasi-hapus="Rekomendasi ini sudah tersimpan. Bila dibuang, rekomendasi beserta dokumen dan TPGR-nya akan dihapus saat Simpan. Lanjutkan?" @endif
                 class="rounded border border-red-500 p-1.5 text-red-500 hover:bg-red-50" title="Hapus baris">
                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
             </button>

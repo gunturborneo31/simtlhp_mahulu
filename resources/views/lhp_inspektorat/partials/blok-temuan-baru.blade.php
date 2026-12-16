@@ -5,12 +5,17 @@
     $isian: nilai lama blok dari old('temuan.$t'), boleh kosong
     $nomor: nomor urut yang ditampilkan (null untuk template; diperbarui JS)
     $bisaDihapus: blok pertama tidak bisa dihapus
+    $temuanModel: temuan tersimpan yang sedang diubah (form Edit LHP), null untuk temuan baru
 --}}
 @php
+    $temuanModel ??= null;
     $barisRekomendasi = $isian['rekomendasi'] ?? [[]];
     $barisRekomendasi = $barisRekomendasi === [] ? [[]] : $barisRekomendasi;
 @endphp
 <div data-repeater-row data-blok-temuan data-rekap-scope class="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
+    @if (! empty($isian['id']))
+        <input type="hidden" name="temuan[{{ $t }}][id]" value="{{ $isian['id'] }}">
+    @endif
     <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
             <h3 class="font-semibold text-slate-800">Temuan <span data-nomor-temuan>{{ $nomor }}</span></h3>
@@ -18,12 +23,13 @@
         </div>
         @if ($bisaDihapus)
             <button type="button" data-repeater-remove
+                @if (! empty($isian['id'])) data-konfirmasi-hapus="Temuan ini sudah tersimpan. Bila dibuang, temuan beserta semua rekomendasi, dokumen, dan file TLHP-nya akan dihapus saat Simpan. Lanjutkan?" @endif
                 class="rounded-lg border border-red-500 px-3 py-1.5 text-xs font-semibold text-red-500 hover:bg-red-50">Hapus Temuan Ini</button>
         @endif
     </div>
 
     <div class="mt-3 space-y-4">
-        @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => null, 'kunci' => 'temuan_'.$t, 'namaAwal' => "temuan[{$t}]"])
+        @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => $temuanModel, 'kunci' => 'temuan_'.$t, 'namaAwal' => "temuan[{$t}]"])
 
         <div data-repeater>
             <div class="overflow-x-auto rounded-lg border border-slate-200">
@@ -40,7 +46,7 @@
                     </thead>
                     <tbody data-repeater-rows data-next-index="{{ max(array_map('intval', array_keys($barisRekomendasi))) + 1 }}" class="divide-y divide-slate-100 align-top">
                         @foreach ($barisRekomendasi as $index => $row)
-                            @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => $index, 'row' => $row, 'isFirst' => $loop->first, 'namaAwal' => "temuan[{$t}][rekomendasi]"])
+                            @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => $index, 'row' => $row, 'isFirst' => false, 'namaAwal' => "temuan[{$t}][rekomendasi]"])
                         @endforeach
                     </tbody>
                 </table>
@@ -48,10 +54,20 @@
             <template data-repeater-template>
                 @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => '__INDEX__', 'row' => [], 'isFirst' => false, 'namaAwal' => "temuan[{$t}][rekomendasi]"])
             </template>
+            <button type="button" data-repeater-add data-tambah-rekomendasi
+                class="mt-2 rounded-lg border border-green-500 px-3 py-1.5 text-xs font-semibold text-green-600 hover:bg-green-50">+ Rekomendasi</button>
         </div>
+
+        @if ($temuanModel && $temuanModel->berkasTlhp->isNotEmpty())
+            <div class="space-y-2">
+                <p class="text-sm font-semibold text-slate-700">File TLHP Temuan tersimpan ({{ $temuanModel->berkasTlhp->count() }})</p>
+                @include('lhp_inspektorat.partials.daftar-tlhp', ['daftarBerkas' => $temuanModel->berkasTlhp, 'labelBerkas' => 'file TLHP temuan', 'bisaHapus' => false, 'pilihHapus' => true])
+                <p class="text-xs text-slate-500">Centang <span class="font-semibold">Hapus</span> pada file yang ingin dibuang; file terhapus saat Simpan.</p>
+            </div>
+        @endif
 
         @include('lhp_inspektorat.partials.upload-tlhp', ['namaAwal' => "temuan[{$t}][tlhp]", 'idAwal' => "temuan_{$t}_tlhp", 'judul' => 'Upload TLHP Temuan', 'labelFile' => 'File TLHP'])
 
-        @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => null, 'namaAwal' => "temuan[{$t}]", 'kunci' => 'temuan_'.$t, 'dinamis' => true])
+        @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => $temuanModel, 'namaAwal' => "temuan[{$t}]", 'kunci' => 'temuan_'.$t, 'dinamis' => true])
     </div>
 </div>
