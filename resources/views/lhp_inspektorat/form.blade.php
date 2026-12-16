@@ -129,6 +129,9 @@
                     $rekomendasiBerdokumen = $lhp->temuans->flatMap->rekomendasis->whereNotNull('dokumen_path')->pluck('id')->map(fn ($id) => (int) $id)->all();
                     $isianTersimpan = $lhp->temuans->map(fn ($temuan) => [
                         'id' => $temuan->id,
+                        'penanggung_jawab' => $temuan->penanggungJawabs
+                            ->map(fn ($baris) => ['nama' => $baris->nama, ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => number_format((float) $baris->{$kolom}, 0, ',', '.'))->all()])
+                            ->values()->all(),
                         'rekomendasi' => $temuan->rekomendasis
                             ->map(fn ($baris) => $baris->only(['id', 'uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']))
                             ->values()->all() ?: [[]],

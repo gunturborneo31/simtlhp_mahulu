@@ -103,6 +103,9 @@
                             <p class="text-sm text-slate-600"><span class="font-medium text-slate-700">Uraian Ringkas Penyebab:</span> {{ $temuan->uraian_ringkas_penyebab }}</p>
                         @endif
 
+                        @include('lhp_inspektorat.partials.daftar-penanggung-jawab', ['temuan' => $temuan])
+                        <p class="text-xs text-slate-500">Daftar penanggung jawab diubah lewat <a href="{{ route('lhp-inspektorat.edit', $lhp->id) }}" class="font-semibold text-sky-600 underline">Edit LHP</a>.</p>
+
                         @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
 
                         @php

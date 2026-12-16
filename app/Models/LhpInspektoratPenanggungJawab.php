@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Satu penanggung jawab sebuah temuan beserta nilai temuan, nilai selesai/setoran, dan nilai belum.
+ * Total Nilai Temuan semua penanggung jawab satu temuan sama dengan Nilai Temuan temuannya.
+ */
+class LhpInspektoratPenanggungJawab extends Model
+{
+    /**
+     * Kolom nilai (Rp) per penanggung jawab beserta labelnya. Nilai Belum dihitung otomatis
+     * = Nilai Temuan - Nilai Selesai/Setoran (lihat KOLOM_OTOMATIS).
+     *
+     * @var array<string, string>
+     */
+    public const LABEL_NILAI = [
+        'nilai_temuan' => 'Nilai Temuan',
+        'nilai_selesai' => 'Nilai Selesai/Setoran',
+        'nilai_belum' => 'Nilai Belum',
+    ];
+
+    public const KOLOM_OTOMATIS = 'nilai_belum';
+
+    protected $fillable = [
+        'lhp_inspektorat_temuan_id',
+        'nama',
+        'nilai_temuan',
+        'nilai_selesai',
+        'nilai_belum',
+    ];
+
+    protected $casts = [
+        'nilai_temuan' => 'decimal:2',
+        'nilai_selesai' => 'decimal:2',
+        'nilai_belum' => 'decimal:2',
+    ];
+
+    public function temuan(): BelongsTo
+    {
+        return $this->belongsTo(LhpInspektoratTemuan::class, 'lhp_inspektorat_temuan_id');
+    }
+}

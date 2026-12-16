@@ -103,6 +103,9 @@
                         <dt class="text-slate-600">Uraian Ringkas Penyebab</dt>
                         <dd class="text-slate-800">{{ $temuan->uraian_ringkas_penyebab ?: '-' }}</dd>
                     </dl>
+                    <div class="mt-3">
+                        @include('lhp_inspektorat.partials.daftar-penanggung-jawab', ['temuan' => $temuan])
+                    </div>
                     <div class="mt-2">
                         @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
                     </div>

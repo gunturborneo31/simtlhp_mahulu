@@ -69,5 +69,7 @@
         @include('lhp_inspektorat.partials.upload-tlhp', ['namaAwal' => "temuan[{$t}][tlhp]", 'idAwal' => "temuan_{$t}_tlhp", 'judul' => 'Upload TLHP Temuan', 'labelFile' => 'File TLHP'])
 
         @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => $temuanModel, 'namaAwal' => "temuan[{$t}]", 'kunci' => 'temuan_'.$t, 'dinamis' => true])
+
+        @include('lhp_inspektorat.partials.penanggung-jawab', ['t' => $t, 'baris' => $isian['penanggung_jawab'] ?? []])
     </div>
 </div>

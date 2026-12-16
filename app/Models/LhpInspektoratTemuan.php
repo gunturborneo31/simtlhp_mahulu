@@ -113,6 +113,14 @@ class LhpInspektoratTemuan extends Model
         return $this->hasMany(LhpInspektoratRekomendasi::class)->orderBy('id');
     }
 
+    /**
+     * Daftar penanggung jawab temuan beserta nominalnya (urut sesuai input).
+     */
+    public function penanggungJawabs(): HasMany
+    {
+        return $this->hasMany(LhpInspektoratPenanggungJawab::class)->orderBy('id');
+    }
+
     public function rencanaAksi(): HasMany
     {
         return $this->hasMany(LhpInspektoratRencanaAksi::class)->orderBy('id');

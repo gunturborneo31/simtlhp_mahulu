@@ -164,6 +164,9 @@ LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
    - Klik **+** untuk menambah baris bila kelompok file lain butuh keterangan berbeda, dan **×** untuk membuang baris.
    - Keterangan tanpa file akan ditolak saat Simpan.
 4. Di kotak **Temuan 1**, isi Judul Temuan, Kode Temuan, Nilai Temuan, dan Uraian Ringkas Penyebab.
+   - Di bagian paling bawah kotak temuan ada kotak **Penanggung Jawab** (boleh dikosongkan). Klik **+ Penanggung Jawab** untuk menambah baris, lalu isi **Nama**, **Nilai Temuan**, dan **Nilai Selesai/Setoran** (Rp) setiap penanggung jawab. Nilai Selesai/Setoran boleh dikosongkan (dianggap Rp 0) dan tidak boleh melebihi Nilai Temuan-nya. **Nilai Belum terisi otomatis** = Nilai Temuan − Nilai Selesai/Setoran. Klik **Hapus** untuk membuang baris.
+   - Baris **Total** menjumlah otomatis ketiga kolom nilai. Di bawahnya tertulis **Sesuai** (hijau) bila total Nilai Temuan penanggung jawab sama dengan Nilai Temuan temuan, atau **Belum sesuai** (merah) beserta kekurangan/kelebihannya.
+   - Bila daftar diisi, total Nilai Temuan-nya **wajib sama dengan Nilai Temuan temuan**; form tidak bisa disimpan sebelum sesuai. Daftar ini juga bisa diubah lewat **Edit LHP** dan tampil di halaman **Detail** setiap temuan.
 5. Di tabel **Rekomendasi** di dalam kotak temuan tersebut, isi minimal satu baris:
    - Uraian Rekomendasi, Kode Rekomendasi, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
    - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).

@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -47,7 +48,7 @@ class LhpInspektoratController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti']);
+        $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti', 'temuan.*.penanggung_jawab.*.nilai_*']);
 
         $data = $request->validate(
             [
@@ -55,6 +56,7 @@ class LhpInspektoratController extends Controller
                 ...$this->tlhpRules(),
                 'temuan' => ['required', 'array', 'min:1'],
                 ...$this->temuanRules('temuan.*.'),
+                ...$this->penanggungJawabRules('temuan.*.'),
                 'temuan.*.rekomendasi' => ['required', 'array', 'min:1'],
                 ...$this->rekomendasiRules('temuan.*.rekomendasi.*.'),
                 ...$this->tlhpRules('temuan.*.'),
@@ -62,6 +64,7 @@ class LhpInspektoratController extends Controller
             $this->pesanTemuan(),
             [...$this->namaIsianTemuanBaru(), ...$this->namaIsianTlhp(), ...$this->namaIsianTlhp('temuan.*.', 'TLHP Temuan')],
         );
+        $this->pastikanNominalPenanggungJawab($data['temuan']);
 
         $lhp = DB::transaction(function () use ($data, $request): LhpInspektorat {
             $lhp = LhpInspektorat::create([
@@ -86,7 +89,7 @@ class LhpInspektoratController extends Controller
 
     public function show(int $id): View
     {
-        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])
+        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])
             ->findOrFail($id);
 
         return view('lhp_inspektorat.show', ['lhp' => $lhp]);
@@ -99,7 +102,7 @@ class LhpInspektoratController extends Controller
     public function edit(int $id): View
     {
         $lhp = $this->lhpYangBisaDiubah($id);
-        $lhp->load(['berkasTlhp', 'temuans.berkasTlhp', 'temuans.rekomendasis']);
+        $lhp->load(['berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.rekomendasis']);
 
         return view('lhp_inspektorat.form', ['lhp' => $lhp, ...$this->formOptions($lhp)]);
     }
@@ -113,7 +116,7 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
         $kelolaTemuan = $request->boolean('_kelola_temuan');
 
-        $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti']);
+        $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti', 'temuan.*.penanggung_jawab.*.nilai_*']);
 
         $aturan = $this->lhpRules();
         if ($kelolaTemuan) {
@@ -125,6 +128,7 @@ class LhpInspektoratController extends Controller
                 'temuan' => ['required', 'array', 'min:1'],
                 'temuan.*.id' => ['nullable', 'integer', 'distinct', Rule::in($lhp->temuans()->pluck('id')->all())],
                 ...$this->temuanRules('temuan.*.'),
+                ...$this->penanggungJawabRules('temuan.*.'),
                 'temuan.*.rekomendasi' => ['required', 'array', 'min:1'],
                 'temuan.*.rekomendasi.*.id' => ['nullable', 'integer', 'distinct', Rule::in($lhp->rekomendasis()->pluck('lhp_inspektorat_rekomendasis.id')->all())],
                 ...$this->rekomendasiRules('temuan.*.rekomendasi.*.'),
@@ -133,6 +137,9 @@ class LhpInspektoratController extends Controller
         }
 
         $data = $request->validate($aturan, $this->pesanTemuan(), [...$this->namaIsianTemuanBaru(), ...$this->namaIsianTlhp(), ...$this->namaIsianTlhp('temuan.*.', 'TLHP Temuan')]);
+        if ($kelolaTemuan) {
+            $this->pastikanNominalPenanggungJawab($data['temuan']);
+        }
 
         DB::transaction(function () use ($lhp, $data, $request, $kelolaTemuan): void {
             $lhp->update([...$this->lhpAttributes($data), 'updated_by' => $request->user()->id]);
@@ -251,7 +258,7 @@ class LhpInspektoratController extends Controller
      */
     public function temuan(int $id): View
     {
-        $lhp = LhpInspektorat::with(['opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])->findOrFail($id);
+        $lhp = LhpInspektorat::with(['opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])->findOrFail($id);
 
         abort_unless($this->bisaDiubah($lhp), 403);
 
@@ -280,7 +287,16 @@ class LhpInspektoratController extends Controller
         $temuan = $lhp->temuans()->findOrFail($temuanId);
 
         $this->normalisasiRupiah($request, ['nilai_temuan', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti']);
-        $temuan->update($this->isianTemuan($request->validate($this->temuanRules())));
+        $data = $request->validate($this->temuanRules());
+
+        $totalPenanggungJawab = (float) $temuan->penanggungJawabs()->sum('nilai_temuan');
+        if ($temuan->penanggungJawabs()->exists() && $this->dalamSen($totalPenanggungJawab) !== $this->dalamSen($data['nilai_temuan'])) {
+            throw ValidationException::withMessages([
+                'nilai_temuan' => 'Nilai Temuan harus sama dengan total Nilai Temuan penanggung jawab (Rp '.$this->rupiah($totalPenanggungJawab).'). Ubah nilai beserta daftar penanggung jawabnya lewat Edit LHP.',
+            ]);
+        }
+
+        $temuan->update($this->isianTemuan($data));
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -493,6 +509,87 @@ class LhpInspektoratController extends Controller
     }
 
     /**
+     * Daftar penanggung jawab temuan (opsional): setiap baris berisi nama, nilai temuan, dan nilai selesai/setoran.
+     * Nilai belum tidak diisi, melainkan dihitung = nilai temuan - nilai selesai/setoran.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function penanggungJawabRules(string $prefix = ''): array
+    {
+        return [
+            "{$prefix}penanggung_jawab" => ['nullable', 'array'],
+            "{$prefix}penanggung_jawab.*.nama" => ['required', 'string', 'max:255'],
+            "{$prefix}penanggung_jawab.*.nilai_temuan" => ['required', 'numeric', 'min:0'],
+            "{$prefix}penanggung_jawab.*.nilai_selesai" => ['nullable', 'numeric', 'min:0', "lte:{$prefix}penanggung_jawab.*.nilai_temuan"],
+        ];
+    }
+
+    /**
+     * Bila sebuah temuan memiliki daftar penanggung jawab, total Nilai Temuan-nya wajib sama dengan Nilai Temuan temuan.
+     *
+     * @param  array<int|string, array<string, mixed>>  $daftarTemuan
+     *
+     * @throws ValidationException
+     */
+    private function pastikanNominalPenanggungJawab(array $daftarTemuan): void
+    {
+        $pesan = [];
+        $nomor = 0;
+
+        foreach ($daftarTemuan as $kunci => $isianTemuan) {
+            $nomor++;
+            $daftar = $isianTemuan['penanggung_jawab'] ?? [];
+            if ($daftar === []) {
+                continue;
+            }
+
+            $total = $this->dalamSen(array_sum(array_map(fn (array $baris) => (float) $baris['nilai_temuan'], $daftar)));
+            $nilaiTemuan = $this->dalamSen($isianTemuan['nilai_temuan']);
+
+            if ($total !== $nilaiTemuan) {
+                $pesan["temuan.$kunci.penanggung_jawab"] = "Temuan $nomor: total Nilai Temuan penanggung jawab (Rp ".$this->rupiah($total / 100).') harus sama dengan Nilai Temuan (Rp '.$this->rupiah($nilaiTemuan / 100).'). Selisih Rp '.$this->rupiah(abs($nilaiTemuan - $total) / 100).'.';
+            }
+        }
+
+        if ($pesan !== []) {
+            throw ValidationException::withMessages($pesan);
+        }
+    }
+
+    /**
+     * Mengganti daftar penanggung jawab temuan dengan isian form.
+     *
+     * Nilai selesai/setoran yang dikosongkan berarti Rp 0; nilai belum = nilai temuan - nilai selesai/setoran.
+     *
+     * @param  array<int|string, array{nama: string, nilai_temuan: mixed, nilai_selesai?: mixed}>  $daftar
+     */
+    private function simpanPenanggungJawab(LhpInspektoratTemuan $temuan, array $daftar): void
+    {
+        $temuan->penanggungJawabs()->delete();
+
+        foreach ($daftar as $baris) {
+            $nilaiSelesai = $baris['nilai_selesai'] ?? 0;
+
+            $temuan->penanggungJawabs()->create([
+                'nama' => $baris['nama'],
+                'nilai_temuan' => $baris['nilai_temuan'],
+                'nilai_selesai' => $nilaiSelesai,
+                'nilai_belum' => ($this->dalamSen($baris['nilai_temuan']) - $this->dalamSen($nilaiSelesai)) / 100,
+            ]);
+        }
+    }
+
+    private function dalamSen(mixed $angka): int
+    {
+        return (int) round((float) $angka * 100);
+    }
+
+    private function rupiah(float|int $angka): string
+    {
+        return number_format($angka, 0, ',', '.');
+    }
+
+    /**
      * Kolom temuan dari data tervalidasi; nominal tindak lanjut yang dikosongkan berarti Rp 0.
      *
      * @param  array<string, mixed>  $data
@@ -623,6 +720,9 @@ class LhpInspektoratController extends Controller
             'temuan.*.nilai_selesai' => 'Jumlah Nominal Selesai',
             'temuan.*.nilai_dalam_proses' => 'Jumlah Nominal Dalam Proses',
             'temuan.*.nilai_belum_ditindaklanjuti' => 'Jumlah Nominal Belum Ditindaklanjuti',
+            'temuan.*.penanggung_jawab.*.nama' => 'Nama Penanggung Jawab',
+            'temuan.*.penanggung_jawab.*.nilai_temuan' => 'Nilai Temuan Penanggung Jawab',
+            'temuan.*.penanggung_jawab.*.nilai_selesai' => 'Nilai Selesai/Setoran Penanggung Jawab',
             'temuan.*.rekomendasi' => 'Rekomendasi',
             'temuan.*.rekomendasi.*.uraian_rekomendasi' => 'Uraian Rekomendasi',
             'temuan.*.rekomendasi.*.rekomendasi_id' => 'Kode Rekomendasi',
@@ -681,6 +781,7 @@ class LhpInspektoratController extends Controller
             ...$this->isianTemuan($data),
             'created_by' => $request->user()->id,
         ]);
+        $this->simpanPenanggungJawab($temuan, $data['penanggung_jawab'] ?? []);
 
         foreach ($data['rekomendasi'] as $i => $rekomendasi) {
             $this->simpanRekomendasi($temuan, $rekomendasi, $request->file("{$awalanFile}rekomendasi.$i.dokumen"), $request->user()->id);
@@ -731,6 +832,7 @@ class LhpInspektoratController extends Controller
             $temuan = empty($isianTemuan['id'])
                 ? $lhp->temuans()->create([...$this->isianTemuan($isianTemuan), 'created_by' => $userId])
                 : tap($temuanAda->get((int) $isianTemuan['id']))->update($this->isianTemuan($isianTemuan));
+            $this->simpanPenanggungJawab($temuan, $isianTemuan['penanggung_jawab'] ?? []);
 
             $rekomendasiAda = $temuan->rekomendasis()->get()->keyBy('id');
             $idRekomendasiDipertahankan = collect($isianTemuan['rekomendasi'])->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();

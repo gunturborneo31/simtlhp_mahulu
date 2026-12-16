@@ -177,7 +177,8 @@ function hitungAkumulasiTemuan() {
 
         blokTemuan.forEach((blok) => {
             blok.querySelectorAll('[data-rekap-jumlah]').forEach((input) => tambah(input.dataset.rekapJumlah, Number(input.value) || 0));
-            blok.querySelectorAll('input[data-rupiah][name]').forEach((input) => {
+            // Nilai per penanggung jawab tidak ikut dijumlah: totalnya sudah sama dengan Nilai Temuan temuan.
+            blok.querySelectorAll('input[data-rupiah][name]:not([data-pj-nilai])').forEach((input) => {
                 const kolom = input.name.match(/\[(nilai_[a-z_]+)\]$/)?.[1];
                 if (kolom) {
                     tambah(kolom, parseRupiah(input.value));
@@ -189,6 +190,64 @@ function hitungAkumulasiTemuan() {
             const angka = total[keluaran.dataset.akumulasi] ?? 0;
             keluaran.textContent = keluaran.hasAttribute('data-akumulasi-rupiah') ? formatRupiah(angka) : String(angka);
         });
+    });
+    hitungPenanggungJawab();
+}
+
+/**
+ * Daftar Penanggung Jawab per temuan: nomor urut, Nilai Belum otomatis per baris, total Nilai Temuan / Selesai-Setoran / Belum,
+ * dan kecocokan total Nilai Temuan dengan Nilai Temuan temuan.
+ * Bila tidak cocok, input Nilai Temuan pertama diberi pesan validasi agar form tidak terkirim.
+ */
+function hitungPenanggungJawab() {
+    document.querySelectorAll('[data-penanggung-jawab]').forEach((daftar) => {
+        if (daftar.closest('template')) {
+            return;
+        }
+
+        const baris = [...daftar.querySelectorAll('[data-pj-baris]')].filter((tr) => !tr.closest('template'));
+        const total = {};
+        baris.forEach((tr, urutan) => {
+            tr.querySelector('[data-pj-nomor]').textContent = String(urutan + 1);
+
+            // Nilai Belum otomatis = Nilai Temuan - Nilai Selesai/Setoran; setoran tidak boleh melebihi nilai temuan.
+            const nilaiTemuanBaris = parseRupiah(tr.querySelector('[data-pj-nilai="nilai_temuan"]').value);
+            const selesai = tr.querySelector('[data-pj-nilai="nilai_selesai"]');
+            const belum = nilaiTemuanBaris - parseRupiah(selesai.value);
+            tr.querySelector('[data-pj-nilai="nilai_belum"]').value = formatRupiah(belum);
+            selesai.setCustomValidity(belum < 0 ? 'Nilai Selesai/Setoran tidak boleh melebihi Nilai Temuan penanggung jawab ini.' : '');
+
+            tr.querySelectorAll('[data-pj-nilai]').forEach((input) => {
+                const angka = input.dataset.pjNilai === 'nilai_belum' ? belum : parseRupiah(input.value);
+                total[input.dataset.pjNilai] = (total[input.dataset.pjNilai] ?? 0) + angka;
+            });
+        });
+        daftar.querySelectorAll('[data-pj-total]').forEach((keluaran) => {
+            keluaran.textContent = formatRupiah(total[keluaran.dataset.pjTotal] ?? 0);
+        });
+
+        const totalTemuan = total.nilai_temuan ?? 0;
+        const nilaiTemuan = parseRupiah(daftar.closest('[data-blok-temuan]')?.querySelector('input[name$="[nilai_temuan]"]:not([data-pj-nilai])')?.value ?? '0');
+        const selisih = nilaiTemuan - totalTemuan;
+
+        let pesan = 'Belum ada penanggung jawab.';
+        let cocok = true;
+        if (baris.length > 0) {
+            cocok = selisih === 0;
+            pesan = cocok
+                ? `Sesuai: total Nilai Temuan Rp ${formatRupiah(totalTemuan)} sama dengan Nilai Temuan temuan.`
+                : `Belum sesuai: total Nilai Temuan Rp ${formatRupiah(totalTemuan)}, Nilai Temuan temuan Rp ${formatRupiah(nilaiTemuan)} (${selisih > 0 ? 'kurang' : 'lebih'} Rp ${formatRupiah(Math.abs(selisih))}).`;
+        }
+
+        const status = daftar.querySelector('[data-pj-status]');
+        status.textContent = pesan;
+        status.classList.toggle('text-green-700', baris.length > 0 && cocok);
+        status.classList.toggle('text-red-600', !cocok);
+        status.classList.toggle('font-semibold', baris.length > 0);
+        status.classList.toggle('text-slate-500', baris.length === 0);
+
+        baris.map((tr) => tr.querySelector('[data-pj-nilai="nilai_temuan"]'))
+            .forEach((input, urutan) => input.setCustomValidity(!cocok && urutan === 0 ? pesan : ''));
     });
 }
 

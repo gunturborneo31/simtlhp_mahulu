@@ -99,7 +99,7 @@ class LhpInspektoratTest extends TestCase
      */
     private function bentukTambahLhp(array $payload, array $temuanLain = []): array
     {
-        $kolomTemuan = ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab', 'rekomendasi', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti'];
+        $kolomTemuan = ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab', 'rekomendasi', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti', 'penanggung_jawab'];
 
         return [
             ...Arr::except($payload, $kolomTemuan),
@@ -606,6 +606,158 @@ class LhpInspektoratTest extends TestCase
             ->assertSee('name="temuan[0][judul_temuan]"', false)
             ->assertSee('name="temuan[0][rekomendasi][0][uraian_rekomendasi]"', false)
             ->assertSee('name="temuan[__TEMUAN__][rekomendasi][__INDEX__][uraian_rekomendasi]"', false);
+    }
+
+    public function test_tambah_lhp_menyimpan_penanggung_jawab_dan_detail_menampilkannya(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'nilai_temuan' => '600.000',
+                'penanggung_jawab' => [
+                    ['nama' => 'Budi Santoso', 'nilai_temuan' => '400.000', 'nilai_selesai' => '150.000', 'nilai_belum' => '250.000'],
+                    ['nama' => 'Siti Aminah', 'nilai_temuan' => '200.000', 'nilai_selesai' => '', 'nilai_belum' => '200.000'],
+                ],
+            ])))
+            ->assertSessionHasNoErrors();
+
+        $lhp = LhpInspektorat::latest('id')->firstOrFail();
+        $temuan = $lhp->temuans()->firstOrFail();
+        $this->assertSame(
+            [['Budi Santoso', '400000.00', '150000.00', '250000.00'], ['Siti Aminah', '200000.00', '0.00', '200000.00']],
+            $temuan->penanggungJawabs->map(fn ($baris) => [$baris->nama, $baris->nilai_temuan, $baris->nilai_selesai, $baris->nilai_belum])->all(),
+        );
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.show', $lhp->id))
+            ->assertOk()
+            ->assertSeeInOrder(['Penanggung Jawab (2)', 'Nilai Temuan', 'Nilai Selesai/Setoran', 'Nilai Belum',
+                'Budi Santoso', 'Rp 400.000', 'Rp 150.000', 'Rp 250.000',
+                'Siti Aminah', 'Rp 200.000', 'Rp 0', 'Rp 200.000',
+                'Total', 'Rp 600.000', 'Rp 150.000', 'Rp 450.000', 'Total Nilai Temuan sesuai dengan Nilai Temuan.']);
+    }
+
+    public function test_tambah_lhp_menolak_total_penanggung_jawab_yang_tidak_sama_dengan_nilai_temuan(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'nilai_temuan' => '600.000',
+                'penanggung_jawab' => [['nama' => 'Budi Santoso', 'nilai_temuan' => '500.000']],
+            ])))
+            ->assertSessionHasErrors(['temuan.0.penanggung_jawab' => 'Temuan 1: total Nilai Temuan penanggung jawab (Rp 500.000) harus sama dengan Nilai Temuan (Rp 600.000). Selisih Rp 100.000.']);
+
+        $this->assertDatabaseCount('lhp_inspektorats', 0);
+        $this->assertDatabaseCount('lhp_inspektorat_penanggung_jawabs', 0);
+    }
+
+    public function test_penanggung_jawab_wajib_nama_dan_nilai_temuan_tapi_daftarnya_boleh_kosong(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'penanggung_jawab' => [['nama' => '', 'nilai_temuan' => '', 'nilai_selesai' => 'abc']],
+            ])))
+            ->assertSessionHasErrors(['temuan.0.penanggung_jawab.0.nama', 'temuan.0.penanggung_jawab.0.nilai_temuan', 'temuan.0.penanggung_jawab.0.nilai_selesai']);
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload()))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('lhp_inspektorat_penanggung_jawabs', 0);
+    }
+
+    public function test_nilai_belum_penanggung_jawab_dihitung_otomatis_dan_setoran_tidak_boleh_melebihi_nilai_temuan(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'nilai_temuan' => '600.000',
+                'penanggung_jawab' => [['nama' => 'Budi', 'nilai_temuan' => '600.000', 'nilai_selesai' => '700.000']],
+            ])))
+            ->assertSessionHasErrors('temuan.0.penanggung_jawab.0.nilai_selesai');
+        $this->assertDatabaseCount('lhp_inspektorat_penanggung_jawabs', 0);
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'nilai_temuan' => '600.000',
+                'penanggung_jawab' => [['nama' => 'Budi', 'nilai_temuan' => '600.000', 'nilai_selesai' => '250.000', 'nilai_belum' => '999.999']],
+            ])))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('lhp_inspektorat_penanggung_jawabs', ['nama' => 'Budi', 'nilai_selesai' => 250000, 'nilai_belum' => 350000]);
+    }
+
+    public function test_form_tambah_dan_edit_memuat_daftar_penanggung_jawab(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.create'))
+            ->assertOk()
+            ->assertSee('+ Penanggung Jawab')
+            ->assertSee('temuan[0][penanggung_jawab][__PJ__][nama]', false)
+            ->assertSee('temuan[__TEMUAN__][penanggung_jawab][__PJ__][nilai_temuan]', false)
+            ->assertSee('temuan[0][penanggung_jawab][__PJ__][nilai_selesai]', false)
+            ->assertDontSee('temuan[0][penanggung_jawab][__PJ__][nilai_belum]', false)
+            ->assertSee('data-pj-nilai="nilai_belum"', false)
+            ->assertSee('Nilai Selesai/Setoran (Rp)');
+
+        $lhp = $this->buatLhp();
+        $lhp->temuans->first()->penanggungJawabs()->create(['nama' => 'Budi Santoso', 'nilai_temuan' => 600000, 'nilai_selesai' => 100000, 'nilai_belum' => 500000]);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.edit', $lhp->id))
+            ->assertOk()
+            ->assertSee('name="temuan[0][penanggung_jawab][0][nama]"', false)
+            ->assertSee('value="Budi Santoso"', false)
+            ->assertSeeInOrder(['value="600.000"', 'value="100.000"', 'value="500.000"'], false);
+    }
+
+    public function test_edit_lhp_mengganti_daftar_penanggung_jawab_dan_menolak_total_tidak_sesuai(): void
+    {
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans->first();
+        $temuan->penanggungJawabs()->create(['nama' => 'Lama', 'nilai_temuan' => 600000]);
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['temuan'][0]['nilai_temuan'] = '900.000';
+        $isian['temuan'][0]['penanggung_jawab'] = [['nama' => 'Baru', 'nilai_temuan' => '600.000', 'nilai_selesai' => '600.000', 'nilai_belum' => '0']];
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasErrors('temuan.0.penanggung_jawab');
+        $this->assertSame(['Lama'], $temuan->penanggungJawabs()->pluck('nama')->all());
+        $this->assertSame('600000.00', $temuan->refresh()->nilai_temuan);
+
+        $isian['temuan'][0]['penanggung_jawab'][] = ['nama' => 'Kedua', 'nilai_temuan' => '300.000', 'nilai_selesai' => '0', 'nilai_belum' => '300.000'];
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['Baru', 'Kedua'], $temuan->penanggungJawabs()->pluck('nama')->all());
+        $this->assertSame(
+            [['600000.00', '600000.00', '0.00'], ['300000.00', '0.00', '300000.00']],
+            $temuan->penanggungJawabs()->get()->map(fn ($baris) => [$baris->nilai_temuan, $baris->nilai_selesai, $baris->nilai_belum])->all(),
+        );
+
+        unset($isian['temuan'][0]['penanggung_jawab']);
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasNoErrors();
+        $this->assertSame(0, $temuan->penanggungJawabs()->count());
+    }
+
+    public function test_ubah_nilai_temuan_di_kelola_harus_tetap_sama_dengan_total_penanggung_jawab(): void
+    {
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans->first();
+        $temuan->penanggungJawabs()->create(['nama' => 'Budi Santoso', 'nilai_temuan' => 600000]);
+        $isian = ['judul_temuan' => 'Judul', 'temuan_id' => Temuan::value('id'), 'uraian_ringkas_penyebab' => 'Uraian'];
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.temuan.update', [$lhp->id, $temuan->id]), [...$isian, 'nilai_temuan' => '750.000'])
+            ->assertSessionHasErrors('nilai_temuan');
+        $this->assertSame('600000.00', $temuan->refresh()->nilai_temuan);
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.temuan.update', [$lhp->id, $temuan->id]), [...$isian, 'nilai_temuan' => '600.000'])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->pengelola)
+            ->delete(route('lhp-inspektorat.temuan.destroy', [$lhp->id, $temuan->id]));
+        $this->assertDatabaseCount('lhp_inspektorat_penanggung_jawabs', 0);
     }
 
     public function test_verifikator_hanya_bisa_melihat(): void
