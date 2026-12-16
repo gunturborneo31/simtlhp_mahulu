@@ -10,13 +10,57 @@ const KONFIRMASI_HAPUS = 'Data ini sudah tersimpan dan akan dihapus permanen bes
 const formatAngka = (angka) => Number(angka || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 // "1.500.000,50" atau "1500000.50" → 1500000.5
-const bacaAngka = (teks) => {
+const bacaSatuAngka = (teks) => {
     const bersih = String(teks ?? '').trim();
     if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$|^-?\d+,\d+$/.test(bersih)) {
         return parseFloat(bersih.replace(/\./g, '').replace(',', '.')) || 0;
     }
     return parseFloat(bersih) || 0;
 };
+
+// Seperti rumus Excel: "1.000.000+500.000-250.000" → 1250000. Angka tunggal dibaca seperti biasa.
+const bacaAngka = (teks) => {
+    const suku = String(teks ?? '').replace(/\s+/g, '').match(/[+-]?[^+-]+/g) ?? [];
+    const total = suku.reduce((jumlah, bagian) => (bagian.startsWith('-')
+        ? jumlah - bacaSatuAngka(bagian.slice(1))
+        : jumlah + bacaSatuAngka(bagian.replace(/^\+/, ''))), 0);
+    return Math.round(total * 100) / 100;
+};
+
+// Isian nilai yang masih berupa penjumlahan (mengandung + atau - di tengah).
+const adaRumus = (teks) => /\d\s*[+-]\s*[\d.,]/.test(String(teks ?? ''));
+
+// Saat kursor keluar dari isian nilai: "1.000+500" diganti hasilnya "1.500" (rumus disimpan
+// di data-rumus agar tampil lagi saat isian diklik, seperti Excel), lalu kolom 12 & Jumlah dihitung ulang.
+// Pratinjau "= total" di bawah isian selama rumus sedang diketik.
+function pratinjauRumus(input) {
+    let pratinjau = input.nextElementSibling?.matches('[data-pratinjau-rumus]') ? input.nextElementSibling : null;
+    if (!adaRumus(input.value)) {
+        pratinjau?.remove();
+        return;
+    }
+    if (!pratinjau) {
+        pratinjau = Object.assign(document.createElement('div'), {
+            className: 'border-t border-dashed border-sky-200 bg-sky-50 px-1.5 py-0.5 text-right text-[11px] font-semibold text-sky-700',
+            title: 'Tekan Enter atau klik di luar kolom untuk memakai total ini',
+        });
+        pratinjau.dataset.pratinjauRumus = '';
+        input.after(pratinjau);
+    }
+    pratinjau.textContent = `= ${formatAngka(bacaAngka(input.value))}`;
+}
+
+function hitungRumus(input) {
+    if (!adaRumus(input.value)) {
+        pratinjauRumus(input);
+        return;
+    }
+    input.dataset.rumus = input.value.replace(/\s+/g, '');
+    input.value = formatAngka(bacaAngka(input.value));
+    input.dataset.hasilRumus = input.value;
+    pratinjauRumus(input);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+}
 
 function pilihanLhp() {
     return [...document.querySelectorAll('[name^="lhp["][name$="[nomor_lhp]"]')].map((input, urutan) => ({
@@ -186,6 +230,9 @@ async function imporFile(matriks) {
 
 // Ubah isian "temuan[..][..]" menjadi satu field JSON agar tidak terpotong max_input_vars.
 function kemasMatriks(form) {
+    // Rumus yang belum dihitung (mis. langsung tekan Enter) dihitung dulu sebelum dikirim.
+    form.querySelectorAll('[data-matriks-nilai]').forEach(hitungRumus);
+
     const temuan = {};
     form.querySelectorAll('[name^="temuan["]:not(:disabled)').forEach((input) => {
         const jalur = input.name.slice('temuan'.length).match(/\[([^\]]*)\]/g).map((bagian) => bagian.slice(1, -1));
@@ -243,8 +290,31 @@ export function pasangMatriksBpk() {
         if (event.target.matches('[name$="[nilai_rekomendasi]"], [name$="[nilai_sesuai]"], [name$="[jml_sesuai]"]')) {
             hitungBelumSesuai(event.target.closest('[data-matriks-rekomendasi]'));
         }
+        if (event.target.matches('[data-matriks-nilai]')) {
+            pratinjauRumus(event.target);
+        }
         if (event.target.matches('[data-matriks-nilai], [data-matriks-jml]')) {
             hitungJumlah(matriks);
+        }
+    });
+    // Enter pada isian nilai: hitung rumusnya (kolom 12 & Jumlah ikut), jangan kirim form.
+    form.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.target.matches('[data-matriks-nilai]')) {
+            event.preventDefault();
+            hitungRumus(event.target);
+        }
+    });
+    form.addEventListener('focusout', (event) => {
+        if (event.target.matches('[data-matriks-nilai]')) {
+            hitungRumus(event.target);
+        }
+    });
+    // Diklik lagi: tampilkan rumusnya (bila hasilnya belum diubah) agar bisa ditambah "+..." lagi.
+    form.addEventListener('focusin', (event) => {
+        const input = event.target;
+        if (input.matches('[data-matriks-nilai]') && input.dataset.rumus && input.value === input.dataset.hasilRumus) {
+            input.value = input.dataset.rumus;
+            pratinjauRumus(input);
         }
     });
     form.addEventListener('click', (event) => {
