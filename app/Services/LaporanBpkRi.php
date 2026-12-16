@@ -320,7 +320,7 @@ class LaporanBpkRi implements PenyusunLaporan
                     ->when($filter['objek_pemeriksaan'] ?? null, fn (Builder $q, $objek) => $q->whereHas('lhpBpkRi', fn (Builder $st) => $st->where('objek_pemeriksaan', $objek)));
             })
             ->when($filter['nama_sub_objek'] ?? null, fn (Builder $query, $nama) => $query->where('nama_sub_objek', $nama))
-            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')])])
+            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with('opd')])])
             ->orderBy('id')
             ->get();
 

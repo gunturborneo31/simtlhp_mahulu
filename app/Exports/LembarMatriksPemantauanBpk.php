@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\LhpBpkRiLhp;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
+use App\Models\Opd;
 use App\Services\LaporanBpkRi;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -49,7 +50,8 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
 
     protected function isi(): void
     {
-        $this->lebarKolom([8.83, 20.66, 8.83, 18.16, 25.33, 8.83, 17.16, 40, 8.83, 16.16, 8.83, 17.5, 8.83, 17.16, 8.83, 12.5, 20.66, 20.5]);
+        // Kolom 1–18 seperti acuan; kolom S tambahan: OPD Penanggung Jawab tiap rekomendasi.
+        $this->lebarKolom([8.83, 20.66, 8.83, 18.16, 25.33, 8.83, 17.16, 40, 8.83, 16.16, 8.83, 17.5, 8.83, 17.16, 8.83, 12.5, 20.66, 20.5, 28]);
         $this->judulLembar();
         $this->kepala();
         $akhir = $this->baris();
@@ -68,11 +70,16 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         $this->gabung('A2:S2', $laporan);
         $this->gaya('A1:S2', ['font' => 'Calibri', 'tebal' => true, 'h' => 'center', 'v' => 'bottom']);
         $this->gaya('R1', ['font' => 'Calibri', 'tebal' => true, 'v' => 'bottom']);
+
+        if ($opd = Opd::find($this->filter['opd_id'] ?? null)) {
+            $this->gabung('A3:S3', 'OPD Penanggung Jawab: '.$opd->nama);
+            $this->gaya('A3:S3', ['font' => 'Calibri', 'tebal' => true, 'h' => 'center', 'v' => 'bottom']);
+        }
     }
 
     private function kepala(): void
     {
-        $this->gaya('A5:R8', ['font' => 'Calibri', 'ukuran' => 8, 'tebal' => true, 'warna' => 'FFFFFF', 'h' => 'center', 'bungkus' => true, 'garis' => true]);
+        $this->gaya('A5:S8', ['font' => 'Calibri', 'ukuran' => 8, 'tebal' => true, 'warna' => 'FFFFFF', 'h' => 'center', 'bungkus' => true, 'garis' => true]);
 
         $this->gabung('A5:A7', 'No');
         $this->gabung('B5:D6', 'Temuan Pemeriksaan');
@@ -81,6 +88,7 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         $this->gabung('I5:P5', 'Hasil Pemantauan Tindak Lanjut');
         $this->gabung('Q5:Q7', 'Kesimpulan');
         $this->gabung('R5:R7', 'Nilai Penyerahan aset atau penyetoran uang ke kas negara/daerah');
+        $this->gabung('S5:S7', 'OPD Penanggung Jawab');
 
         foreach (self::LABEL_STATUS as $urutan => $label) {
             $this->gabung($this->kolom(9 + $urutan * 2).'6:'.$this->kolom(10 + $urutan * 2).'6', $label);
@@ -108,8 +116,8 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         $temuans = $this->isi['temuans'] ?? collect();
 
         if ($temuans->isEmpty()) {
-            $this->gabung("A{$baris}:R{$baris}", '--- Belum Ada Data ---');
-            $this->gaya("A{$baris}:R{$baris}", ['h' => 'center', 'garis' => true]);
+            $this->gabung("A{$baris}:S{$baris}", '--- Belum Ada Data ---');
+            $this->gaya("A{$baris}:S{$baris}", ['h' => 'center', 'garis' => true]);
 
             return $baris;
         }
@@ -135,7 +143,7 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
                 }
                 $tinggi[$baris] = max(15, ...array_map(
                     fn (array $kolom): float => $this->tinggiBungkus($kolom[0], $kolom[1]),
-                    [[$rekomendasi?->uraian_rekomendasi, 25.33], [$rekomendasi?->tindak_lanjut, 40], [$rekomendasi?->kesimpulan, 20.66]],
+                    [[$rekomendasi?->uraian_rekomendasi, 25.33], [$rekomendasi?->tindak_lanjut, 40], [$rekomendasi?->kesimpulan, 20.66], [$this->namaOpd($rekomendasi), 28]],
                 ));
                 $baris++;
             }
@@ -152,7 +160,8 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         }
 
         $akhir = $baris - 1;
-        $this->gaya('A'.self::BARIS_DATA.":R{$akhir}", ['h' => 'left', 'bungkus' => true, 'garis' => true]);
+        $this->gaya('A'.self::BARIS_DATA.":S{$akhir}", ['h' => 'left', 'bungkus' => true, 'garis' => true]);
+        $this->gaya('S'.self::BARIS_DATA.":S{$akhir}", ['h' => 'left', 'v' => 'top', 'bungkus' => true, 'garis' => true]);
         $this->gaya('H'.self::BARIS_DATA.":H{$akhir}", ['h' => 'left', 'v' => 'top', 'bungkus' => true, 'garis' => true]);
         $this->gaya('Q'.self::BARIS_DATA.":Q{$akhir}", ['h' => 'left', 'v' => 'top', 'bungkus' => true, 'garis' => true]);
         foreach ($this->grupD as [$awalGrup, $akhirGrup]) {
@@ -188,6 +197,19 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         if ((float) $rekomendasi->nilai_penyetoran) {
             $this->tulis("R{$baris}", (float) $rekomendasi->nilai_penyetoran);
         }
+        $this->tulis("S{$baris}", $this->namaOpd($rekomendasi));
+    }
+
+    /**
+     * OPD rekomendasi, atau OPD LHP bila rekomendasi belum diberi OPD.
+     */
+    private function namaOpd(?LhpBpkRiTemuanRekomendasi $rekomendasi): ?string
+    {
+        if (! $rekomendasi) {
+            return null;
+        }
+
+        return $rekomendasi->opd?->nama ?? $this->isi['lhp']?->opd?->nama;
     }
 
     private function jumlah(int $akhir): void
@@ -202,13 +224,13 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
             $this->rumus("{$kolom}{$baris}", "SUM({$kolom}{$awal}:{$kolom}{$akhir})");
         }
 
-        $this->gaya("A{$baris}:R{$baris}", ['h' => 'left', 'bungkus' => true, 'garis' => true]);
+        $this->gaya("A{$baris}:S{$baris}", ['h' => 'left', 'bungkus' => true, 'garis' => true]);
         $this->sheet->getStyle("D{$baris}")->getNumberFormat()->setFormatCode(self::RUPIAH);
         $this->sheet->getStyle("G{$baris}")->getNumberFormat()->setFormatCode(self::RUPIAH);
         foreach (['J', 'L', 'N', 'P', 'R'] as $kolom) {
             $this->sheet->getStyle("{$kolom}{$baris}")->getNumberFormat()->setFormatCode(self::ANGKA_DESIMAL);
         }
-        $this->sheet->getStyle("A{$baris}:R{$baris}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $this->sheet->getStyle("A{$baris}:S{$baris}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
     }
 
     /**

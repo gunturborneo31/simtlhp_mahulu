@@ -299,6 +299,15 @@ class LaporanBpkRiTest extends TestCase
         $this->assertStringContainsString('uraian 3', $milikLhp);
         $this->assertStringNotContainsString('uraian 2', $milikLhp);
 
+        // Nama OPD: kolom S per rekomendasi, dan baris 3 bila satu OPD dipilih.
+        $lembarSemua = $isi(['tahun' => 2023]);
+        $this->assertSame('OPD Penanggung Jawab', $lembarSemua[4][18]);
+        $this->assertNull($lembarSemua[2][0]);
+        $this->assertEqualsCanonicalizing([$opdLhp->nama, $opdLain->nama, $opdLhp->nama], array_values(array_filter(array_column(array_slice($lembarSemua, 8, 3), 18))));
+        $lembarLain = $isi(['tahun' => 2023, 'opd_id' => $opdLain->id]);
+        $this->assertSame('OPD Penanggung Jawab: DINAS UJI OPD LAIN', $lembarLain[2][0]);
+        $this->assertSame('DINAS UJI OPD LAIN', $lembarLain[8][18]);
+
         $milikLain = $teks($isi(['tahun' => 2023, 'opd_id' => $opdLain->id]));
         $this->assertStringContainsString('uraian 2', $milikLain);
         $this->assertStringNotContainsString('uraian 1', $milikLain);
