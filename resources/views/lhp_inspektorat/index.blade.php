@@ -96,13 +96,7 @@
                                                     <td class="px-2 py-1.5">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
                                                     <td class="px-2 py-1.5">{{ $rekomendasi->jenisKerugian?->name }}</td>
                                                     <td class="px-2 py-1.5">
-                                                        @if ($rekomendasi->dokumen_path)
-                                                            <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}"
-                                                                class="inline-flex items-center gap-1 rounded border border-cyan-400 px-2 py-0.5 text-cyan-600 hover:bg-cyan-50">
-                                                                <svg class="size-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
-                                                                Download
-                                                            </a>
-                                                        @endif
+                                                        @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $rekomendasi->berkasDokumen])
                                                     </td>
                                                     <td class="px-2 py-1.5">
                                                         <a href="{{ route('lhp-inspektorat.tpgr.index', $rekomendasi->id) }}" title="{{ $rekomendasi->tpgrs->count() }} Data TPGR"

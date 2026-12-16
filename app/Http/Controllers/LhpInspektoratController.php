@@ -8,6 +8,7 @@ use App\Models\JenisKerugian;
 use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratPenanggungJawab;
 use App\Models\LhpInspektoratRekomendasi;
 use App\Models\LhpInspektoratTemuan;
 use App\Models\LhpSubmission;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -30,7 +33,7 @@ class LhpInspektoratController extends Controller
 {
     public function index(Request $request): View
     {
-        $lhps = LhpInspektorat::with(['jenisPengawasan', 'opd', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian', 'temuans.rekomendasis.tpgrs'])
+        $lhps = LhpInspektorat::with(['jenisPengawasan', 'opd', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian', 'temuans.rekomendasis.tpgrs', 'temuans.rekomendasis.berkasDokumen'])
             ->where('tahun_pemeriksaan', $this->tahunAktif($request))
             ->latest('id')
             ->get();
@@ -89,7 +92,7 @@ class LhpInspektoratController extends Controller
 
     public function show(int $id): View
     {
-        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])
+        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian', 'temuans.rekomendasis.berkasDokumen'])
             ->findOrFail($id);
 
         return view('lhp_inspektorat.show', ['lhp' => $lhp]);
@@ -102,7 +105,7 @@ class LhpInspektoratController extends Controller
     public function edit(int $id): View
     {
         $lhp = $this->lhpYangBisaDiubah($id);
-        $lhp->load(['berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.rekomendasis']);
+        $lhp->load(['berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.rekomendasis.berkasDokumen']);
 
         return view('lhp_inspektorat.form', ['lhp' => $lhp, ...$this->formOptions($lhp)]);
     }
@@ -158,6 +161,8 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
 
         Storage::delete($lhp->rekomendasis()->whereNotNull('dokumen_path')->pluck('dokumen_path')->all());
+        $this->hapusDokumen(Document::where('documentable_type', (new LhpInspektoratRekomendasi)->getMorphClass())
+            ->whereIn('documentable_id', $lhp->rekomendasis()->select('lhp_inspektorat_rekomendasis.id')));
         $this->hapusDokumen($lhp->documents());
         $this->hapusDokumen(Document::where('documentable_type', (new LhpInspektoratTemuan)->getMorphClass())
             ->whereIn('documentable_id', $lhp->temuans()->select('id')));
@@ -258,7 +263,7 @@ class LhpInspektoratController extends Controller
      */
     public function temuan(int $id): View
     {
-        $lhp = LhpInspektorat::with(['opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])->findOrFail($id);
+        $lhp = LhpInspektorat::with(['opd', 'berkasTlhp', 'temuans.berkasTlhp', 'temuans.penanggungJawabs', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian', 'temuans.rekomendasis.berkasDokumen'])->findOrFail($id);
 
         abort_unless($this->bisaDiubah($lhp), 403);
 
@@ -296,7 +301,12 @@ class LhpInspektoratController extends Controller
             ]);
         }
 
-        $temuan->update($this->isianTemuan($data));
+        $isian = $this->isianTemuan($data);
+        if ($temuan->penanggungJawabs()->exists()) {
+            $isian = [...$isian, ...$this->rekapNominalPenanggungJawab($temuan)];
+        }
+
+        $temuan->update($isian);
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -320,7 +330,7 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
         $temuan = $lhp->temuans()->findOrFail($temuanId);
 
-        $data = $request->validate($this->rekomendasiRules());
+        $data = $request->validate($this->rekomendasiRules(), [], ['dokumen.*' => 'Dokumen']);
 
         $this->simpanRekomendasi($temuan, $data, $request->file('dokumen'), $request->user()->id);
         $lhp->hitungUlangRekap();
@@ -334,9 +344,9 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
         $baris = $lhp->rekomendasis()->findOrFail($rekomendasiId);
 
-        $data = $request->validate($this->rekomendasiRules());
+        $data = $request->validate($this->rekomendasiRules(), [], ['dokumen.*' => 'Dokumen']);
 
-        $this->ubahRekomendasi($baris, $data, $request->file('dokumen'));
+        $this->ubahRekomendasi($baris, $data, $request->file('dokumen'), $request->user()->id);
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -398,7 +408,7 @@ class LhpInspektoratController extends Controller
     public function tlhpDestroy(int $id, int $dokumenId): RedirectResponse
     {
         $lhp = $this->lhpYangBisaDiubah($id);
-        $berkas = $this->berkasTlhpMilikLhp($lhp)->findOrFail($dokumenId);
+        $berkas = $this->berkasMilikLhp($lhp)->findOrFail($dokumenId);
 
         Storage::delete($berkas->file_path);
         $berkas->delete();
@@ -409,8 +419,11 @@ class LhpInspektoratController extends Controller
 
     public function tlhpUnduh(int $dokumenId): StreamedResponse
     {
-        $berkas = Document::where('document_type', Document::JENIS_TLHP)
-            ->whereIn('documentable_type', [(new LhpInspektorat)->getMorphClass(), (new LhpInspektoratTemuan)->getMorphClass()])
+        $berkas = Document::where(fn (Builder $query) => $query
+            ->where(fn (Builder $tlhp) => $tlhp->where('document_type', Document::JENIS_TLHP)
+                ->whereIn('documentable_type', [(new LhpInspektorat)->getMorphClass(), (new LhpInspektoratTemuan)->getMorphClass()]))
+            ->orWhere(fn (Builder $rekomendasi) => $rekomendasi->where('document_type', Document::JENIS_REKOMENDASI)
+                ->where('documentable_type', (new LhpInspektoratRekomendasi)->getMorphClass())))
             ->findOrFail($dokumenId);
 
         abort_unless(Storage::exists($berkas->file_path), 404);
@@ -422,9 +435,16 @@ class LhpInspektoratController extends Controller
     {
         $baris = LhpInspektoratRekomendasi::findOrFail($rekomendasiId);
 
-        abort_unless($baris->dokumen_path && Storage::exists($baris->dokumen_path), 404);
+        if ($baris->dokumen_path) {
+            abort_unless(Storage::exists($baris->dokumen_path), 404);
 
-        return Storage::download($baris->dokumen_path);
+            return Storage::download($baris->dokumen_path);
+        }
+
+        $berkas = $baris->berkasDokumen()->firstOrFail();
+        abort_unless(Storage::exists($berkas->file_path), 404);
+
+        return Storage::download($berkas->file_path, $berkas->file_name);
     }
 
     private function tahunAktif(Request $request): int
@@ -557,7 +577,8 @@ class LhpInspektoratController extends Controller
     }
 
     /**
-     * Mengganti daftar penanggung jawab temuan dengan isian form.
+     * Mengganti daftar penanggung jawab temuan dengan isian form. Bila daftarnya diisi,
+     * nominal tindak lanjut temuan diambil dari total kolom penanggung jawab (lihat KOLOM_REKAP_TEMUAN).
      *
      * Nilai selesai/setoran yang dikosongkan berarti Rp 0; nilai belum = nilai temuan - nilai selesai/setoran.
      *
@@ -577,6 +598,23 @@ class LhpInspektoratController extends Controller
                 'nilai_belum' => ($this->dalamSen($baris['nilai_temuan']) - $this->dalamSen($nilaiSelesai)) / 100,
             ]);
         }
+
+        if ($daftar !== []) {
+            $temuan->update($this->rekapNominalPenanggungJawab($temuan));
+        }
+    }
+
+    /**
+     * Nominal tindak lanjut temuan yang memiliki penanggung jawab, dari total kolom penanggung jawab:
+     * Selesai = total Nilai Temuan, Dalam Proses = total Nilai Selesai/Setoran, Belum = total Nilai Belum.
+     *
+     * @return array<string, float>
+     */
+    private function rekapNominalPenanggungJawab(LhpInspektoratTemuan $temuan): array
+    {
+        return collect(LhpInspektoratPenanggungJawab::KOLOM_REKAP_TEMUAN)
+            ->map(fn (string $kolomPenanggungJawab) => $this->dalamSen($temuan->penanggungJawabs()->sum($kolomPenanggungJawab)) / 100)
+            ->all();
     }
 
     private function dalamSen(mixed $angka): int
@@ -666,18 +704,22 @@ class LhpInspektoratController extends Controller
     }
 
     /**
-     * Berkas "Upload LHP" milik LHP ini dan berkas "Upload TLHP" milik temuan-temuannya.
+     * Berkas "Upload LHP" milik LHP ini, "Upload TLHP" milik temuan-temuannya, dan "Upload dokumen" milik rekomendasinya.
      *
      * @return Builder<Document>
      */
-    private function berkasTlhpMilikLhp(LhpInspektorat $lhp): Builder
+    private function berkasMilikLhp(LhpInspektorat $lhp): Builder
     {
-        return Document::where('document_type', Document::JENIS_TLHP)
-            ->where(function (Builder $query) use ($lhp): void {
-                $query->where(fn (Builder $milikLhp) => $milikLhp->where('documentable_type', $lhp->getMorphClass())->where('documentable_id', $lhp->id))
-                    ->orWhere(fn (Builder $milikTemuan) => $milikTemuan->where('documentable_type', (new LhpInspektoratTemuan)->getMorphClass())
-                        ->whereIn('documentable_id', $lhp->temuans()->select('id')));
-            });
+        return Document::where(function (Builder $query) use ($lhp): void {
+            $query->where(fn (Builder $milikLhp) => $milikLhp->where('document_type', Document::JENIS_TLHP)
+                ->where('documentable_type', $lhp->getMorphClass())->where('documentable_id', $lhp->id))
+                ->orWhere(fn (Builder $milikTemuan) => $milikTemuan->where('document_type', Document::JENIS_TLHP)
+                    ->where('documentable_type', (new LhpInspektoratTemuan)->getMorphClass())
+                    ->whereIn('documentable_id', $lhp->temuans()->select('id')))
+                ->orWhere(fn (Builder $milikRekomendasi) => $milikRekomendasi->where('document_type', Document::JENIS_REKOMENDASI)
+                    ->where('documentable_type', (new LhpInspektoratRekomendasi)->getMorphClass())
+                    ->whereIn('documentable_id', $lhp->rekomendasis()->select('lhp_inspektorat_rekomendasis.id')));
+        });
     }
 
     /**
@@ -729,6 +771,7 @@ class LhpInspektoratController extends Controller
             'temuan.*.rekomendasi.*.jenis_status_id' => 'Kategori',
             'temuan.*.rekomendasi.*.jenis_kerugian_id' => 'Jenis Kerugian',
             'temuan.*.rekomendasi.*.dokumen' => 'Dokumen',
+            'temuan.*.rekomendasi.*.dokumen.*' => 'Dokumen',
         ];
     }
 
@@ -756,7 +799,8 @@ class LhpInspektoratController extends Controller
             "{$prefix}rekomendasi_id" => ['required', 'exists:rekomendasis,id'],
             "{$prefix}jenis_status_id" => ['required', 'exists:jenis_statuses,id'],
             "{$prefix}jenis_kerugian_id" => ['required', 'exists:jenis_kerugians,id'],
-            "{$prefix}dokumen" => ['nullable', 'file', 'max:'.LhpInspektoratRekomendasi::batasDokumenKb(), 'mimes:'.implode(',', LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)],
+            "{$prefix}dokumen" => ['nullable', 'array'],
+            "{$prefix}dokumen.*" => ['file', 'max:'.LhpInspektoratRekomendasi::batasDokumenKb(), 'mimes:'.implode(',', LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)],
         ];
     }
 
@@ -797,16 +841,37 @@ class LhpInspektoratController extends Controller
      */
     private function simpanRekomendasi(LhpInspektoratTemuan $temuan, array $data, mixed $dokumen, int $userId): void
     {
-        $temuan->rekomendasis()->create([
+        $baris = $temuan->rekomendasis()->create([
             'lhp_inspektorat_id' => $temuan->lhp_inspektorat_id,
             'uraian_rekomendasi' => $data['uraian_rekomendasi'],
             'dokumen_bahan_tl' => $data['dokumen_bahan_tl'] ?? null,
             'rekomendasi_id' => $data['rekomendasi_id'],
             'jenis_status_id' => $data['jenis_status_id'],
             'jenis_kerugian_id' => $data['jenis_kerugian_id'],
-            'dokumen_path' => $dokumen?->store('lhp-dokumen'),
             'created_by' => $userId,
         ]);
+
+        $this->simpanDokumenRekomendasi($baris, $dokumen, $userId);
+    }
+
+    /**
+     * Menambah berkas "Upload dokumen" rekomendasi (satu file atau beberapa sekaligus).
+     *
+     * @param  UploadedFile|array<int, UploadedFile>|null  $dokumen
+     */
+    private function simpanDokumenRekomendasi(LhpInspektoratRekomendasi $baris, mixed $dokumen, int $userId): void
+    {
+        foreach (array_filter(Arr::wrap($dokumen)) as $file) {
+            $baris->documents()->create([
+                'document_type' => Document::JENIS_REKOMENDASI,
+                'file_name' => $file->getClientOriginalName(),
+                'file_path' => $file->store('lhp-dokumen'),
+                'mime_type' => $file->getClientMimeType(),
+                'file_size' => $file->getSize(),
+                'disk' => 'local',
+                'created_by' => $userId,
+            ]);
+        }
     }
 
     /**
@@ -820,7 +885,7 @@ class LhpInspektoratController extends Controller
 
         $idBerkasDihapus = array_map('intval', $data['hapus_berkas'] ?? []);
         if ($idBerkasDihapus !== []) {
-            $this->hapusDokumen($this->berkasTlhpMilikLhp($lhp)->whereIn('id', $idBerkasDihapus));
+            $this->hapusDokumen($this->berkasMilikLhp($lhp)->whereIn('id', $idBerkasDihapus));
         }
         $this->simpanBerkasTlhp($lhp, $request);
 
@@ -848,7 +913,7 @@ class LhpInspektoratController extends Controller
 
                 $baris === null
                     ? $this->simpanRekomendasi($temuan, $rekomendasi, $dokumen, $userId)
-                    : $this->ubahRekomendasi($baris, $rekomendasi, $dokumen);
+                    : $this->ubahRekomendasi($baris, $rekomendasi, $dokumen, $userId);
             }
 
             $this->simpanBerkasTlhp($temuan, $request, "temuan.$kunci.tlhp");
@@ -858,30 +923,22 @@ class LhpInspektoratController extends Controller
     }
 
     /**
-     * Mengubah satu rekomendasi; dokumen lama diganti bila ada file baru.
+     * Mengubah satu rekomendasi; file yang dipilih ditambahkan ke dokumen yang sudah ada.
      *
      * @param  array<string, mixed>  $data
+     * @param  UploadedFile|array<int, UploadedFile>|null  $dokumen
      */
-    private function ubahRekomendasi(LhpInspektoratRekomendasi $baris, array $data, mixed $dokumen): void
+    private function ubahRekomendasi(LhpInspektoratRekomendasi $baris, array $data, mixed $dokumen, int $userId): void
     {
         $isian = collect($data)->only(['uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id'])->all();
         $isian['dokumen_bahan_tl'] ??= null;
-        $dokumenLama = null;
-
-        if ($dokumen) {
-            $dokumenLama = $baris->dokumen_path;
-            $isian['dokumen_path'] = $dokumen->store('lhp-dokumen');
-        }
 
         $baris->update($isian);
-
-        if ($dokumenLama) {
-            Storage::delete($dokumenLama);
-        }
+        $this->simpanDokumenRekomendasi($baris, $dokumen, $userId);
     }
 
     /**
-     * Menghapus rekomendasi beserta file dokumennya (TPGR ikut terhapus lewat foreign key).
+     * Menghapus rekomendasi beserta semua file dokumennya (TPGR ikut terhapus lewat foreign key).
      */
     private function hapusRekomendasi(LhpInspektoratRekomendasi $baris): void
     {
@@ -889,6 +946,7 @@ class LhpInspektoratController extends Controller
             Storage::delete($baris->dokumen_path);
         }
 
+        $this->hapusDokumen($baris->documents());
         $baris->delete();
     }
 
@@ -897,7 +955,7 @@ class LhpInspektoratController extends Controller
      */
     private function hapusTemuan(LhpInspektoratTemuan $temuan): void
     {
-        Storage::delete($temuan->rekomendasis()->whereNotNull('dokumen_path')->pluck('dokumen_path')->all());
+        $temuan->rekomendasis()->get()->each(fn (LhpInspektoratRekomendasi $baris) => $this->hapusRekomendasi($baris));
         $this->hapusDokumen($temuan->documents());
         $temuan->delete();
     }

@@ -169,9 +169,7 @@
                                 <div>
                                     <label class="{{ $labelKecil }}">Dokumen</label>
                                     @include('lhp_inspektorat.partials.input-dokumen', ['name' => 'dokumen'])
-                                    @if ($rekomendasi->dokumen_path)
-                                        <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}" class="text-xs text-cyan-600 hover:underline">Download dokumen saat ini</a>
-                                    @endif
+                                    @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $rekomendasi->berkasDokumen, 'mode' => 'hapus'])
                                 </div>
                                 <div class="flex items-end gap-1.5">
                                     <button type="submit" title="Simpan"

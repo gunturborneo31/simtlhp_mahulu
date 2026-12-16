@@ -25,6 +25,18 @@ class LhpInspektoratPenanggungJawab extends Model
 
     public const KOLOM_OTOMATIS = 'nilai_belum';
 
+    /**
+     * Nominal tindak lanjut temuan yang diambil dari total kolom penanggung jawab
+     * (kolom temuan => kolom penanggung jawab) bila temuan memiliki penanggung jawab.
+     *
+     * @var array<string, string>
+     */
+    public const KOLOM_REKAP_TEMUAN = [
+        'nilai_selesai' => 'nilai_temuan',
+        'nilai_dalam_proses' => 'nilai_selesai',
+        'nilai_belum_ditindaklanjuti' => 'nilai_belum',
+    ];
+
     protected $fillable = [
         'lhp_inspektorat_temuan_id',
         'nama',

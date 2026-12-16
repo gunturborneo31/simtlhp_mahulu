@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\UploadedFile;
 
 class LhpInspektoratRekomendasi extends Model
@@ -71,6 +72,19 @@ class LhpInspektoratRekomendasi extends Model
         'dokumen_path',
         'created_by',
     ];
+
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable');
+    }
+
+    /**
+     * Berkas "Upload dokumen" rekomendasi ini (boleh lebih dari satu), urut sesuai unggahan.
+     */
+    public function berkasDokumen(): MorphMany
+    {
+        return $this->documents()->where('document_type', Document::JENIS_REKOMENDASI)->orderBy('id');
+    }
 
     public function lhpInspektorat(): BelongsTo
     {

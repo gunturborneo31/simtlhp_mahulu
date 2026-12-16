@@ -5,12 +5,12 @@
     $isFirst: baris pertama memakai tombol tambah, baris lain tombol hapus
     $namaAwal: awalan nama input (default "rekomendasi"; mis. "temuan[0][rekomendasi]")
     $row['id']: diisi bila baris ini rekomendasi yang sudah tersimpan (form Edit LHP)
-    $rekomendasiBerdokumen: daftar id rekomendasi yang sudah punya dokumen (form Edit LHP)
+    $dokumenRekomendasi: koleksi berkas "Upload dokumen" per id rekomendasi tersimpan (form Edit LHP)
 --}}
 @php
     $namaAwal ??= 'rekomendasi';
     $idRekomendasi = $row['id'] ?? null;
-    $adaDokumen = $idRekomendasi && in_array((int) $idRekomendasi, $rekomendasiBerdokumen ?? [], true);
+    $berkasTersimpan = $idRekomendasi ? (($dokumenRekomendasi ?? collect())->get((int) $idRekomendasi) ?? collect()) : collect();
 @endphp
 <tr data-repeater-row>
     <td class="px-3 py-2">
@@ -46,9 +46,9 @@
     </td>
     <td class="px-3 py-2">
         @include('lhp_inspektorat.partials.input-dokumen', ['name' => "{$namaAwal}[{$index}][dokumen]"])
-        @if ($adaDokumen)
-            <a href="{{ route('lhp-inspektorat.dokumen', $idRekomendasi) }}" class="text-xs text-cyan-600 hover:underline">Download dokumen saat ini</a>
-            <p class="text-[11px] text-slate-500">Pilih file baru untuk mengganti.</p>
+        @if ($berkasTersimpan->isNotEmpty())
+            @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $berkasTersimpan, 'mode' => 'centang'])
+            <p class="mt-1 text-[11px] text-slate-500">File baru ditambahkan; centang Hapus untuk membuang file.</p>
         @endif
     </td>
     <td class="px-3 py-2">

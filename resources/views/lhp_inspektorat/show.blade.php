@@ -135,10 +135,7 @@
                                     <td class="px-3 py-2">{{ $rekomendasi->jenisKerugian?->name }}</td>
                                     <td class="px-3 py-2 whitespace-pre-line">{{ $rekomendasi->dokumen_bahan_tl ?: '-' }}</td>
                                     <td class="px-3 py-2">
-                                        @if ($rekomendasi->dokumen_path)
-                                            <a href="{{ route('lhp-inspektorat.dokumen', $rekomendasi->id) }}"
-                                                class="text-cyan-600 hover:underline">Download</a>
-                                        @endif
+                                        @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $rekomendasi->berkasDokumen])
                                     </td>
                                 </tr>
                             @empty

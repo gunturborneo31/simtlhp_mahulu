@@ -126,7 +126,7 @@
             @php
                 if ($isEdit) {
                     $temuanTersimpan = $lhp->temuans->keyBy('id');
-                    $rekomendasiBerdokumen = $lhp->temuans->flatMap->rekomendasis->whereNotNull('dokumen_path')->pluck('id')->map(fn ($id) => (int) $id)->all();
+                    $dokumenRekomendasi = $lhp->temuans->flatMap->rekomendasis->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
                     $isianTersimpan = $lhp->temuans->map(fn ($temuan) => [
                         'id' => $temuan->id,
                         'penanggung_jawab' => $temuan->penanggungJawabs
@@ -139,7 +139,7 @@
                     $daftarTemuan = old('temuan', $isianTersimpan);
                 } else {
                     $temuanTersimpan = collect();
-                    $rekomendasiBerdokumen = [];
+                    $dokumenRekomendasi = collect();
                     $daftarTemuan = old('temuan', []);
                 }
                 $daftarTemuan = $daftarTemuan === [] ? [['rekomendasi' => [[]]]] : $daftarTemuan;

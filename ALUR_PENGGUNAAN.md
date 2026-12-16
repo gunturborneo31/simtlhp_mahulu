@@ -166,11 +166,12 @@ LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
 4. Di kotak **Temuan 1**, isi Judul Temuan, Kode Temuan, Nilai Temuan, dan Uraian Ringkas Penyebab.
    - Di bagian paling bawah kotak temuan ada kotak **Penanggung Jawab** (boleh dikosongkan). Klik **+ Penanggung Jawab** untuk menambah baris, lalu isi **Nama**, **Nilai Temuan**, dan **Nilai Selesai/Setoran** (Rp) setiap penanggung jawab. Nilai Selesai/Setoran boleh dikosongkan (dianggap Rp 0) dan tidak boleh melebihi Nilai Temuan-nya. **Nilai Belum terisi otomatis** = Nilai Temuan − Nilai Selesai/Setoran. Klik **Hapus** untuk membuang baris.
    - Baris **Total** menjumlah otomatis ketiga kolom nilai. Di bawahnya tertulis **Sesuai** (hijau) bila total Nilai Temuan penanggung jawab sama dengan Nilai Temuan temuan, atau **Belum sesuai** (merah) beserta kekurangan/kelebihannya.
+   - Bila daftar diisi, nominal tindak lanjut temuan terisi otomatis (tidak bisa diketik) dari total penanggung jawab: **Jumlah Nominal Selesai** = total Nilai Temuan, **Jumlah Nominal Dalam Proses** = total Nilai Selesai/Setoran, dan **Jumlah Nominal Belum Ditindaklanjuti** = total Nilai Belum. Bila semua baris penanggung jawab dihapus, ketiga kolom itu kembali diisi manual.
    - Bila daftar diisi, total Nilai Temuan-nya **wajib sama dengan Nilai Temuan temuan**; form tidak bisa disimpan sebelum sesuai. Daftar ini juga bisa diubah lewat **Edit LHP** dan tampil di halaman **Detail** setiap temuan.
 5. Di tabel **Rekomendasi** di dalam kotak temuan tersebut, isi minimal satu baris:
    - Uraian Rekomendasi, Kode Rekomendasi, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
    - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).
-   - **Upload dokumen** pendukung bila ada.
+   - **Upload dokumen** pendukung bila ada. Bisa memilih **beberapa file sekaligus** (tahan Ctrl di Windows atau Cmd di Mac); maksimal ukuran berlaku per file.
    - Klik **+** untuk menambah baris dan ikon hapus untuk membuang baris.
 6. Masih di kotak temuan yang sama, kotak **Upload TLHP Temuan** dipakai untuk mengunggah file tindak lanjut **khusus temuan itu**. Caranya sama dengan Upload LHP: pilih beberapa file sekaligus, isi keterangan, dan klik **+** untuk baris dengan keterangan berbeda. Boleh dikosongkan.
 7. Di bagian bawah **setiap kotak temuan**, kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori rekomendasi temuan itu. Kolom ini tidak perlu diketik.
@@ -213,7 +214,7 @@ Di daftar LHP, klik **Edit**. Tampilannya **sama dengan form Tambah LHP** dan se
 - Data utama LHP, **Upload LHP**, lalu setiap **Temuan** beserta rekomendasi, **Upload TLHP Temuan**, rekap, dan nominalnya, serta kotak **Akumulasi Temuan**.
 - Ubah isian mana saja lalu klik **Simpan** sekali untuk menyimpan semuanya.
 - **+ Temuan** dan **+ Rekomendasi** menambah data baru. **Hapus Temuan Ini** dan tombol **×** pada rekomendasi membuang data. Untuk data yang sudah tersimpan, muncul konfirmasi dulu, dan data **baru benar-benar terhapus saat Simpan**. Menghapus rekomendasi ikut menghapus dokumen dan TPGR-nya.
-- File yang sudah tersimpan tampil di tabel. Centang **Hapus** untuk membuangnya saat Simpan. Untuk dokumen rekomendasi, pilih file baru bila ingin mengganti.
+- File yang sudah tersimpan tampil di tabel. Centang **Hapus** untuk membuangnya saat Simpan. Dokumen rekomendasi juga bisa lebih dari satu: file yang dipilih **ditambahkan** ke dokumen yang sudah ada, dan centang **Hapus** di samping dokumen lama untuk membuangnya. Di halaman Kelola, dokumen rekomendasi dihapus lewat tombol **Hapus** di sampingnya.
 - Setiap temuan wajib memiliki minimal satu rekomendasi. Bila ada isian yang salah, perubahan Anda tetap ada di form (kecuali file yang dipilih) dan tidak ada data yang tersimpan sebagian.
 
 ### 5.4 Ajukan LHP (**Pengelola Data**)
