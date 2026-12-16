@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\UploadedFile;
+
+class LhpInspektoratRekomendasi extends Model
+{
+    /** Ekstensi dokumen rekomendasi yang boleh diunggah. */
+    public const EKSTENSI_DOKUMEN = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'];
+
+    /** Batas ukuran dokumen yang diinginkan aplikasi (KB). */
+    public const BATAS_DOKUMEN_KB = 5120;
+
+    protected $table = 'lhp_inspektorat_rekomendasis';
+
+    /**
+     * Batas ukuran dokumen yang benar-benar bisa diterima server (KB): yang terkecil
+     * antara batas aplikasi dan upload_max_filesize / post_max_size PHP.
+     */
+    public static function batasDokumenKb(): int
+    {
+        $batasPhp = array_filter([
+            UploadedFile::getMaxFilesize(),
+            self::keByte((string) ini_get('post_max_size')),
+        ]);
+
+        return (int) min(self::BATAS_DOKUMEN_KB, ...array_map(fn (int|float $byte): int => (int) floor($byte / 1024), $batasPhp));
+    }
+
+    /**
+     * Batas ukuran dokumen untuk ditampilkan, mis. "5 MB" atau "1,5 MB".
+     */
+    public static function batasDokumenTeks(): string
+    {
+        return rtrim(rtrim(number_format(self::batasDokumenKb() / 1024, 1, ',', '.'), '0'), ',').' MB';
+    }
+
+    /**
+     * Pesan saat kiriman form melebihi batas server (ditampilkan di layout lewat ?kiriman=terlalu-besar).
+     */
+    public static function pesanKirimanTerlaluBesar(): string
+    {
+        return 'Ukuran berkas yang dikirim terlalu besar. Maksimal '.self::batasDokumenTeks()
+            .' per pengiriman; silakan pilih berkas yang lebih kecil lalu isi ulang form.';
+    }
+
+    private static function keByte(string $nilai): int
+    {
+        $angka = (int) $nilai;
+
+        return match (strtolower(substr(trim($nilai), -1))) {
+            'g' => $angka * 1024 ** 3,
+            'm' => $angka * 1024 ** 2,
+            'k' => $angka * 1024,
+            default => $angka,
+        };
+    }
+
+    protected $fillable = [
+        'lhp_inspektorat_id',
+        'uraian_rekomendasi',
+        'dokumen_bahan_tl',
+        'rekomendasi_id',
+        'jenis_status_id',
+        'jenis_kerugian_id',
+        'dokumen_path',
+        'created_by',
+    ];
+
+    public function lhpInspektorat(): BelongsTo
+    {
+        return $this->belongsTo(LhpInspektorat::class);
+    }
+
+    public function rekomendasi(): BelongsTo
+    {
+        return $this->belongsTo(Rekomendasi::class);
+    }
+
+    /**
+     * Kolom "Kategori" pada form (kode Jenis Status: S/DP/B/TDDAS).
+     */
+    public function jenisStatus(): BelongsTo
+    {
+        return $this->belongsTo(JenisStatus::class);
+    }
+
+    public function jenisKerugian(): BelongsTo
+    {
+        return $this->belongsTo(JenisKerugian::class);
+    }
+
+    public function tpgrs(): HasMany
+    {
+        return $this->hasMany(LhpInspektoratTpgr::class, 'lhp_inspektorat_rekomendasi_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+}

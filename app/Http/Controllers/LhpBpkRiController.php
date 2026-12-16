@@ -1,0 +1,257 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\LhpBpkRi;
+use App\Models\LhpBpkRiLhp;
+use App\Models\LhpBpkRiSubObjek;
+use App\Models\Opd;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+/**
+ * Data LHP BPK RI (2.1), manual p36-43.
+ * Hierarki: Surat Tugas → banyak LHP → banyak Sub Objek Pemeriksaan → banyak Temuan.
+ * LHP BPK RI tidak melalui alur validasi (PRD §12).
+ */
+class LhpBpkRiController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $tahunAktif = $this->tahunAktif($request);
+
+        $suratTugas = LhpBpkRi::query()
+            ->whereHas('lhps', fn ($query) => $query->where('tahun_pemeriksaan', $tahunAktif))
+            ->with(['lhps' => fn ($query) => $query->orderBy('id')->with('opd')->withCount('subObjeks')])
+            ->latest('id')
+            ->get();
+
+        return view('lhp_bpk_ri.index', ['suratTugas' => $suratTugas]);
+    }
+
+    public function create(): View
+    {
+        return view('lhp_bpk_ri.form', ['st' => null, 'opdOptions' => $this->opdOptions()]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate($this->rules());
+
+        DB::transaction(function () use ($data, $request): void {
+            $st = LhpBpkRi::create([...$this->stAttributes($data), 'created_by' => $request->user()->id]);
+
+            $this->sinkronAnggota($st, $data['anggota'] ?? []);
+            $this->sinkronLhp($st, $data['lhp']);
+        });
+
+        return redirect()->route('lhp-bpk-ri.index')
+            ->with('success', 'Data LHP BPK RI berhasil ditambahkan!');
+    }
+
+    public function edit(int $id): View
+    {
+        $st = LhpBpkRi::with(['anggotas', 'lhps' => fn ($query) => $query->orderBy('id')])->findOrFail($id);
+
+        return view('lhp_bpk_ri.form', ['st' => $st, 'opdOptions' => $this->opdOptions($st->lhps->pluck('opd_id')->all())]);
+    }
+
+    public function update(Request $request, int $id): RedirectResponse
+    {
+        $st = LhpBpkRi::findOrFail($id);
+
+        $data = $request->validate($this->rules());
+
+        DB::transaction(function () use ($st, $data): void {
+            $st->update($this->stAttributes($data));
+
+            $this->sinkronAnggota($st, $data['anggota'] ?? []);
+            $this->sinkronLhp($st, $data['lhp']);
+        });
+
+        return redirect()->route('lhp-bpk-ri.index')
+            ->with('success', 'Data LHP BPK RI berhasil diubah!');
+    }
+
+    public function destroy(int $id): RedirectResponse
+    {
+        LhpBpkRi::findOrFail($id)->delete();
+
+        return redirect()->route('lhp-bpk-ri.index')
+            ->with('success', 'Data LHP BPK RI berhasil dihapus!');
+    }
+
+    /**
+     * Halaman "Data Sub Objek Pemeriksaan" sebuah LHP (manual p38-41).
+     */
+    public function subObjek(int $lhpId): View
+    {
+        $lhp = LhpBpkRiLhp::with(['opd', 'subObjeks' => fn ($query) => $query->orderBy('id')->with(['temuans' => fn ($q) => $q->orderBy('id')->withCount('rekomendasis')])])
+            ->findOrFail($lhpId);
+
+        return view('lhp_bpk_ri.sub_objek', ['lhp' => $lhp]);
+    }
+
+    /**
+     * Simpan seluruh isian halaman Sub Objek sekaligus (tombol "Simpan" di bawah):
+     * baris yang dihapus dari halaman ikut terhapus, baris baru dibuat.
+     */
+    public function subObjekSimpan(Request $request, int $lhpId): RedirectResponse
+    {
+        $lhp = LhpBpkRiLhp::findOrFail($lhpId);
+
+        $this->normalisasiRupiah($request, ['sub_objek.*.temuan.*.nilai_temuan']);
+
+        $data = $request->validate([
+            'sub_objek' => ['nullable', 'array'],
+            'sub_objek.*.id' => ['nullable', 'integer'],
+            'sub_objek.*.nama_sub_objek' => ['required', 'string', 'max:255'],
+            'sub_objek.*.temuan' => ['nullable', 'array'],
+            'sub_objek.*.temuan.*.id' => ['nullable', 'integer'],
+            'sub_objek.*.temuan.*.judul_temuan' => ['required', 'string', 'max:255'],
+            'sub_objek.*.temuan.*.nilai_temuan' => ['required', 'numeric', 'min:0'],
+            'sub_objek.*.temuan.*.paket_pekerjaan' => ['required', 'string', 'max:255'],
+        ], [], [
+            'sub_objek.*.nama_sub_objek' => 'Sub Objek Pemeriksaan',
+            'sub_objek.*.temuan.*.judul_temuan' => 'Judul Temuan',
+            'sub_objek.*.temuan.*.nilai_temuan' => 'Nilai Temuan',
+            'sub_objek.*.temuan.*.paket_pekerjaan' => 'Paket Pekerjaan',
+        ]);
+
+        DB::transaction(function () use ($lhp, $data): void {
+            $dipertahankan = [];
+
+            foreach ($data['sub_objek'] ?? [] as $baris) {
+                $subObjek = $this->simpanBaris($lhp->subObjeks(), $baris['id'] ?? null, ['nama_sub_objek' => $baris['nama_sub_objek']]);
+                $dipertahankan[] = $subObjek->id;
+
+                $this->sinkronTemuan($subObjek, $baris['temuan'] ?? []);
+            }
+
+            $lhp->subObjeks()->whereNotIn('id', $dipertahankan)->delete();
+        });
+
+        return redirect()->route('lhp-bpk-ri.sub-objek', $lhp->id)
+            ->with('success', 'Data Sub Objek Pemeriksaan berhasil disimpan!');
+    }
+
+    private function tahunAktif(Request $request): int
+    {
+        return (int) $request->session()->get('tahun_aktif', $request->user()->tahun_aktif ?? now()->year);
+    }
+
+    /**
+     * @param  array<int, int|null>  $tetapTampil
+     * @return Collection<int, string>
+     */
+    private function opdOptions(array $tetapTampil = []): Collection
+    {
+        return Opd::aktifAtau($tetapTampil)->orderBy('kode')->get()->pluck('kode_nama', 'id');
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function rules(): array
+    {
+        return [
+            'nomor_st' => ['required', 'string', 'max:255'],
+            'tanggal_st' => ['required', 'date'],
+            'tanggal_mulai_st' => ['required', 'date'],
+            'tanggal_berakhir_st' => ['required', 'date', 'after_or_equal:tanggal_mulai_st'],
+            'perihal_surat_tugas' => ['required', 'string', 'max:255'],
+            'objek_pemeriksaan' => ['nullable', 'string', 'max:255'],
+            'penanggung_jawab' => ['nullable', 'string', 'max:255'],
+            'pengendali_teknis' => ['nullable', 'string', 'max:255'],
+            'ketua_tim' => ['nullable', 'string', 'max:255'],
+            'anggota' => ['nullable', 'array'],
+            'anggota.*' => ['nullable', 'string', 'max:255'],
+            'lhp' => ['required', 'array', 'min:1'],
+            'lhp.*.id' => ['nullable', 'integer'],
+            'lhp.*.nomor_lhp' => ['required', 'string', 'max:255'],
+            'lhp.*.tanggal_lhp' => ['required', 'date'],
+            'lhp.*.opd_id' => ['required', 'exists:opds,id'],
+            'lhp.*.judul_laporan' => ['nullable', 'string', 'max:255'],
+            'lhp.*.tahun_pemeriksaan' => ['required', 'integer', 'between:2000,2100'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function stAttributes(array $data): array
+    {
+        return collect($data)->except(['anggota', 'lhp'])->all();
+    }
+
+    /**
+     * @param  array<int, string|null>  $namaAnggota
+     */
+    private function sinkronAnggota(LhpBpkRi $st, array $namaAnggota): void
+    {
+        $st->anggotas()->delete();
+
+        foreach (array_filter(array_map('trim', array_map('strval', $namaAnggota))) as $nama) {
+            $st->anggotas()->create(['nama' => $nama]);
+        }
+    }
+
+    /**
+     * Baris LHP lama diperbarui (berdasarkan id milik ST ini), baris baru dibuat,
+     * dan baris yang dihapus dari form ikut terhapus beserta sub objek & temuannya.
+     *
+     * @param  array<int, array<string, mixed>>  $barisLhp
+     */
+    private function sinkronLhp(LhpBpkRi $st, array $barisLhp): void
+    {
+        $dipertahankan = [];
+
+        foreach ($barisLhp as $baris) {
+            $lhp = $this->simpanBaris($st->lhps(), $baris['id'] ?? null, collect($baris)->except('id')->all());
+            $dipertahankan[] = $lhp->id;
+        }
+
+        $st->lhps()->whereNotIn('id', $dipertahankan)->delete();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $barisTemuan
+     */
+    private function sinkronTemuan(LhpBpkRiSubObjek $subObjek, array $barisTemuan): void
+    {
+        $dipertahankan = [];
+
+        foreach ($barisTemuan as $baris) {
+            $temuan = $this->simpanBaris($subObjek->temuans(), $baris['id'] ?? null, collect($baris)->except('id')->all());
+            $dipertahankan[] = $temuan->id;
+        }
+
+        $subObjek->temuans()->whereNotIn('id', $dipertahankan)->delete();
+    }
+
+    /**
+     * Perbarui baris milik relasi bila id-nya ditemukan di relasi tersebut,
+     * selain itu buat baris baru (id dari luar relasi tidak bisa diubah).
+     *
+     * @param  HasMany<Model, Model>  $relasi
+     * @param  array<string, mixed>  $atribut
+     */
+    private function simpanBaris(HasMany $relasi, mixed $id, array $atribut): Model
+    {
+        $baris = $id ? (clone $relasi)->find($id) : null;
+
+        if ($baris) {
+            $baris->update($atribut);
+
+            return $baris;
+        }
+
+        return $relasi->create($atribut);
+    }
+}

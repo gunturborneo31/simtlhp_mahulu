@@ -1,0 +1,320 @@
+# Alur Penggunaan SIMTLHP
+
+**Sistem Informasi Monitoring Tindak Lanjut Hasil Pemeriksaan** – Inspektorat Kabupaten Mahakam Ulu
+
+Dokumen ini menjelaskan cara memakai aplikasi dari awal sampai akhir. Untuk setiap langkah disebutkan **siapa yang mengerjakannya**.
+
+---
+
+## 1. Peran Pengguna
+
+Aplikasi punya tiga peran (role). Setiap akun hanya punya satu peran, yang diatur oleh Admin.
+
+| Peran | Tugas utama | Bisa mengubah data? |
+|---|---|---|
+| **Admin** | Menyiapkan aplikasi: akun pengguna, semua data master, dan panduan. Bisa juga mengerjakan semua tugas peran lain. | Ya, semuanya |
+| **Pengelola Data** | Menginput LHP Inspektorat dan LHP BPK RI, rekomendasi, dokumen, TPGR, dan Rencana Aksi. Mengajukan LHP untuk divalidasi. | Ya, data LHP saja |
+| **Verifikator** | Memeriksa LHP Inspektorat yang diajukan, lalu **Menyetujui** atau **Menolak**. | Hanya memberi keputusan validasi. Data lain hanya bisa dilihat. |
+
+### Menu yang terlihat per peran
+
+| Menu | Admin | Pengelola Data | Verifikator |
+|---|:---:|:---:|:---:|
+| Dashboard | ✅ | ✅ | ✅ |
+| LHP Inspektorat (Data LHP 1.1 dan laporan 1.2–1.7) | ✅ | ✅ | ✅ (lihat saja) |
+| LHP BPK RI (Data LHP 2.1 dan laporannya) | ✅ | ✅ | ✅ (lihat saja) |
+| Pemantauan Kerugian Negara | ✅ | ✅ | ✅ |
+| Validasi | ✅ | – | ✅ |
+| Master | ✅ | – | – |
+| Badge **PANDUAN** | ✅ | ✅ (sesuai hak akses) | ✅ (sesuai hak akses) |
+| Pilihan **Tahun Aktif** | ✅ | ✅ | ✅ |
+
+---
+
+## 2. Gambaran Alur Besar
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B["ADMIN<br/>Siapkan data master<br/>dan akun pengguna"]
+    B --> C["SEMUA PERAN<br/>Login, pilih Tahun Aktif"]
+    C --> D{"Jenis pemeriksaan"}
+
+    D -->|Inspektorat| E["PENGELOLA DATA<br/>Input LHP + rekomendasi<br/>status: Draft"]
+    E --> F["PENGELOLA DATA<br/>Ajukan LHP<br/>status: Menunggu Validasi"]
+    F --> G{"VERIFIKATOR<br/>Validasi"}
+    G -->|Tolak + keterangan| H["PENGELOLA DATA<br/>Perbaiki, ajukan ulang"]
+    H --> G
+    G -->|Setuju| I["PENGELOLA DATA<br/>Rencana Aksi dan TPGR"]
+
+    D -->|BPK RI| J["PENGELOLA DATA<br/>Input Surat Tugas + LHP"]
+    J --> K["PENGELOLA DATA<br/>Sub Objek dan Temuan"]
+    K --> L["PENGELOLA DATA<br/>Rekomendasi + status tindak lanjut"]
+
+    I --> M["SEMUA PERAN<br/>Lihat laporan dan Pemantauan,<br/>Download Excel"]
+    L --> M
+    M --> N([Selesai])
+```
+
+---
+
+## 3. Tahap Persiapan (dikerjakan **Admin**)
+
+Tahap ini dikerjakan sekali di awal. Setelah itu cukup diperbarui bila ada perubahan.
+
+### 3.1 Login pertama
+1. Buka aplikasi, lalu masukkan **username** dan **password** akun Admin.
+2. Setelah berhasil, Anda masuk ke **Dashboard**.
+
+### 3.2 Isi data master
+Buka menu **Master**. Isi data dengan urutan berikut, karena data ini akan muncul sebagai pilihan di form LHP:
+
+| Urutan | Menu Master | Kegunaan |
+|---|---|---|
+| 1 | **Bidang / Wilayah Kerja** | Pilihan Bidang (mis. IRBAN I) di LHP Inspektorat |
+| 2 | **Jenis Pengawasan / Objek Pemeriksaan** | Pilihan jenis audit, dan pengelompokan di laporan |
+| 3 | **OPD** | Daftar perangkat daerah yang diperiksa |
+| 4 | **Temuan** | Kode temuan: Kelompok, Sub Kelompok, dan Jenis |
+| 5 | **Rekomendasi** | Kode rekomendasi |
+| 6 | **Jenis Status** | Kategori tindak lanjut: S, DP, B, TDDAS |
+| 7 | **Jenis Kerugian** | Kerugian Negara, Daerah, atau Kampung |
+| 8 | **Penandatangan Laporan** | Pejabat pada blok tanda tangan laporan |
+
+Untuk setiap master: klik **+ Tambah**, isi form, lalu klik **Simpan**. Ubah data dengan tombol Edit, hapus dengan tombol Hapus lalu konfirmasi.
+
+> **Aturan data master**
+> - Data master yang **masih dipakai di LHP tidak bisa dihapus**. Jadikan **Nonaktif** saja.
+> - Data yang **Nonaktif** tidak muncul lagi di form tambah LHP baru. LHP lama yang sudah memakainya tetap tampil normal.
+
+### 3.3 Buat akun pengguna
+1. Buka **Master → User**, lalu klik **+ Tambah**.
+2. Isi nama, email, username, nomor HP, **Role** (Pengelola Data atau Verifikator), password beserta konfirmasinya, dan **Tahun Aktif** awal.
+3. Klik **Simpan**, lalu berikan username dan password kepada pengguna.
+
+> - Saat mengubah akun, kolom password boleh dikosongkan. Password lama tidak berubah.
+> - Admin **tidak bisa menghapus atau menonaktifkan akunnya sendiri**.
+
+### 3.4 Tambah panduan
+1. Buka **Master → Panduan**, lalu klik **+ Tambah**.
+2. Isi judul dan tautan panduan (mis. tautan dokumen atau video).
+3. Centang **Hak Akses**, yaitu peran yang boleh melihat panduan ini. Minimal satu harus dipilih.
+4. Klik **Simpan**. Panduan akan muncul saat pengguna dengan peran tersebut mengklik badge **PANDUAN**.
+
+---
+
+## 4. Langkah Umum untuk Semua Peran
+
+| Langkah | Cara |
+|---|---|
+| **Login** | Masukkan username dan password. Klik ikon mata untuk melihat password yang diketik. |
+| **Pilih Tahun Aktif** | Klik **Tahun Aktif ▾** di kanan atas, lalu pilih tahun. Daftar LHP, halaman Validasi, dan filter laporan mengikuti tahun ini. |
+| **Lihat panduan** | Klik badge **PANDUAN** di kanan atas. |
+| **Cari data di tabel** | Ketik di kotak **Cari**. Jumlah baris per halaman bisa diatur. |
+| **Pakai di HP** | Ketuk tombol **☰** untuk membuka menu. |
+| **Logout** | Klik nama Anda di kanan atas, lalu pilih **Logout**. |
+
+---
+
+## 5. Alur LHP Inspektorat
+
+### 5.1 Status LHP
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft: Pengelola Data menyimpan LHP baru
+    Draft --> Draft: Pengelola Data mengubah data
+    Draft --> MenungguValidasi: Pengelola Data klik Ajukan
+    MenungguValidasi --> Setuju: Verifikator menyetujui
+    MenungguValidasi --> Tolak: Verifikator menolak (dengan keterangan)
+    Tolak --> Tolak: Pengelola Data memperbaiki
+    Tolak --> MenungguValidasi: Pengelola Data mengajukan ulang
+    Setuju --> [*]: Lanjut Rencana Aksi dan laporan
+    MenungguValidasi: Menunggu Validasi
+```
+
+| Status | Bisa diubah? | Siapa yang bertindak berikutnya |
+|---|---|---|
+| **Draft** | Ya | Pengelola Data: melengkapi, lalu **Ajukan** |
+| **Menunggu Validasi** | Tidak (terkunci) | Verifikator: **Setuju** atau **Tolak** |
+| **Tolak** | Ya | Pengelola Data: membaca keterangan, memperbaiki, lalu **Ajukan** ulang |
+| **Setuju** | Tidak (terkunci) | Pengelola Data: mengisi **Rencana Aksi**. LHP ikut masuk ke laporan. |
+
+### 5.2 Input LHP (**Pengelola Data**)
+1. Buka **LHP Inspektorat → Data LHP (1.1)**, lalu klik **+ Tambah**.
+2. Isi **data utama LHP**:
+   - Nomor LHP, Tanggal LHP, Judul Laporan
+   - Pagu Anggaran, Bidang, Jenis Pengawasan, OPD
+   - Judul Temuan, Kode Temuan, Nilai Temuan
+   - Uraian Ringkas Penyebab
+   - Nomor dan Tanggal Surat Tugas
+3. Di bagian **Rekomendasi**, isi minimal satu baris:
+   - Uraian Rekomendasi, Kode Rekomendasi, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
+   - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).
+   - **Upload dokumen** pendukung bila ada.
+   - Klik **+** untuk menambah baris dan ikon hapus untuk membuang baris.
+4. Kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori setiap baris. Kolom ini tidak perlu diketik.
+5. Di bawahnya, isi **nominal (Rp) tindak lanjut** secara manual:
+   - **Jumlah Nominal Selesai**
+   - **Jumlah Nominal Dalam Proses**
+   - **Jumlah Nominal Belum Ditindaklanjuti**
+
+   Ketiganya boleh dikosongkan (dianggap Rp 0) dan bisa diubah lagi lewat **Edit** selama LHP berstatus Draft atau Tolak.
+6. Klik **Simpan**. LHP masuk ke daftar dengan status **Draft**.
+
+> **Tips pengisian**
+> - Kolom rupiah otomatis memakai titik ribuan. Ketik `1500000`, tampil `1.500.000`.
+> - OPD dan Kode Temuan bisa dicari dengan mengetik sebagian nama atau kodenya.
+> - **Dokumen** boleh berupa PDF, JPG, PNG, Word, atau Excel. Batas ukurannya tertulis di bawah kolom unggah. File yang tipenya salah atau terlalu besar langsung ditolak saat dipilih.
+> - Kalau ada isian yang salah saat Simpan, isian lain tetap tersimpan di form, **kecuali file dokumen**, yang perlu dipilih ulang.
+
+### 5.3 Kelola rekomendasi (**Pengelola Data**, saat status Draft atau Tolak)
+Di daftar LHP, klik tombol **Kelola Rekomendasi** untuk menambah, mengubah, atau menghapus rekomendasi beserta dokumennya. Rekap jumlah status dihitung ulang otomatis.
+
+### 5.4 Ajukan LHP (**Pengelola Data**)
+1. Di daftar LHP, klik tombol **Ajukan** pada LHP berstatus Draft atau Tolak.
+2. Konfirmasi di jendela yang muncul.
+3. Status berubah menjadi **Menunggu Validasi** dan LHP tidak bisa diubah lagi.
+
+> LHP yang **belum memiliki rekomendasi tidak bisa diajukan**.
+
+### 5.5 Validasi (**Verifikator**)
+1. Buka menu **Validasi**. Halaman ini menampilkan LHP pada Tahun Aktif yang sudah diajukan. LHP yang Menunggu Validasi berada di urutan atas, dan LHP Draft tidak tampil.
+2. Klik **Validasi** pada LHP yang akan diperiksa. Detail LHP dan rekomendasinya bisa dilihat lebih dulu.
+3. Pilih keputusan:
+   - **Setuju**: LHP disahkan.
+   - **Tolak**: isi **Keterangan** dengan apa yang harus diperbaiki. Kolom ini tidak wajib, tetapi sangat disarankan, karena hanya dari keterangan inilah Pengelola Data tahu apa yang perlu diperbaiki.
+4. Klik simpan. Keputusan dan keterangan tercatat bersama nama Verifikator dan waktunya.
+
+### 5.6 Perbaikan setelah ditolak (**Pengelola Data**)
+1. Di daftar LHP, LHP berstatus **Tolak** menampilkan keterangan dari Verifikator.
+2. Klik **Edit** dan perbaiki sesuai keterangan, termasuk rekomendasinya bila perlu.
+3. Klik **Ajukan** lagi. Proses kembali ke langkah 5.5.
+
+### 5.7 TPGR (**Pengelola Data**)
+TPGR (Tuntutan Perbendaharaan / Ganti Rugi) dicatat **per rekomendasi**.
+1. Di daftar LHP, klik badge oranye **TPGR (n)** pada baris rekomendasi.
+2. Klik **+ Tambah**, lalu isi Nama, **Nilai**, jumlah yang sudah **Ditarik**, dan Tanggal STS.
+3. Kolom **Sisa** dihitung otomatis (Nilai − Ditarik). Nilai Ditarik tidak boleh melebihi Nilai.
+4. Klik **Simpan**. Data TPGR bisa diubah atau dihapus kapan saja.
+
+> Verifikator hanya bisa melihat data TPGR.
+
+### 5.8 Rencana Aksi (**Pengelola Data**, hanya untuk LHP berstatus **Setuju**)
+1. Di daftar LHP, klik tombol **Rencana Aksi** pada LHP yang sudah Setuju.
+2. Tambah, ubah, atau hapus butir rencana aksi tindak lanjut.
+
+---
+
+## 6. Alur LHP BPK RI (dikerjakan **Pengelola Data**)
+
+LHP BPK RI **tidak melalui validasi**. Data langsung tercatat dan masuk ke laporan BPK RI. Daftarnya mengikuti **Tahun Aktif**, berdasarkan tahun pemeriksaan LHP.
+
+```mermaid
+flowchart LR
+    A["Surat Tugas<br/>+ anggota tim<br/>+ daftar LHP"] --> B["Per LHP:<br/>Sub Objek<br/>+ Temuan"]
+    B --> C["Per Temuan:<br/>Rekomendasi<br/>+ status tindak lanjut"]
+```
+
+### 6.1 Surat Tugas dan LHP
+1. Buka **LHP BPK RI → Data LHP (2.1)**, lalu klik **+ Tambah**.
+2. Isi data **Surat Tugas**: nomor, tanggal, tanggal mulai dan berakhir, perihal, dan **Objek Pemeriksaan** (mis. "LKPD TA 2026").
+3. Isi **Anggota tim**. Klik **+** untuk menambah anggota.
+4. Klik **+ Tambah LHP** untuk setiap LHP di bawah Surat Tugas ini, lalu isi nomor LHP, tanggal, OPD, dan judul laporan.
+5. Klik **Simpan**.
+
+### 6.2 Sub Objek dan Temuan
+1. Pada baris LHP, klik **Kelola Sub Objek**.
+2. Klik **+ Tambah** untuk menambah Sub Objek (mis. "Pendapatan").
+3. Di setiap Sub Objek, tambahkan **Temuan** berisi judul temuan, **nilai temuan**, dan paket pekerjaan.
+4. Klik **Simpan**. Semua Sub Objek dan Temuan tersimpan sekaligus.
+
+### 6.3 Rekomendasi BPK
+1. Pada temuan, klik tombol **Rekomendasi (n)**.
+2. Klik **+ Tambah**, lalu isi uraian, **nilai rekomendasi**, dan **status tindak lanjut**:
+   - Sesuai dengan Rekomendasi
+   - Belum Sesuai dan Dalam Proses Tindak Lanjut
+   - Belum Ditindaklanjuti
+   - Tidak Dapat Ditindaklanjuti dengan Alasan yang Sah
+3. Isi **Rencana Aksi** dan **Waktu Pelaksanaan** bila ada, lalu klik **Simpan**.
+4. Status diperbarui setiap kali ada perkembangan tindak lanjut.
+
+---
+
+## 7. Laporan dan Pemantauan (**semua peran**)
+
+Semua laporan hanya untuk dilihat. Setiap laporan punya **filter** dan tombol **Download** yang menghasilkan file **Excel (.xlsx)**. Isi file Excel mengikuti filter yang sedang dipakai.
+
+### 7.1 Laporan LHP Inspektorat
+> Hanya LHP berstatus **Setuju** yang masuk ke laporan.
+
+| Laporan | Filter |
+|---|---|
+| Matrik Temuan (1.2) | OPD, Nomor ST, Nomor LHP, Jenis Pengawasan, Tahun |
+| Rincian Kerugian (1.3) | OPD, Nomor LHP, Jenis Pengawasan, Tahun |
+| Data Rekapitulasi 1 (1.4) | Tahun, Semester |
+| Data Rekapitulasi 2 (1.5) | – |
+| Temuan Kerugian Negara & Daerah (1.6) | Tahun |
+| Rekapitulasi TLHP SKPD (1.7) | OPD, Jenis Pengawasan, Tahun |
+
+Di halaman **Data LHP (1.1)** juga ada tombol **Download (1.3)**.
+
+**Format file Excel** mengikuti Excel acuan Inspektorat:
+
+| Laporan | Lembar acuan |
+|---|---|
+| 1.2 | Matrik Temuan (satu lembar per LHP, dengan kop dan lambang) |
+| 1.3 | Ikhtisar Kerugian (rekap 01) |
+| 1.4 dan 1.5 | Rekap Seluruh Temuan (DRTLHP) |
+| 1.6 | Data Temuan |
+| 1.7 | Rekap Temuan Rekomendasi dan Rekap TL (dua lembar) |
+
+Nilai pada 1.4, 1.5, dan 1.6 mengikuti Excel acuan: **Selesai** = uang yang ditarik, **Belum** = seluruh sisa, **Dalam Proses** = 0. Pilih semester **Setahun** untuk rekap satu tahun penuh.
+
+### 7.2 Laporan LHP BPK RI
+
+| Laporan | Filter |
+|---|---|
+| Matrik Temuan (2.2) | Sub Objek, Tahun |
+| Daftar Kerugian Negara dan Daerah Per Laporan | Objek Pemeriksaan, Sub Objek |
+| DRTLHP | Tahun, Semester |
+| Rekapitulasi Hasil Pemantauan TLHP BPK | – |
+| Matriks Rencana Aksi | Sub Objek, Tahun |
+
+Di halaman **Data LHP (2.1)** juga ada tombol **Download (2.3)**.
+
+### 7.3 Menu Pemantauan Kerugian Negara
+Pintasan ke dua laporan kerugian:
+- **Rincian Kerugian (Inspektorat)**
+- **Daftar Kerugian Per Laporan (BPK RI)**
+
+---
+
+## 8. Ringkasan: Siapa Melakukan Apa
+
+| No | Kegiatan | Admin | Pengelola Data | Verifikator |
+|---|---|:---:|:---:|:---:|
+| 1 | Kelola data master dan akun pengguna | ✅ | – | – |
+| 2 | Kelola panduan dan hak aksesnya | ✅ | – | – |
+| 3 | Input, ubah, hapus LHP Inspektorat (Draft/Tolak) | ✅ | ✅ | – |
+| 4 | Kelola rekomendasi dan unggah dokumen | ✅ | ✅ | – |
+| 5 | Ajukan LHP Inspektorat | ✅ | ✅ | – |
+| 6 | **Setujui / Tolak** LHP Inspektorat | ✅ | – | ✅ |
+| 7 | Input TPGR | ✅ | ✅ | lihat |
+| 8 | Input Rencana Aksi (LHP Setuju) | ✅ | ✅ | lihat |
+| 9 | Input LHP BPK RI, Sub Objek, Temuan, Rekomendasi | ✅ | ✅ | lihat |
+| 10 | Lihat laporan dan Download Excel | ✅ | ✅ | ✅ |
+| 11 | Ganti Tahun Aktif, buka Panduan | ✅ | ✅ | ✅ |
+
+---
+
+## 9. Contoh Satu Siklus Lengkap
+
+| Langkah | Siapa | Kegiatan | Status LHP |
+|---|---|---|---|
+| 1 | Admin | Mengisi master (Bidang, OPD, Temuan, dll.) dan membuat akun Pengelola Data dan Verifikator | – |
+| 2 | Pengelola Data | Login, memilih Tahun Aktif, menginput LHP dengan 3 rekomendasi dan dokumen | Draft |
+| 3 | Pengelola Data | Mengajukan LHP | Menunggu Validasi |
+| 4 | Verifikator | Menolak dengan keterangan "Pagu anggaran belum sesuai" | Tolak |
+| 5 | Pengelola Data | Membaca keterangan, mengedit pagu, mengajukan ulang | Menunggu Validasi |
+| 6 | Verifikator | Menyetujui | Setuju |
+| 7 | Pengelola Data | Mengisi Rencana Aksi dan data TPGR | Setuju |
+| 8 | Semua | Melihat Matrik Temuan, Rincian Kerugian, dan laporan lain, lalu Download Excel | Setuju |

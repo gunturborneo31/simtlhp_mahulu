@@ -1,0 +1,106 @@
+@extends('layouts.app')
+
+@php
+    $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
+    $input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 disabled:bg-slate-50 disabled:text-slate-700';
+    $lhp = $temuan->subObjek->lhp;
+    $rupiah = fn ($nilai): string => number_format((float) $nilai, 0, ',', '.');
+    $warnaStatus = [
+        'sesuai' => 'bg-green-100 text-green-700',
+        'belum_sesuai' => 'bg-yellow-100 text-yellow-700',
+        'belum_ditindaklanjuti' => 'bg-red-100 text-red-700',
+        'tddas' => 'bg-slate-200 text-slate-700',
+    ];
+@endphp
+
+@section('title', 'Rekomendasi Temuan BPK RI')
+@section('page-title', 'Rekomendasi Temuan')
+@section('breadcrumb')
+    <span>&#8962;</span>
+    <span>&rsaquo;</span>
+    <a href="{{ route('lhp-bpk-ri.index') }}" class="hover:text-sky-600">BPK RI</a>
+    <span>&rsaquo;</span>
+    <a href="{{ route('lhp-bpk-ri.sub-objek', $lhp->id) }}" class="hover:text-sky-600">Sub Objek</a>
+    <span>&rsaquo;</span>
+    <span class="text-slate-700">Rekomendasi</span>
+@endsection
+
+@section('content')
+    <div class="rounded-xl bg-white p-6 shadow-sm">
+        <a href="{{ route('lhp-bpk-ri.sub-objek', $lhp->id) }}"
+            class="inline-flex items-center gap-2 rounded-lg bg-slate-600 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+            &larr; Kembali
+        </a>
+
+        <h2 class="mt-4 text-lg font-bold text-slate-800">Rekomendasi &amp; Rencana Aksi Temuan</h2>
+
+        <div class="mt-3 rounded-lg border border-amber-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+            <p class="font-semibold">&#9432; Informasi Temuan :</p>
+            <ul class="mt-1 list-inside list-disc">
+                <li>Nomor LHP = {{ $lhp->nomor_lhp }} ({{ $lhp->opd?->nama }})</li>
+                <li>Sub Objek Pemeriksaan = {{ $temuan->subObjek->nama_sub_objek }}</li>
+                <li>Judul Temuan = {{ $temuan->judul_temuan }}</li>
+                <li>Nilai Temuan = Rp {{ $rupiah($temuan->nilai_temuan) }}</li>
+                <li>Paket Pekerjaan = {{ $temuan->paket_pekerjaan }}</li>
+            </ul>
+        </div>
+
+        @if ($errors->any())
+            <div class="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                <p class="font-semibold">Periksa kembali isian berikut:</p>
+                <ul class="mt-1 list-inside list-disc">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        @if ($bisaKelola)
+            <div class="mt-4 flex justify-end">
+                <button type="button" data-show-target="[data-rekomendasi-baru]"
+                    class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">+ Tambah</button>
+            </div>
+
+            <form data-rekomendasi-baru method="POST" action="{{ route('lhp-bpk-ri.rekomendasi.store', $temuan->id) }}"
+                class="{{ $errors->any() && old('_baru') ? '' : 'hidden' }} mt-3 rounded-lg border border-sky-200 bg-sky-50/50 p-4">
+                @csrf
+                <input type="hidden" name="_baru" value="1">
+                <p class="mb-3 text-sm font-semibold text-slate-700">Tambah Rekomendasi</p>
+                @include('lhp_bpk_ri.partials.rekomendasi-isian', ['nilai' => old('_baru') ? old() : []])
+                <div class="mt-3 flex justify-end">
+                    <button type="submit" class="rounded-lg bg-green-500 px-5 py-2 text-sm font-semibold text-white hover:bg-green-600">Simpan</button>
+                </div>
+            </form>
+        @endif
+
+        <div class="mt-4 space-y-3">
+            @forelse ($temuan->rekomendasis as $rekomendasi)
+                <form method="POST" action="{{ route('lhp-bpk-ri.rekomendasi.update', [$temuan->id, $rekomendasi->id]) }}"
+                    class="rounded-lg border border-slate-200 p-4">
+                    @csrf
+                    @method('PUT')
+                    <div class="mb-3 flex items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-slate-700">Rekomendasi {{ $loop->iteration }}</p>
+                        <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $warnaStatus[$rekomendasi->status] ?? '' }}">{{ $rekomendasi->statusLabel() }}</span>
+                    </div>
+                    @include('lhp_bpk_ri.partials.rekomendasi-isian', ['nilai' => [
+                        ...$rekomendasi->only(['uraian_rekomendasi', 'status', 'tindak_lanjut', 'rencana_aksi', 'waktu_pelaksanaan', 'keterangan']),
+                        'nilai_rekomendasi' => $rupiah($rekomendasi->nilai_rekomendasi),
+                    ]])
+                    @if ($bisaKelola)
+                        <div class="mt-3 flex justify-end gap-2">
+                            <button type="button" title="Hapus"
+                                data-delete data-delete-action="{{ route('lhp-bpk-ri.rekomendasi.destroy', [$temuan->id, $rekomendasi->id]) }}"
+                                data-delete-name="{{ \Illuminate\Support\Str::limit($rekomendasi->uraian_rekomendasi, 30) }}"
+                                class="rounded-lg border border-red-500 px-4 py-2 text-sm font-semibold text-red-500 hover:bg-red-50">Hapus</button>
+                            <button type="submit" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">Simpan Perubahan</button>
+                        </div>
+                    @endif
+                </form>
+            @empty
+                <p class="rounded-lg border border-dashed border-slate-300 py-6 text-center text-sm font-semibold text-slate-400">--- Belum Ada Rekomendasi ----</p>
+            @endforelse
+        </div>
+    </div>
+@endsection

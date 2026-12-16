@@ -1,0 +1,123 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LaporanBpkRiController;
+use App\Http\Controllers\LaporanInspektoratController;
+use App\Http\Controllers\LhpBpkRiController;
+use App\Http\Controllers\LhpBpkRiRekomendasiController;
+use App\Http\Controllers\LhpInspektoratController;
+use App\Http\Controllers\LhpInspektoratRencanaAksiController;
+use App\Http\Controllers\LhpInspektoratTpgrController;
+use App\Http\Controllers\Master;
+use App\Http\Controllers\PanduanPenggunaController;
+use App\Http\Controllers\TahunAktifController;
+use App\Http\Controllers\ValidasiController;
+use App\Services\LaporanBpkRi;
+use App\Services\LaporanInspektorat;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/dashboard');
+
+Route::middleware('guest')->group(function () {
+    Route::get('login', [AuthController::class, 'showLoginForm'])->name('login');
+    Route::post('login', [AuthController::class, 'login'])->name('login.attempt');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('tahun-aktif', [TahunAktifController::class, 'update'])->name('tahun-aktif.update');
+    Route::get('panduan', [PanduanPenggunaController::class, 'index'])->name('panduan.index');
+});
+
+Route::get('validasi', [ValidasiController::class, 'index'])
+    ->middleware(['auth', 'role:Verifikator,Admin'])
+    ->name('validasi.index');
+
+Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->group(function () {
+    Route::get('/', [LhpInspektoratController::class, 'index'])->name('index');
+    Route::get('dokumen/{rekomendasiId}', [LhpInspektoratController::class, 'dokumen'])->name('dokumen');
+    Route::get('rekomendasi/{rekomendasiId}/tpgr', [LhpInspektoratTpgrController::class, 'index'])->name('tpgr.index');
+    Route::get('{id}/rencana-aksi', [LhpInspektoratRencanaAksiController::class, 'index'])->name('rencana-aksi.index');
+
+    Route::middleware('role:Verifikator,Admin')->group(function () {
+        Route::post('{id}/validasi', [LhpInspektoratController::class, 'validasi'])->name('validasi');
+    });
+
+    Route::middleware('role:Admin,Pengelola Data')->group(function () {
+        Route::get('create', [LhpInspektoratController::class, 'create'])->name('create');
+        Route::post('/', [LhpInspektoratController::class, 'store'])->name('store');
+        Route::get('{id}/edit', [LhpInspektoratController::class, 'edit'])->name('edit');
+        Route::put('{id}', [LhpInspektoratController::class, 'update'])->name('update');
+        Route::delete('{id}', [LhpInspektoratController::class, 'destroy'])->name('destroy');
+        Route::post('{id}/ajukan', [LhpInspektoratController::class, 'ajukan'])->name('ajukan');
+        Route::get('{id}/temuan', [LhpInspektoratController::class, 'temuan'])->name('temuan');
+        Route::post('{id}/temuan', [LhpInspektoratController::class, 'temuanStore'])->name('temuan.store');
+        Route::put('{id}/temuan/{rekomendasiId}', [LhpInspektoratController::class, 'temuanUpdate'])->name('temuan.update');
+        Route::delete('{id}/temuan/{rekomendasiId}', [LhpInspektoratController::class, 'temuanDestroy'])->name('temuan.destroy');
+
+        Route::post('rekomendasi/{rekomendasiId}/tpgr', [LhpInspektoratTpgrController::class, 'store'])->name('tpgr.store');
+        Route::put('rekomendasi/{rekomendasiId}/tpgr/{tpgrId}', [LhpInspektoratTpgrController::class, 'update'])->name('tpgr.update');
+        Route::delete('rekomendasi/{rekomendasiId}/tpgr/{tpgrId}', [LhpInspektoratTpgrController::class, 'destroy'])->name('tpgr.destroy');
+
+        Route::post('{id}/rencana-aksi', [LhpInspektoratRencanaAksiController::class, 'store'])->name('rencana-aksi.store');
+        Route::put('{id}/rencana-aksi/{rencanaAksiId}', [LhpInspektoratRencanaAksiController::class, 'update'])->name('rencana-aksi.update');
+        Route::delete('{id}/rencana-aksi/{rencanaAksiId}', [LhpInspektoratRencanaAksiController::class, 'destroy'])->name('rencana-aksi.destroy');
+    });
+
+    Route::get('{id}', [LhpInspektoratController::class, 'show'])->name('show');
+});
+
+Route::prefix('laporan/inspektorat')->name('laporan-inspektorat.')->middleware('auth')->group(function () {
+    $daftar = array_keys(LaporanInspektorat::DAFTAR);
+
+    Route::get('{laporan}', [LaporanInspektoratController::class, 'show'])->whereIn('laporan', $daftar)->name('show');
+    Route::get('{laporan}/download', [LaporanInspektoratController::class, 'download'])->whereIn('laporan', $daftar)->name('download');
+});
+
+Route::prefix('laporan/bpk-ri')->name('laporan-bpk-ri.')->middleware('auth')->group(function () {
+    $daftar = array_keys(LaporanBpkRi::DAFTAR);
+
+    Route::get('{laporan}', [LaporanBpkRiController::class, 'show'])->whereIn('laporan', $daftar)->name('show');
+    Route::get('{laporan}/download', [LaporanBpkRiController::class, 'download'])->whereIn('laporan', $daftar)->name('download');
+});
+
+Route::prefix('lhp-bpk-ri')->name('lhp-bpk-ri.')->middleware('auth')->group(function () {
+    Route::get('/', [LhpBpkRiController::class, 'index'])->name('index');
+    Route::get('lhp/{lhpId}/sub-objek', [LhpBpkRiController::class, 'subObjek'])->name('sub-objek');
+    Route::get('temuan/{temuanId}/rekomendasi', [LhpBpkRiRekomendasiController::class, 'index'])->name('rekomendasi.index');
+
+    Route::middleware('role:Admin,Pengelola Data')->group(function () {
+        Route::get('create', [LhpBpkRiController::class, 'create'])->name('create');
+        Route::post('/', [LhpBpkRiController::class, 'store'])->name('store');
+        Route::get('{id}/edit', [LhpBpkRiController::class, 'edit'])->name('edit');
+        Route::put('{id}', [LhpBpkRiController::class, 'update'])->name('update');
+        Route::delete('{id}', [LhpBpkRiController::class, 'destroy'])->name('destroy');
+        Route::put('lhp/{lhpId}/sub-objek', [LhpBpkRiController::class, 'subObjekSimpan'])->name('sub-objek.simpan');
+        Route::post('temuan/{temuanId}/rekomendasi', [LhpBpkRiRekomendasiController::class, 'store'])->name('rekomendasi.store');
+        Route::put('temuan/{temuanId}/rekomendasi/{rekomendasiId}', [LhpBpkRiRekomendasiController::class, 'update'])->name('rekomendasi.update');
+        Route::delete('temuan/{temuanId}/rekomendasi/{rekomendasiId}', [LhpBpkRiRekomendasiController::class, 'destroy'])->name('rekomendasi.destroy');
+    });
+});
+
+Route::prefix('master')->name('master.')->middleware(['auth', 'role:Admin'])->group(function () {
+    $masters = [
+        'users' => Master\UserController::class,
+        'bidang-wilayah-kerja' => Master\BidangWilayahKerjaController::class,
+        'jenis-pengawasan' => Master\JenisPengawasanController::class,
+        'jenis-kerugian' => Master\JenisKerugianController::class,
+        'temuan' => Master\TemuanController::class,
+        'jenis-status' => Master\JenisStatusController::class,
+        'rekomendasi' => Master\RekomendasiController::class,
+        'panduan' => Master\PanduanController::class,
+        'opd' => Master\OpdController::class,
+        'penandatangan' => Master\PenandatanganController::class,
+    ];
+
+    foreach ($masters as $slug => $controller) {
+        Route::resource($slug, $controller)
+            ->except('show')
+            ->parameters([$slug => 'id']);
+    }
+});

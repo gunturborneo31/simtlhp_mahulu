@@ -1,0 +1,351 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BidangWilayahKerja;
+use App\Models\JenisKerugian;
+use App\Models\JenisPengawasan;
+use App\Models\JenisStatus;
+use App\Models\LhpInspektorat;
+use App\Models\Opd;
+use App\Models\Penandatangan;
+use App\Models\Rekomendasi;
+use App\Models\Role;
+use App\Models\Temuan;
+use App\Models\User;
+use App\Services\LaporanInspektorat;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
+use Tests\TestCase;
+
+class LaporanInspektoratTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    private JenisPengawasan $auditKinerja;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+        $this->seed(DatabaseSeeder::class);
+
+        Temuan::create([
+            'kode_kelompok' => '1',
+            'deskripsi_kelompok' => 'Kepatuhan',
+            'kode_sub_kelompok' => '01',
+            'deskripsi_sub_kelompok' => 'Kerugian negara',
+            'kode_jenis' => '01',
+            'deskripsi_jenis' => 'Belanja fiktif',
+        ]);
+
+        $this->user = User::factory()->create([
+            'role_id' => Role::where('name', 'Verifikator')->value('id'),
+            'tahun_aktif' => 2023,
+        ]);
+        $this->auditKinerja = JenisPengawasan::where('name', 'Audit Kinerja/Reguler/Rutin')->firstOrFail();
+    }
+
+    /**
+     * LHP Setuju (Nov 2023) dengan 2 rekomendasi:
+     * - Kategori S, Kerugian Negara, TPGR Budi nilai 1.000.000 ditarik 400.000
+     * - Kategori DP, Kerugian Daerah, TPGR Ani nilai 500.000 ditarik 0
+     */
+    private function buatLhp(array $atribut = []): LhpInspektorat
+    {
+        $lhp = LhpInspektorat::create([
+            'nomor_lhp' => '123/AUDIT/001/TEST',
+            'tanggal_lhp' => '2023-11-25',
+            'judul_laporan' => 'Pemeriksaan Dinas',
+            'tahun_pemeriksaan' => 2023,
+            'pagu_anggaran' => 1000000,
+            'tahun_anggaran_diawasi' => 2023,
+            'bidang_wilayah_kerja_id' => BidangWilayahKerja::value('id'),
+            'jenis_pengawasan_id' => $this->auditKinerja->id,
+            'jumlah_laporan' => 1,
+            'opd_id' => Opd::value('id'),
+            'judul_temuan' => 'Pengerjaan Proyek',
+            'temuan_id' => Temuan::value('id'),
+            'nilai_temuan' => 2000000,
+            'uraian_ringkas_penyebab' => 'Unbalanced the amount',
+            'nomor_st' => '090/001/Inspektorat/I/2023',
+            'tanggal_st' => '2023-09-17',
+            'status' => LhpInspektorat::STATUS_SETUJU,
+            ...$atribut,
+        ]);
+
+        $selesai = $lhp->rekomendasis()->create([
+            'uraian_rekomendasi' => 'Kembalikan kelebihan bayar',
+            'rekomendasi_id' => Rekomendasi::value('id'),
+            'jenis_status_id' => JenisStatus::where('kode_status', 'S')->value('id'),
+            'jenis_kerugian_id' => JenisKerugian::where('name', 'Kerugian Negara')->value('id'),
+        ]);
+        $selesai->tpgrs()->create(['nama' => 'Budi', 'nilai' => 1000000, 'ditarik' => 400000, 'sisa' => 600000, 'tgl_sts' => '2023-12-01']);
+
+        $proses = $lhp->rekomendasis()->create([
+            'uraian_rekomendasi' => 'Perbaiki prosedur',
+            'rekomendasi_id' => Rekomendasi::value('id'),
+            'jenis_status_id' => JenisStatus::where('kode_status', 'DP')->value('id'),
+            'jenis_kerugian_id' => JenisKerugian::where('name', 'Kerugian Daerah')->value('id'),
+        ]);
+        $proses->tpgrs()->create(['nama' => 'Ani', 'nilai' => 500000, 'ditarik' => 0, 'sisa' => 500000, 'tgl_sts' => '2023-12-02']);
+
+        return $lhp;
+    }
+
+    public function test_semua_halaman_laporan_dapat_dibuka(): void
+    {
+        $this->buatLhp();
+
+        foreach (array_keys(LaporanInspektorat::DAFTAR) as $laporan) {
+            $this->actingAs($this->user)
+                ->get(route('laporan-inspektorat.show', $laporan))
+                ->assertOk()
+                ->assertSee('Download');
+        }
+
+        $this->actingAs($this->user)->get('/laporan/inspektorat/tidak-ada')->assertNotFound();
+    }
+
+    public function test_rincian_kerugian_hanya_memuat_lhp_setuju_dan_memisah_negara_daerah(): void
+    {
+        $this->buatLhp();
+        $this->buatLhp(['nomor_lhp' => 'LHP-MASIH-DRAFT', 'status' => LhpInspektorat::STATUS_DRAFT]);
+
+        $hasil = app(LaporanInspektorat::class)->susun('rincian-kerugian', ['tahun' => 2023]);
+        $grupAudit = $hasil['data']['grup']->firstWhere('jenis.id', $this->auditKinerja->id);
+
+        $this->assertCount(1, $grupAudit['lhps']);
+        $this->assertSame(['nilai' => 1000000.0, 'ditarik' => 400000.0, 'sisa' => 600000.0], $grupAudit['jumlah']['negara']);
+        $this->assertSame(['nilai' => 500000.0, 'ditarik' => 0.0, 'sisa' => 500000.0], $grupAudit['jumlah']['daerah']);
+
+        $this->actingAs($this->user)
+            ->get(route('laporan-inspektorat.show', ['rincian-kerugian', 'tahun' => 2023]))
+            ->assertSee('RINCIAN KERUGIAN')
+            ->assertSee('Budi')
+            ->assertSee('1.000.000')
+            ->assertDontSee('LHP-MASIH-DRAFT');
+    }
+
+    public function test_rekapitulasi_1_menghitung_status_dan_menyaring_semester(): void
+    {
+        $this->buatLhp();
+        $laporan = app(LaporanInspektorat::class);
+
+        $semester2 = $laporan->susun('rekapitulasi-1', ['tahun' => 2023, 'semester' => 2])['data'];
+        $this->assertSame(1, $semester2['total']['temuan_jumlah']);
+        $this->assertSame(2000000.0, $semester2['total']['temuan_nilai']);
+        $this->assertSame(2, $semester2['total']['rekomendasi_jumlah']);
+        $this->assertSame(1500000.0, $semester2['total']['rekomendasi_nilai']);
+        $this->assertSame(['jumlah' => 1, 'nilai' => 400000.0], $semester2['total']['status']['S']);
+        $this->assertSame(['jumlah' => 1, 'nilai' => 0.0], $semester2['total']['status']['DP']);
+        $this->assertSame(['jumlah' => 0, 'nilai' => 1100000.0], $semester2['total']['status']['B']);
+        $this->assertSame('TAHUN 2023', $laporan->susun('rekapitulasi-1', ['tahun' => 2023, 'semester' => 0])['judul'][2]);
+        $this->assertSame(1, $laporan->susun('rekapitulasi-1', ['tahun' => 2023, 'semester' => 0])['data']['total']['temuan_jumlah']);
+        $this->assertSame(50.0, $semester2['persentase']['S']);
+        $this->assertCount(8, $semester2['baris']);
+
+        $semester1 = $laporan->susun('rekapitulasi-1', ['tahun' => 2023, 'semester' => 1])['data'];
+        $this->assertSame(0, $semester1['total']['temuan_jumlah']);
+        $this->assertSame(0.0, $semester1['persentase']['S']);
+    }
+
+    public function test_rekapitulasi_2_mengelompokkan_per_tahun(): void
+    {
+        $this->buatLhp();
+        $this->buatLhp(['tahun_pemeriksaan' => 2022, 'tanggal_lhp' => '2022-03-01']);
+
+        $grup = app(LaporanInspektorat::class)->susun('rekapitulasi-2', [])['data']['grup'];
+
+        $this->assertCount(1, $grup);
+        $this->assertSame([2023, 2022], $grup[0]['tahun']->keys()->all());
+    }
+
+    public function test_kerugian_negara_daerah_memisah_nilai_per_jenis_kerugian(): void
+    {
+        $this->buatLhp();
+
+        $total = app(LaporanInspektorat::class)->susun('kerugian-negara-daerah', ['tahun' => 2023])['data']['total'];
+
+        $this->assertSame(1, $total['obyek']);
+        $this->assertSame(['negara' => 1000000.0, 'daerah' => 500000.0, 'kampung' => 0.0], $total['rekomendasi_nilai']);
+        $this->assertSame(['negara' => 400000.0, 'daerah' => 0.0, 'kampung' => 0.0], $total['selesai_nilai']);
+        $this->assertSame(1, $total['sisa_jumlah']);
+        $this->assertSame(['negara' => 600000.0, 'daerah' => 500000.0, 'kampung' => 0.0], $total['sisa_nilai']);
+    }
+
+    public function test_rekapitulasi_skpd_menghitung_per_kode_temuan_dan_rekomendasi(): void
+    {
+        $this->buatLhp();
+
+        $hasil = app(LaporanInspektorat::class)->susun('rekapitulasi-skpd', ['tahun' => 2023])['data'];
+        $baris = $hasil['grup']->firstWhere('jenis.id', $this->auditKinerja->id)['baris'][0];
+
+        $this->assertSame(1, $baris['lhp']);
+        $this->assertSame(1, $baris['temuan']['1.01']);
+        $this->assertSame(2, $baris['rekomendasi'][Rekomendasi::value('id')]);
+        $this->assertSame(2, $baris['jumlah_rekomendasi']);
+        $this->assertSame(['S' => 1, 'DP' => 1, 'B' => 0, 'TDDAS' => 0], $baris['tindak_lanjut']);
+        $this->assertSame(2, $hasil['total']['jumlah_rekomendasi']);
+        $this->assertSame(1, $hasil['total']['tindak_lanjut']['S']);
+    }
+
+    public function test_download_rekapitulasi_skpd_memuat_kolom_tindak_lanjut_dan_jumlah_seluruh(): void
+    {
+        $this->buatLhp();
+
+        $response = $this->actingAs($this->user)->get(route('laporan-inspektorat.download', ['rekapitulasi-skpd', 'tahun' => 2023]));
+        $isi = collect(IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, false, false))->flatten();
+
+        $this->assertTrue($isi->contains('TINDAK LANJUT'));
+        $this->assertFalse($isi->contains('TDDAS'), 'Kolom TDDAS hanya muncul bila ada datanya.');
+        $this->assertTrue($isi->contains('Jumlah  TABEL A'));
+    }
+
+    public function test_matrik_temuan_menyaring_nomor_lhp(): void
+    {
+        $this->buatLhp();
+        $this->buatLhp(['nomor_lhp' => 'LHP-LAIN']);
+
+        $grup = app(LaporanInspektorat::class)->susun('matrik-temuan', ['tahun' => 2023, 'nomor_lhp' => 'LHP-LAIN'])['data']['grup'];
+
+        $this->assertSame(['LHP-LAIN'], $grup->pluck('lhp.nomor_lhp')->all());
+    }
+
+    public function test_matrik_temuan_menggabung_temuan_dengan_nomor_lhp_sama_dan_menghitung_nilai_belum_selesai(): void
+    {
+        $this->buatLhp()->rencanaAksi()->create(['keterangan' => 'Menyetor kelebihan bayar ke kas daerah']);
+        $this->buatLhp(['judul_temuan' => 'Pajak belum disetor']);
+        $this->buatLhp(['nomor_lhp' => 'LHP-LAIN']);
+
+        $data = app(LaporanInspektorat::class)->susun('matrik-temuan', ['tahun' => 2023])['data'];
+        $grup = $data['grup']->firstWhere('lhp.nomor_lhp', '123/AUDIT/001/TEST');
+
+        $this->assertCount(2, $data['grup']);
+        $this->assertCount(2, $grup['temuan']);
+        $this->assertSame(4, $grup['jumlah_baris']);
+        $this->assertSame(['Menyetor kelebihan bayar ke kas daerah'], $grup['temuan'][0]['tindak_lanjut']->all());
+
+        $rekomendasiSelesai = $grup['temuan'][0]['rekomendasi'][0];
+        $this->assertSame(1000000.0, $rekomendasiSelesai['nilai']);
+        $this->assertSame(400000.0, $rekomendasiSelesai['sesuai']);
+        $this->assertSame(600000.0, $rekomendasiSelesai['belum']);
+        $this->assertSame(6000000.0, $data['total']['temuan']);
+        $this->assertSame(3300000.0, $data['total']['belum']);
+    }
+
+    public function test_download_matrik_temuan_mengikuti_format_cetak_inspektorat(): void
+    {
+        $lhp = $this->buatLhp();
+        $lhp->opd->update(['kecamatan' => 'Long Apari']);
+        $lhp->rekomendasis->first()->update(['dokumen_bahan_tl' => 'Bukti setor ke kas daerah']);
+
+        $response = $this->actingAs($this->user)->get(route('laporan-inspektorat.download', ['matrik-temuan', 'tahun' => 2023]));
+        $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $isi = collect($sheet->toArray(null, false, false))->flatten();
+
+        $this->assertTrue($isi->contains('DAFTAR TEMUAN DAN TINDAK LANJUT HASIL PEMERIKSAAN'));
+        $this->assertTrue($isi->contains('12=8-11'));
+        $this->assertTrue($isi->contains('Bukti setor ke kas daerah'));
+        $this->assertTrue($isi->contains('LONG APARI'));
+        $this->assertTrue($isi->contains('=K22-O22'), 'Nilai belum selesai memakai rumus seperti acuan.');
+        $this->assertEquals(600000, $sheet->getCell('P22')->getOldCalculatedValue(), 'Hasil rumus harus ikut tersimpan.');
+        $this->assertSame('landscape', $sheet->getPageSetup()->getOrientation());
+        $this->assertSame(PageSetup::PAPERSIZE_LEGAL, $sheet->getPageSetup()->getPaperSize());
+        $this->assertEqualsWithDelta(36.5, $sheet->getColumnDimension('D')->getWidth(), 0.01);
+    }
+
+    public function test_download_menghasilkan_file_excel_berisi_data_laporan(): void
+    {
+        $this->buatLhp();
+
+        foreach (array_keys(LaporanInspektorat::DAFTAR) as $laporan) {
+            $response = $this->actingAs($this->user)
+                ->get(route('laporan-inspektorat.download', [$laporan, 'tahun' => 2023]))
+                ->assertOk()
+                ->assertDownload();
+
+            $this->assertNotEmpty(IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(), $laporan);
+        }
+
+        $response = $this->actingAs($this->user)->get(route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => 2023]));
+        $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $isi = collect($sheet->toArray(null, false, false))->flatten();
+
+        $this->assertTrue($isi->contains('IKHTISAR KERUGIAN NEGARA/DAERAH (01)'));
+        $this->assertTrue($isi->contains('Budi'));
+        $this->assertTrue($isi->contains(fn ($nilai) => is_numeric($nilai) && (float) $nilai === 1000000.0), 'Nilai harus tersimpan sebagai angka, bukan teks.');
+    }
+
+    public function test_blok_tanda_tangan_tampil_di_halaman_dan_excel_dari_penandatangan_aktif(): void
+    {
+        $this->buatLhp();
+        Penandatangan::factory()->kiri()->create(['jabatan' => 'Sekretaris', 'nama' => 'Pejabat Kiri', 'nip' => '111']);
+        Penandatangan::factory()->create(['jabatan' => 'Kasubag Pelaporan', 'nama' => 'Pejabat Kanan Lama']);
+        Penandatangan::factory()->create(['jabatan' => 'Kasubag Pelaporan', 'nama' => 'Pejabat Kanan']);
+        Penandatangan::factory()->create(['nama' => 'Pejabat Nonaktif', 'is_active' => false]);
+
+        $this->actingAs($this->user)
+            ->get(route('laporan-inspektorat.show', ['rekapitulasi-1', 'tahun' => 2023]))
+            ->assertOk()
+            ->assertSee('Mengetahui,')
+            ->assertSee('Pejabat Kiri')
+            ->assertSee('NIP 111')
+            ->assertSee('Pejabat Kanan')
+            ->assertDontSee('Pejabat Kanan Lama')
+            ->assertDontSee('Pejabat Nonaktif');
+
+        $response = $this->actingAs($this->user)->get(route('laporan-inspektorat.download', ['matrik-temuan', 'tahun' => 2023]));
+        $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $isi = collect($sheet->toArray(null, false, false))->flatten();
+
+        $this->assertTrue($isi->contains('Pejabat Kiri'));
+        $this->assertTrue($isi->contains('Pejabat Kanan'));
+        $this->assertTrue($isi->contains(fn ($nilai) => is_string($nilai) && str_starts_with($nilai, 'Ujoh Bilang, ')));
+        $this->assertFalse($isi->contains('Pejabat Nonaktif'));
+        $this->assertEqualsWithDelta(36.5, $sheet->getColumnDimension('D')->getWidth(), 0.01);
+    }
+
+    public function test_blok_tanda_tangan_tidak_tampil_tanpa_penandatangan_aktif(): void
+    {
+        $this->actingAs($this->user)
+            ->get(route('laporan-inspektorat.show', ['rekapitulasi-1', 'tahun' => 2023]))
+            ->assertOk()
+            ->assertDontSee('Ujoh Bilang,');
+    }
+
+    public function test_tombol_download_13_di_daftar_lhp_mengarah_ke_rincian_kerugian(): void
+    {
+        $this->actingAs($this->user)
+            ->get(route('lhp-inspektorat.index'))
+            ->assertSee(route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => 2023]), false);
+    }
+
+    public function test_rekapitulasi_skpd_menghitung_satu_lhp_untuk_beberapa_temuan_dengan_nomor_sama(): void
+    {
+        $this->buatLhp();
+        $this->buatLhp(['judul_temuan' => 'Temuan kedua']);
+        $this->buatLhp(['nomor_lhp' => 'LHP-LAIN']);
+
+        $total = app(LaporanInspektorat::class)->susun('rekapitulasi-skpd', ['tahun' => 2023])['data']['total'];
+
+        $this->assertSame(2, $total['lhp']);
+        $this->assertSame(3, $total['jumlah_temuan']);
+        $this->assertSame(6, $total['jumlah_rekomendasi']);
+    }
+
+    public function test_tanggal_tanda_tangan_memakai_waktu_makassar(): void
+    {
+        $this->travelTo('2026-11-30 22:00:00');
+        Penandatangan::factory()->create();
+
+        $this->actingAs($this->user)
+            ->get(route('laporan-inspektorat.show', ['rekapitulasi-1', 'tahun' => 2023]))
+            ->assertSee('Ujoh Bilang, 01 Desember 2026');
+    }
+}

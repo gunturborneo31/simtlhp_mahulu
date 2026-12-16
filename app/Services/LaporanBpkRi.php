@@ -1,0 +1,286 @@
+<?php
+
+namespace App\Services;
+
+use App\Exports\BukuLaporan;
+use App\Exports\LembarDrtlhp;
+use App\Models\LhpBpkRi;
+use App\Models\LhpBpkRiSubObjek;
+use App\Models\LhpBpkRiSubObjekTemuan;
+use App\Models\LhpBpkRiTemuanRekomendasi;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+/**
+ * Penyusun data Laporan LHP BPK RI (PRD §9.2, manual p35, p44–47).
+ *
+ * Aturan yang dipakai seluruh laporan:
+ * - Kelompok baris ("kategori") = nama Sub Objek Pemeriksaan.
+ * - Nilai Temuan = nilai_temuan; Nilai Rekomendasi = nilai_rekomendasi.
+ * - Status tindak lanjut = status rekomendasi (Sesuai / Belum Sesuai / Belum Ditindaklanjuti / TDDAS).
+ * - Tahun & semester mengikuti Tahun Pemeriksaan dan Tanggal LHP.
+ */
+class LaporanBpkRi implements PenyusunLaporan
+{
+    /**
+     * @var array<string, array{menu: string, filter: array<int, string>, lebar_kolom?: array<string, int>}>
+     */
+    public const DAFTAR = [
+        'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
+        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek'], 'lebar_kolom' => ['A' => 5, 'B' => 30, 'C' => 40, 'D' => 28, 'E' => 32, 'F' => 18, 'G' => 18, 'H' => 18]],
+        'drtlhp' => ['menu' => 'DRTLHP', 'filter' => ['tahun', 'semester']],
+        'rekapitulasi' => ['menu' => 'Rekapitulasi Hasil Pemantauan TLHP BPK', 'filter' => []],
+        'matriks-rencana-aksi' => ['menu' => 'Matriks Rencana Aksi', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 42, 'D' => 42, 'E' => 18, 'F' => 24]],
+    ];
+
+    private const PEMDA = 'PEMERINTAH KABUPATEN MAHAKAM ULU';
+
+    public function daftar(): array
+    {
+        return self::DAFTAR;
+    }
+
+    public function susun(string $laporan, array $filter): array
+    {
+        return match ($laporan) {
+            'matrik-temuan' => $this->matrikTemuan($filter),
+            'daftar-kerugian' => $this->daftarKerugian($filter),
+            'drtlhp' => $this->drtlhp($filter),
+            'rekapitulasi' => $this->rekapitulasi(),
+            'matriks-rencana-aksi' => $this->matriksRencanaAksi($filter),
+        };
+    }
+
+    public function ekspor(string $laporan, array $hasil, array $filter, array $tandaTangan): ?BukuLaporan
+    {
+        $data = $hasil['data'];
+        $judul = fn (string $periode): array => ['DAFTAR REKAPITULASI HASIL PEMANTAUAN TINDAK LANJUT HASIL PEMERIKSAAN BPK RI (DRTLHP)', 'PADA PEMERINTAH KABUPATEN MAHAKAM ULU', $periode];
+
+        return match ($laporan) {
+            'drtlhp' => new BukuLaporan([new LembarDrtlhp(
+                $judul(([1 => 'SEMESTER I ', 2 => 'SEMESTER II '][$filter['semester'] ?? 1] ?? '').'TAHUN '.($filter['tahun'] ?? '')),
+                ['No.', 'Pemeriksaan'],
+                $data['baris']->values()->map(fn (array $baris, int $i): array => [[$i + 1, $baris['objek']], $baris['ringkas']])->all(),
+                LhpBpkRiTemuanRekomendasi::STATUS, $filter, $tandaTangan,
+            )]),
+            'rekapitulasi' => new BukuLaporan([new LembarDrtlhp(
+                $judul('SELURUH TAHUN'),
+                ['Tahun'],
+                collect($data['baris'])->map(fn (array $ringkas, int|string $tahun): array => [[(int) $tahun], $ringkas])->values()->all(),
+                LhpBpkRiTemuanRekomendasi::STATUS, $filter, $tandaTangan,
+            )]),
+            default => null,
+        };
+    }
+
+    public function pilihanFilter(?int $tahun): array
+    {
+        return [
+            'tahun' => collect(range(now()->year, 2014))->mapWithKeys(fn (int $tahun): array => [$tahun => $tahun]),
+            'semester' => collect([1 => 'Semester I', 2 => 'Semester II', 0 => 'Setahun']),
+            'objek_pemeriksaan' => $this->daftarObjekPemeriksaan()->mapWithKeys(fn (string $objek): array => [$objek => $objek]),
+            'nama_sub_objek' => LhpBpkRiSubObjek::query()
+                ->when($tahun, fn (Builder $query) => $query->whereHas('lhp', fn (Builder $q) => $q->where('tahun_pemeriksaan', $tahun)))
+                ->orderBy('nama_sub_objek')
+                ->distinct()
+                ->pluck('nama_sub_objek', 'nama_sub_objek'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filter
+     */
+    private function matrikTemuan(array $filter): array
+    {
+        return [
+            'judul' => [
+                'MATRIKS PEMANTAUAN TINDAK LANJUT',
+                'LAPORAN HASIL PEMERIKSAAN BPK RI ATAS LAPORAN KEUANGAN '.self::PEMDA.' TAHUN '.($filter['tahun'] ?? ''),
+            ],
+            'ringkasan' => [],
+            'data' => ['grup' => $this->grupSubObjek($filter)],
+        ];
+    }
+
+    /**
+     * Per Sub Objek → per temuan: nilai temuan, nilai yang sudah ditindaklanjuti
+     * (rekomendasi berstatus Sesuai), dan sisanya.
+     *
+     * @param  array<string, mixed>  $filter
+     */
+    private function daftarKerugian(array $filter): array
+    {
+        $grup = $this->grupSubObjek($filter)->map(function (Collection $temuans): array {
+            $baris = $temuans->map(fn (LhpBpkRiSubObjekTemuan $temuan): array => [
+                'temuan' => $temuan,
+                'nilai' => (float) $temuan->nilai_temuan,
+                'tindak_lanjut' => $tindakLanjut = (float) $temuan->rekomendasis->where('status', 'sesuai')->sum('nilai_rekomendasi'),
+                'sisa' => max(0, (float) $temuan->nilai_temuan - $tindakLanjut),
+            ]);
+
+            return [
+                'baris' => $baris,
+                'jumlah' => [
+                    'nilai' => $baris->sum('nilai'),
+                    'tindak_lanjut' => $baris->sum('tindak_lanjut'),
+                    'sisa' => $baris->sum('sisa'),
+                ],
+            ];
+        });
+
+        return [
+            'judul' => [
+                'DAFTAR KERUGIAN NEGARA/DAERAH',
+                'HASIL PEMERIKSAAN BPK RI PERWAKILAN PROVINSI KALIMANTAN TIMUR',
+                'PADA PEMERINTAHAN KABUPATEN MAHAKAM ULU',
+                strtoupper($filter['objek_pemeriksaan'] ?? 'SEMUA OBJEK PEMERIKSAAN'),
+            ],
+            'ringkasan' => [],
+            'data' => ['grup' => $grup],
+        ];
+    }
+
+    /**
+     * DRTLHP per Obyek Pemeriksaan (Surat Tugas) untuk satu semester.
+     *
+     * @param  array<string, mixed>  $filter
+     */
+    private function drtlhp(array $filter): array
+    {
+        $temuans = $this->grupSubObjek($filter)->flatten(1);
+        $semester = [1 => 'SEMESTER I ', 2 => 'SEMESTER II '][$filter['semester'] ?? 1] ?? '';
+
+        $baris = $this->daftarObjekPemeriksaan()->map(fn (string $objek): array => [
+            'objek' => $objek,
+            'ringkas' => $this->ringkasStatus($temuans->filter(fn (LhpBpkRiSubObjekTemuan $temuan): bool => $this->objekPemeriksaan($temuan) === $objek)),
+        ]);
+        $total = $this->ringkasStatus($temuans);
+
+        return [
+            'judul' => [
+                'DAFTAR REKAPITULASI HASIL PEMANTAUAN TINDAK LANJUT HASIL PEMERIKSAAN (DRTLHP)',
+                'PADA PEMERINTAHAN KABUPATEN MAHAKAM ULU',
+                "{$semester}TAHUN ".($filter['tahun'] ?? ''),
+            ],
+            'ringkasan' => [],
+            'data' => ['baris' => $baris, 'total' => $total, 'persentase' => $this->persentase($total)],
+        ];
+    }
+
+    /**
+     * Rekap seluruh tahun, satu baris per Tahun Pemeriksaan.
+     */
+    private function rekapitulasi(): array
+    {
+        $temuans = $this->grupSubObjek([])->flatten(1);
+
+        $baris = $temuans->groupBy(fn (LhpBpkRiSubObjekTemuan $temuan) => $temuan->subObjek->lhp->tahun_pemeriksaan)
+            ->sortKeysDesc()
+            ->map(fn (Collection $temuanTahun): array => $this->ringkasStatus($temuanTahun));
+        $total = $this->ringkasStatus($temuans);
+
+        return [
+            'judul' => ['REKAPITULASI HASIL PEMANTAUAN TINDAK LANJUT HASIL PEMERIKSAAN BPK'],
+            'ringkasan' => [],
+            'data' => ['baris' => $baris, 'total' => $total, 'persentase' => $this->persentase($total)],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filter
+     */
+    private function matriksRencanaAksi(array $filter): array
+    {
+        return [
+            'judul' => [
+                'RENCANA AKSI (ACTION PLAN) TINDAK LANJUT REKOMENDASI DALAM LAPORAN HASIL PEMERIKSAAN',
+                'ATAS LAPORAN KEUANGAN '.self::PEMDA.' TAHUN ANGGARAN '.($filter['tahun'] ?? ''),
+                'DI UJOH BILANG',
+                'BPK PERWAKILAN PROVINSI KALIMANTAN TIMUR',
+            ],
+            'ringkasan' => [],
+            'data' => ['grup' => $this->grupSubObjek($filter)],
+        ];
+    }
+
+    /**
+     * Temuan dikelompokkan per nama Sub Objek. Sub objek tanpa temuan tetap
+     * menjadi kelompok (kosong) seperti tampilan laporan di manual.
+     *
+     * @param  array<string, mixed>  $filter
+     * @return Collection<string, Collection<int, LhpBpkRiSubObjekTemuan>>
+     */
+    private function grupSubObjek(array $filter): Collection
+    {
+        $subObjeks = LhpBpkRiSubObjek::query()
+            ->whereHas('lhp', function (Builder $query) use ($filter): void {
+                $query->when($filter['tahun'] ?? null, fn (Builder $q, $tahun) => $q->where('tahun_pemeriksaan', $tahun))
+                    ->when($filter['objek_pemeriksaan'] ?? null, fn (Builder $q, $objek) => $q->whereHas('lhpBpkRi', fn (Builder $st) => $st->where('objek_pemeriksaan', $objek)));
+            })
+            ->when($filter['nama_sub_objek'] ?? null, fn (Builder $query, $nama) => $query->where('nama_sub_objek', $nama))
+            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')])])
+            ->orderBy('id')
+            ->get();
+
+        $semester = $filter['semester'] ?? null;
+        if ($semester) {
+            $subObjeks = $subObjeks->filter(fn (LhpBpkRiSubObjek $sub): bool => $semester == 1
+                ? $sub->lhp->tanggal_lhp->month <= 6
+                : $sub->lhp->tanggal_lhp->month > 6);
+        }
+
+        return $subObjeks
+            ->groupBy('nama_sub_objek')
+            ->map(fn (Collection $subs) => $subs->flatMap(fn (LhpBpkRiSubObjek $sub) => $sub->temuans->each(fn ($temuan) => $temuan->setRelation('subObjek', $sub)))->values());
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function daftarObjekPemeriksaan(): Collection
+    {
+        return LhpBpkRi::orderBy('tanggal_st')->orderBy('id')->get()
+            ->map(fn (LhpBpkRi $st): string => $st->objek_pemeriksaan ?: $st->perihal_surat_tugas)
+            ->unique()
+            ->values();
+    }
+
+    private function objekPemeriksaan(LhpBpkRiSubObjekTemuan $temuan): string
+    {
+        $st = $temuan->subObjek->lhp->lhpBpkRi;
+
+        return $st->objek_pemeriksaan ?: $st->perihal_surat_tugas;
+    }
+
+    /**
+     * @param  Collection<int, LhpBpkRiSubObjekTemuan>  $temuans
+     * @return array{temuan_jumlah: int, temuan_nilai: float, rekomendasi_jumlah: int, rekomendasi_nilai: float, status: array<string, array{jumlah: int, nilai: float}>}
+     */
+    private function ringkasStatus(Collection $temuans): array
+    {
+        $rekomendasi = $temuans->flatMap->rekomendasis;
+
+        return [
+            'temuan_jumlah' => $temuans->count(),
+            'temuan_nilai' => (float) $temuans->sum('nilai_temuan'),
+            'rekomendasi_jumlah' => $rekomendasi->count(),
+            'rekomendasi_nilai' => (float) $rekomendasi->sum('nilai_rekomendasi'),
+            'status' => collect(LhpBpkRiTemuanRekomendasi::STATUS)->map(function (string $label, string $kode) use ($rekomendasi): array {
+                $baris = $rekomendasi->where('status', $kode);
+
+                return ['jumlah' => $baris->count(), 'nilai' => (float) $baris->sum('nilai_rekomendasi')];
+            })->all(),
+        ];
+    }
+
+    /**
+     * @param  array{rekomendasi_jumlah: int, status: array<string, array{jumlah: int, nilai: float}>}  $total
+     * @return array<string, float>
+     */
+    private function persentase(array $total): array
+    {
+        return collect($total['status'])->map(fn (array $status): float => $total['rekomendasi_jumlah'] > 0
+            ? round($status['jumlah'] / $total['rekomendasi_jumlah'] * 100, 2)
+            : 0.0)->all();
+    }
+}

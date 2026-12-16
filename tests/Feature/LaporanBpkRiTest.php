@@ -1,0 +1,236 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\LhpBpkRi;
+use App\Models\LhpBpkRiSubObjekTemuan;
+use App\Models\Opd;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\LaporanBpkRi;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Tests\TestCase;
+
+class LaporanBpkRiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $pengelola;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+        $this->seed(DatabaseSeeder::class);
+
+        $this->pengelola = User::factory()->create([
+            'role_id' => Role::where('name', 'Pengelola Data')->value('id'),
+            'tahun_aktif' => 2023,
+        ]);
+    }
+
+    /**
+     * ST "LKPD TA 2023" → LHP (Nov 2023) → sub objek "Pendapatan" → temuan nilai 1.500.000 dengan
+     * 2 rekomendasi: Sesuai 200.000 dan Belum Ditindaklanjuti 500.000.
+     */
+    private function buatTemuan(string $objek = 'LKPD TA 2023', int $tahun = 2023, string $tanggalLhp = '2023-11-24'): LhpBpkRiSubObjekTemuan
+    {
+        $st = LhpBpkRi::create([
+            'nomor_st' => "ST/{$objek}",
+            'tanggal_st' => "{$tahun}-01-10",
+            'tanggal_mulai_st' => "{$tahun}-01-10",
+            'tanggal_berakhir_st' => "{$tahun}-02-10",
+            'perihal_surat_tugas' => 'Pemeriksaan LKPD',
+            'objek_pemeriksaan' => $objek,
+        ]);
+        $lhp = $st->lhps()->create([
+            'nomor_lhp' => "LHP/{$objek}",
+            'tanggal_lhp' => $tanggalLhp,
+            'opd_id' => Opd::value('id'),
+            'judul_laporan' => 'Laporan Keuangan',
+            'tahun_pemeriksaan' => $tahun,
+        ]);
+        $sub = $lhp->subObjeks()->create(['nama_sub_objek' => 'Pendapatan']);
+        $lhp->subObjeks()->create(['nama_sub_objek' => 'Sistem pengendalian intern']);
+
+        $temuan = $sub->temuans()->create([
+            'judul_temuan' => 'Pencatatan PAD belum memadai',
+            'nilai_temuan' => 1500000,
+            'paket_pekerjaan' => 'Pajak Daerah',
+        ]);
+        $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'uraian 1', 'nilai_rekomendasi' => 200000, 'status' => 'sesuai',
+            'tindak_lanjut' => 'Sudah disetor', 'rencana_aksi' => 'Setor ke kas daerah', 'waktu_pelaksanaan' => 'Desember 2023',
+        ]);
+        $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'uraian 2', 'nilai_rekomendasi' => 500000, 'status' => 'belum_ditindaklanjuti',
+        ]);
+
+        return $temuan;
+    }
+
+    public function test_pengelola_dapat_mengelola_rekomendasi_temuan_bpk(): void
+    {
+        $temuan = $this->buatTemuan();
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.rekomendasi.index', $temuan->id))
+            ->assertOk()
+            ->assertSee('Pencatatan PAD belum memadai')
+            ->assertSee('Sesuai dengan Rekomendasi');
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.rekomendasi.store', $temuan->id), [
+                'uraian_rekomendasi' => 'uraian 3',
+                'nilai_rekomendasi' => '1.250.000',
+                'status' => 'tddas',
+                'rencana_aksi' => 'Koordinasi',
+            ])
+            ->assertRedirect(route('lhp-bpk-ri.rekomendasi.index', $temuan->id))
+            ->assertSessionHas('success', 'Data Rekomendasi BPK berhasil ditambahkan!');
+
+        $baru = $temuan->rekomendasis()->where('uraian_rekomendasi', 'uraian 3')->firstOrFail();
+        $this->assertSame('1250000.00', $baru->nilai_rekomendasi);
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.rekomendasi.update', [$temuan->id, $baru->id]), [
+                'uraian_rekomendasi' => 'uraian 3 revisi', 'nilai_rekomendasi' => '0', 'status' => 'sesuai',
+            ])
+            ->assertRedirect();
+        $this->assertSame('sesuai', $baru->refresh()->status);
+
+        $this->actingAs($this->pengelola)
+            ->delete(route('lhp-bpk-ri.rekomendasi.destroy', [$temuan->id, $baru->id]))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('lhp_bpk_ri_temuan_rekomendasis', ['id' => $baru->id]);
+    }
+
+    public function test_status_rekomendasi_harus_valid_dan_verifikator_hanya_melihat(): void
+    {
+        $temuan = $this->buatTemuan();
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.rekomendasi.store', $temuan->id), ['uraian_rekomendasi' => 'x', 'nilai_rekomendasi' => 0, 'status' => 'ngawur'])
+            ->assertSessionHasErrors('status');
+
+        $verifikator = User::factory()->create(['role_id' => Role::where('name', 'Verifikator')->value('id')]);
+        $this->actingAs($verifikator)->get(route('lhp-bpk-ri.rekomendasi.index', $temuan->id))->assertOk()->assertDontSee('Simpan Perubahan');
+        $this->actingAs($verifikator)
+            ->post(route('lhp-bpk-ri.rekomendasi.store', $temuan->id), ['uraian_rekomendasi' => 'x', 'nilai_rekomendasi' => 0, 'status' => 'sesuai'])
+            ->assertForbidden();
+    }
+
+    public function test_rekomendasi_milik_temuan_lain_tidak_bisa_dihapus(): void
+    {
+        $temuanA = $this->buatTemuan('LKPD A');
+        $temuanB = $this->buatTemuan('LKPD B');
+
+        $this->actingAs($this->pengelola)
+            ->delete(route('lhp-bpk-ri.rekomendasi.destroy', [$temuanA->id, $temuanB->rekomendasis()->value('id')]))
+            ->assertNotFound();
+    }
+
+    public function test_halaman_sub_objek_menampilkan_tombol_rekomendasi(): void
+    {
+        $temuan = $this->buatTemuan();
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.sub-objek', $temuan->subObjek->lhp_bpk_ri_lhp_id))
+            ->assertSee(route('lhp-bpk-ri.rekomendasi.index', $temuan->id))
+            ->assertSee('Rekomendasi (2)');
+    }
+
+    public function test_semua_halaman_laporan_bpk_dapat_dibuka(): void
+    {
+        $this->buatTemuan();
+
+        foreach (array_keys(LaporanBpkRi::DAFTAR) as $laporan) {
+            $this->actingAs($this->pengelola)
+                ->get(route('laporan-bpk-ri.show', $laporan))
+                ->assertOk()
+                ->assertSee('Download');
+        }
+    }
+
+    public function test_matrik_temuan_dan_rencana_aksi_dikelompokkan_per_sub_objek(): void
+    {
+        $this->buatTemuan();
+        $laporan = app(LaporanBpkRi::class);
+
+        $grup = $laporan->susun('matrik-temuan', ['tahun' => 2023])['data']['grup'];
+        $this->assertSame(['Pendapatan', 'Sistem pengendalian intern'], $grup->keys()->all());
+        $this->assertCount(1, $grup['Pendapatan']);
+        $this->assertCount(0, $grup['Sistem pengendalian intern']);
+
+        $this->assertCount(0, $laporan->susun('matrik-temuan', ['tahun' => 2023, 'nama_sub_objek' => 'Sistem pengendalian intern'])['data']['grup']->flatten(1));
+
+        $this->actingAs($this->pengelola)
+            ->get(route('laporan-bpk-ri.show', ['matriks-rencana-aksi', 'tahun' => 2023]))
+            ->assertSee('RENCANA AKSI (ACTION PLAN)')
+            ->assertSee('Setor ke kas daerah')
+            ->assertSee('Desember 2023');
+    }
+
+    public function test_daftar_kerugian_menghitung_nilai_tindak_lanjut_dan_sisa(): void
+    {
+        $this->buatTemuan();
+        $this->buatTemuan('LKPD LAIN');
+
+        $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', ['objek_pemeriksaan' => 'LKPD TA 2023'])['data']['grup'];
+
+        $this->assertSame(['nilai' => 1500000.0, 'tindak_lanjut' => 200000.0, 'sisa' => 1300000.0], $grup['Pendapatan']['jumlah']);
+    }
+
+    public function test_drtlhp_per_objek_pemeriksaan_dan_semester(): void
+    {
+        $this->buatTemuan();
+        $this->buatTemuan('LKPD TA 2014', 2014, '2014-05-01');
+        $laporan = app(LaporanBpkRi::class);
+
+        $data = $laporan->susun('drtlhp', ['tahun' => 2023, 'semester' => 2])['data'];
+        $this->assertSame(['LKPD TA 2014', 'LKPD TA 2023'], $data['baris']->pluck('objek')->all());
+        $this->assertSame(0, $data['baris'][0]['ringkas']['temuan_jumlah']);
+        $this->assertSame(1, $data['total']['temuan_jumlah']);
+        $this->assertSame(700000.0, $data['total']['rekomendasi_nilai']);
+        $this->assertSame(['jumlah' => 1, 'nilai' => 200000.0], $data['total']['status']['sesuai']);
+        $this->assertSame(50.0, $data['persentase']['sesuai']);
+
+        $this->assertSame(0, $laporan->susun('drtlhp', ['tahun' => 2023, 'semester' => 1])['data']['total']['temuan_jumlah']);
+    }
+
+    public function test_rekapitulasi_per_tahun(): void
+    {
+        $this->buatTemuan();
+        $this->buatTemuan('LKPD TA 2014', 2014, '2014-05-01');
+
+        $baris = app(LaporanBpkRi::class)->susun('rekapitulasi', [])['data']['baris'];
+
+        $this->assertSame([2023, 2014], $baris->keys()->all());
+    }
+
+    public function test_download_laporan_bpk_menghasilkan_excel(): void
+    {
+        $this->buatTemuan();
+
+        foreach (array_keys(LaporanBpkRi::DAFTAR) as $laporan) {
+            $response = $this->actingAs($this->pengelola)
+                ->get(route('laporan-bpk-ri.download', [$laporan, 'tahun' => 2023]))
+                ->assertOk()
+                ->assertDownload();
+
+            $isi = collect(IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, false, false))->flatten();
+            $this->assertTrue($isi->contains(fn ($nilai) => is_string($nilai) && str_contains($nilai, 'Pencatatan PAD') || $nilai === 'LKPD TA 2023' || $nilai === 2023), $laporan);
+        }
+    }
+
+    public function test_tombol_download_23_di_data_lhp_bpk(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.index'))
+            ->assertSee(route('laporan-bpk-ri.download', 'daftar-kerugian'), false)
+            ->assertSee('Download (2.3)');
+    }
+}
