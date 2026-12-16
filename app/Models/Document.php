@@ -8,13 +8,18 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Document extends Model
 {
+    /** Jenis dokumen untuk kumpulan berkas "Upload TLHP" pada LHP Inspektorat. */
+    public const JENIS_TLHP = 'tlhp';
+
     protected $fillable = [
         'documentable_type',
         'documentable_id',
         'document_type',
         'file_name',
+        'keterangan',
         'file_path',
         'mime_type',
+        'file_size',
         'disk',
         'created_by',
     ];
@@ -22,6 +27,18 @@ class Document extends Model
     public function documentable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * Ukuran berkas yang mudah dibaca, mis. "1,2 MB" atau "350 KB".
+     */
+    public function ukuranTeks(): string
+    {
+        $byte = (int) $this->file_size;
+
+        return $byte >= 1048576
+            ? rtrim(rtrim(number_format($byte / 1048576, 1, ',', '.'), '0'), ',').' MB'
+            : max(1, (int) round($byte / 1024)).' KB';
     }
 
     public function creator(): BelongsTo

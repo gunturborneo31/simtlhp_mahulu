@@ -38,6 +38,7 @@ Route::get('validasi', [ValidasiController::class, 'index'])
 Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->group(function () {
     Route::get('/', [LhpInspektoratController::class, 'index'])->name('index');
     Route::get('dokumen/{rekomendasiId}', [LhpInspektoratController::class, 'dokumen'])->name('dokumen');
+    Route::get('tlhp/{dokumenId}', [LhpInspektoratController::class, 'tlhpUnduh'])->name('tlhp.unduh');
     Route::get('rekomendasi/{rekomendasiId}/tpgr', [LhpInspektoratTpgrController::class, 'index'])->name('tpgr.index');
     Route::get('{id}/rencana-aksi', [LhpInspektoratRencanaAksiController::class, 'index'])->name('rencana-aksi.index');
 
@@ -53,6 +54,8 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
         Route::delete('{id}', [LhpInspektoratController::class, 'destroy'])->name('destroy');
         Route::post('{id}/ajukan', [LhpInspektoratController::class, 'ajukan'])->name('ajukan');
         Route::get('{id}/temuan', [LhpInspektoratController::class, 'temuan'])->name('temuan');
+        Route::post('{id}/tlhp', [LhpInspektoratController::class, 'tlhpStore'])->name('tlhp.store');
+        Route::delete('{id}/tlhp/{dokumenId}', [LhpInspektoratController::class, 'tlhpDestroy'])->name('tlhp.destroy');
         Route::post('{id}/temuan', [LhpInspektoratController::class, 'temuanStore'])->name('temuan.store');
         Route::put('{id}/temuan/{temuanId}', [LhpInspektoratController::class, 'temuanUpdate'])->name('temuan.update');
         Route::delete('{id}/temuan/{temuanId}', [LhpInspektoratController::class, 'temuanDestroy'])->name('temuan.destroy');

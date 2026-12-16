@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\BidangWilayahKerja;
+use App\Models\Document;
 use App\Models\JenisKerugian;
 use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
@@ -39,13 +40,24 @@ class LhpInspektoratController extends Controller
     }
 
     /**
-     * Menyimpan kepala LHP sekaligus temuan pertamanya; temuan berikutnya ditambah di halaman Kelola Temuan.
+     * Menyimpan kepala LHP sekaligus satu atau lebih temuan (tombol "+ Temuan") beserta rekomendasinya.
      */
     public function store(Request $request): RedirectResponse
     {
-        $this->normalisasiRupiah($request, ['pagu_anggaran', 'nilai_temuan', ...array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)]);
+        $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti']);
 
-        $data = $request->validate([...$this->lhpRules(), ...$this->temuanRules(), ...$this->rekomendasiBaruRules()]);
+        $data = $request->validate(
+            [
+                ...$this->lhpRules(),
+                ...$this->tlhpRules(),
+                'temuan' => ['required', 'array', 'min:1'],
+                ...$this->temuanRules('temuan.*.'),
+                'temuan.*.rekomendasi' => ['required', 'array', 'min:1'],
+                ...$this->rekomendasiRules('temuan.*.rekomendasi.*.'),
+            ],
+            [],
+            [...$this->namaIsianTemuanBaru(), ...$this->namaIsianTlhp()],
+        );
 
         $lhp = DB::transaction(function () use ($data, $request): LhpInspektorat {
             $lhp = LhpInspektorat::create([
@@ -54,18 +66,22 @@ class LhpInspektoratController extends Controller
                 'created_by' => $request->user()->id,
             ]);
 
-            $this->simpanTemuan($lhp, $data, $request);
+            $this->simpanBerkasTlhp($lhp, $request);
+
+            foreach ($data['temuan'] as $kunci => $isianTemuan) {
+                $this->simpanTemuan($lhp, $isianTemuan, $request, "temuan.$kunci.");
+            }
 
             return $lhp;
         });
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
-            ->with('success', 'Data LHP Inspektorat berhasil ditambahkan! Bila LHP ini memiliki temuan lain, tambahkan di bawah tanpa mengisi ulang data LHP.');
+            ->with('success', 'Data LHP Inspektorat berhasil ditambahkan beserta '.count($data['temuan']).' temuan! Temuan lain masih bisa ditambahkan di bawah tanpa mengisi ulang data LHP.');
     }
 
     public function show(int $id): View
     {
-        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])
+        $lhp = LhpInspektorat::with(['bidangWilayahKerja', 'jenisPengawasan', 'opd', 'berkasTlhp', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])
             ->findOrFail($id);
 
         return view('lhp_inspektorat.show', ['lhp' => $lhp]);
@@ -82,7 +98,7 @@ class LhpInspektoratController extends Controller
     {
         $lhp = $this->lhpYangBisaDiubah($id);
 
-        $this->normalisasiRupiah($request, ['pagu_anggaran', ...array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)]);
+        $this->normalisasiRupiah($request, ['pagu_anggaran']);
         $data = $request->validate($this->lhpRules());
 
         $lhp->update([...$this->lhpAttributes($data), 'updated_by' => $request->user()->id]);
@@ -96,6 +112,8 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
 
         Storage::delete($lhp->rekomendasis()->whereNotNull('dokumen_path')->pluck('dokumen_path')->all());
+        Storage::delete($lhp->documents()->pluck('file_path')->all());
+        $lhp->documents()->delete();
         $lhp->delete();
 
         return redirect()->route('lhp-inspektorat.index')
@@ -193,7 +211,7 @@ class LhpInspektoratController extends Controller
      */
     public function temuan(int $id): View
     {
-        $lhp = LhpInspektorat::with(['opd', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])->findOrFail($id);
+        $lhp = LhpInspektorat::with(['opd', 'berkasTlhp', 'temuans.temuan', 'temuans.rekomendasis.rekomendasi', 'temuans.rekomendasis.jenisStatus', 'temuans.rekomendasis.jenisKerugian'])->findOrFail($id);
 
         abort_unless($this->bisaDiubah($lhp), 403);
 
@@ -204,7 +222,7 @@ class LhpInspektoratController extends Controller
     {
         $lhp = $this->lhpYangBisaDiubah($id);
 
-        $this->normalisasiRupiah($request, ['nilai_temuan']);
+        $this->normalisasiRupiah($request, ['nilai_temuan', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti']);
         $data = $request->validate([...$this->temuanRules(), ...$this->rekomendasiBaruRules()]);
 
         DB::transaction(fn () => $this->simpanTemuan($lhp, $data, $request));
@@ -218,8 +236,9 @@ class LhpInspektoratController extends Controller
         $lhp = $this->lhpYangBisaDiubah($id);
         $temuan = $lhp->temuans()->findOrFail($temuanId);
 
-        $this->normalisasiRupiah($request, ['nilai_temuan']);
-        $temuan->update($request->validate($this->temuanRules()));
+        $this->normalisasiRupiah($request, ['nilai_temuan', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti']);
+        $temuan->update($this->isianTemuan($request->validate($this->temuanRules())));
+        $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
             ->with('success', 'Data Temuan berhasil diubah!');
@@ -293,6 +312,47 @@ class LhpInspektoratController extends Controller
             ->with('success', 'Data Rekomendasi berhasil dihapus!');
     }
 
+    /**
+     * Menambah kumpulan berkas "Upload TLHP" pada LHP (halaman Kelola Temuan & Rekomendasi).
+     */
+    public function tlhpStore(Request $request, int $id): RedirectResponse
+    {
+        $lhp = $this->lhpYangBisaDiubah($id);
+
+        $request->validate($this->tlhpRules(), [], $this->namaIsianTlhp());
+
+        $jumlah = $this->simpanBerkasTlhp($lhp, $request);
+        if ($jumlah === 0) {
+            return back()->withInput()->withErrors(['tlhp' => 'Pilih minimal satu file untuk Upload TLHP.']);
+        }
+
+        return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
+            ->with('success', "{$jumlah} file TLHP berhasil diunggah!");
+    }
+
+    public function tlhpDestroy(int $id, int $dokumenId): RedirectResponse
+    {
+        $lhp = $this->lhpYangBisaDiubah($id);
+        $berkas = $lhp->berkasTlhp()->findOrFail($dokumenId);
+
+        Storage::delete($berkas->file_path);
+        $berkas->delete();
+
+        return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
+            ->with('success', 'File TLHP berhasil dihapus!');
+    }
+
+    public function tlhpUnduh(int $dokumenId): StreamedResponse
+    {
+        $berkas = Document::where('document_type', Document::JENIS_TLHP)
+            ->where('documentable_type', (new LhpInspektorat)->getMorphClass())
+            ->findOrFail($dokumenId);
+
+        abort_unless(Storage::exists($berkas->file_path), 404);
+
+        return Storage::download($berkas->file_path, $berkas->file_name);
+    }
+
     public function dokumen(int $rekomendasiId): StreamedResponse
     {
         $baris = LhpInspektoratRekomendasi::findOrFail($rekomendasiId);
@@ -362,9 +422,6 @@ class LhpInspektoratController extends Controller
             'jenis_pengawasan_id' => ['required', 'exists:jenis_pengawasans,id'],
             'jumlah_laporan' => ['required', 'integer', 'min:0'],
             'opd_id' => ['required', 'exists:opds,id'],
-            'nilai_selesai' => ['nullable', 'numeric', 'min:0'],
-            'nilai_dalam_proses' => ['nullable', 'numeric', 'min:0'],
-            'nilai_belum_ditindaklanjuti' => ['nullable', 'numeric', 'min:0'],
             'nomor_st' => ['required', 'string', 'max:255'],
             'tanggal_st' => ['required', 'date'],
         ];
@@ -373,13 +430,117 @@ class LhpInspektoratController extends Controller
     /**
      * @return array<string, array<int, mixed>>
      */
-    private function temuanRules(): array
+    private function temuanRules(string $prefix = ''): array
     {
         return [
-            'judul_temuan' => ['required', 'string', 'max:255'],
-            'temuan_id' => ['required', 'exists:temuans,id'],
-            'nilai_temuan' => ['required', 'numeric', 'min:0'],
-            'uraian_ringkas_penyebab' => ['required', 'string'],
+            "{$prefix}judul_temuan" => ['required', 'string', 'max:255'],
+            "{$prefix}temuan_id" => ['required', 'exists:temuans,id'],
+            "{$prefix}nilai_temuan" => ['required', 'numeric', 'min:0'],
+            "{$prefix}uraian_ringkas_penyebab" => ['required', 'string'],
+            "{$prefix}nilai_selesai" => ['nullable', 'numeric', 'min:0'],
+            "{$prefix}nilai_dalam_proses" => ['nullable', 'numeric', 'min:0'],
+            "{$prefix}nilai_belum_ditindaklanjuti" => ['nullable', 'numeric', 'min:0'],
+        ];
+    }
+
+    /**
+     * Kolom temuan dari data tervalidasi; nominal tindak lanjut yang dikosongkan berarti Rp 0.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function isianTemuan(array $data): array
+    {
+        $isian = collect($data)->only(array_keys($this->temuanRules()))->all();
+
+        foreach (array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT) as $kolom) {
+            $isian[$kolom] = $isian[$kolom] ?? 0;
+        }
+
+        return $isian;
+    }
+
+    /**
+     * Baris "Upload TLHP": setiap baris berisi beberapa file sekaligus dan satu keterangan (semuanya opsional).
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function tlhpRules(): array
+    {
+        return [
+            'tlhp' => ['nullable', 'array'],
+            'tlhp.*.berkas' => ['nullable', 'array', 'required_with:tlhp.*.keterangan'],
+            'tlhp.*.berkas.*' => ['file', 'max:'.LhpInspektoratRekomendasi::batasDokumenKb(), 'mimes:'.implode(',', LhpInspektoratRekomendasi::EKSTENSI_DOKUMEN)],
+            'tlhp.*.keterangan' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function namaIsianTlhp(): array
+    {
+        return [
+            'tlhp.*.berkas' => 'File TLHP',
+            'tlhp.*.berkas.*' => 'File TLHP',
+            'tlhp.*.keterangan' => 'Keterangan TLHP',
+        ];
+    }
+
+    /**
+     * Menyimpan semua file dari baris-baris "Upload TLHP"; keterangan baris berlaku untuk setiap file di baris itu.
+     *
+     * @return int jumlah file yang disimpan
+     */
+    private function simpanBerkasTlhp(LhpInspektorat $lhp, Request $request): int
+    {
+        $jumlah = 0;
+
+        $kunciBaris = array_keys((array) $request->input('tlhp', []) + (array) $request->file('tlhp', []));
+
+        foreach ($kunciBaris as $kunci) {
+            $keterangan = trim((string) $request->input("tlhp.$kunci.keterangan", '')) ?: null;
+
+            foreach ((array) $request->file("tlhp.$kunci.berkas", []) as $file) {
+                $lhp->documents()->create([
+                    'document_type' => Document::JENIS_TLHP,
+                    'file_name' => $file->getClientOriginalName(),
+                    'keterangan' => $keterangan,
+                    'file_path' => $file->store('lhp-tlhp'),
+                    'mime_type' => $file->getClientMimeType(),
+                    'file_size' => $file->getSize(),
+                    'disk' => 'local',
+                    'created_by' => $request->user()->id,
+                ]);
+                $jumlah++;
+            }
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * Nama isian yang mudah dibaca untuk pesan validasi form Tambah LHP (banyak temuan).
+     *
+     * @return array<string, string>
+     */
+    private function namaIsianTemuanBaru(): array
+    {
+        return [
+            'temuan' => 'Temuan',
+            'temuan.*.judul_temuan' => 'Judul Temuan',
+            'temuan.*.temuan_id' => 'Kode Temuan',
+            'temuan.*.nilai_temuan' => 'Nilai Temuan',
+            'temuan.*.uraian_ringkas_penyebab' => 'Uraian Ringkas Penyebab',
+            'temuan.*.nilai_selesai' => 'Jumlah Nominal Selesai',
+            'temuan.*.nilai_dalam_proses' => 'Jumlah Nominal Dalam Proses',
+            'temuan.*.nilai_belum_ditindaklanjuti' => 'Jumlah Nominal Belum Ditindaklanjuti',
+            'temuan.*.rekomendasi' => 'Rekomendasi',
+            'temuan.*.rekomendasi.*.uraian_rekomendasi' => 'Uraian Rekomendasi',
+            'temuan.*.rekomendasi.*.rekomendasi_id' => 'Kode Rekomendasi',
+            'temuan.*.rekomendasi.*.jenis_status_id' => 'Kategori',
+            'temuan.*.rekomendasi.*.jenis_kerugian_id' => 'Jenis Kerugian',
+            'temuan.*.rekomendasi.*.dokumen' => 'Dokumen',
         ];
     }
 
@@ -417,32 +578,24 @@ class LhpInspektoratController extends Controller
      */
     private function lhpAttributes(array $data): array
     {
-        $attributes = collect($data)->only(array_keys($this->lhpRules()))->all();
-
-        // Nominal tindak lanjut boleh dikosongkan; kosong berarti Rp 0.
-        foreach (array_keys(LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT) as $kolom) {
-            if (array_key_exists($kolom, $attributes)) {
-                $attributes[$kolom] ??= 0;
-            }
-        }
-
-        return $attributes;
+        return collect($data)->only(array_keys($this->lhpRules()))->all();
     }
 
     /**
      * Menyimpan satu temuan beserta baris-baris rekomendasinya, lalu memperbarui rekap LHP.
      *
      * @param  array<string, mixed>  $data
+     * @param  string  $awalanFile  awalan kunci file di request, mis. "temuan.0." pada form Tambah LHP
      */
-    private function simpanTemuan(LhpInspektorat $lhp, array $data, Request $request): LhpInspektoratTemuan
+    private function simpanTemuan(LhpInspektorat $lhp, array $data, Request $request, string $awalanFile = ''): LhpInspektoratTemuan
     {
         $temuan = $lhp->temuans()->create([
-            ...collect($data)->only(array_keys($this->temuanRules()))->all(),
+            ...$this->isianTemuan($data),
             'created_by' => $request->user()->id,
         ]);
 
         foreach ($data['rekomendasi'] as $i => $rekomendasi) {
-            $this->simpanRekomendasi($temuan, $rekomendasi, $request->file("rekomendasi.$i.dokumen"), $request->user()->id);
+            $this->simpanRekomendasi($temuan, $rekomendasi, $request->file("{$awalanFile}rekomendasi.$i.dokumen"), $request->user()->id);
         }
 
         $lhp->hitungUlangRekap();

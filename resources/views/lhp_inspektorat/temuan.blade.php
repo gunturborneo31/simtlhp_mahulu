@@ -53,6 +53,18 @@
             </div>
         @endif
 
+        <section id="upload-tlhp" class="mt-6 space-y-3 rounded-xl border border-slate-200 p-4">
+            <h3 class="font-semibold text-slate-800">File Upload TLHP ({{ $lhp->berkasTlhp->count() }})</h3>
+            @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'bisaHapus' => true])
+
+            <form method="POST" enctype="multipart/form-data" action="{{ route('lhp-inspektorat.tlhp.store', $lhp->id) }}" class="space-y-3">
+                @csrf
+                <input type="hidden" name="_form" value="tlhp">
+                @include('lhp_inspektorat.partials.upload-tlhp', ['pakaiOld' => $formAktif === 'tlhp'])
+                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Unggah File TLHP</button>
+            </form>
+        </section>
+
         <div class="mt-6 space-y-5">
             @forelse ($lhp->temuans as $temuan)
                 <section data-temuan="{{ $temuan->id }}" class="rounded-xl border border-slate-200">
@@ -83,12 +95,15 @@
                             @method('PUT')
                             <input type="hidden" name="_form" value="temuan-{{ $temuan->id }}">
                             @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => $temuan, 'kunci' => (string) $temuan->id, 'pakaiOld' => $formAktif === 'temuan-'.$temuan->id])
+                            @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => $temuan, 'kunci' => 'ubah_'.$temuan->id, 'pakaiOld' => $formAktif === 'temuan-'.$temuan->id])
                             <button type="submit" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">Simpan Temuan</button>
                         </form>
 
                         @if ($temuan->uraian_ringkas_penyebab)
                             <p class="text-sm text-slate-600"><span class="font-medium text-slate-700">Uraian Ringkas Penyebab:</span> {{ $temuan->uraian_ringkas_penyebab }}</p>
                         @endif
+
+                        @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
 
                         @if ($temuan->rekomendasis->isEmpty())
                             <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">Temuan ini belum memiliki rekomendasi. LHP baru bisa diajukan bila setiap temuan memiliki minimal satu rekomendasi.</p>
@@ -216,7 +231,7 @@
             <h3 class="font-semibold text-slate-800">+ Tambah Temuan pada LHP ini</h3>
             <p class="mt-0.5 text-xs text-slate-500">Cukup isi data temuan dan rekomendasinya. Nomor, tanggal, ST, dan objek pemeriksaan otomatis mengikuti LHP di atas.</p>
 
-            <form method="POST" enctype="multipart/form-data" action="{{ route('lhp-inspektorat.temuan.store', $lhp->id) }}" data-repeater class="mt-3 space-y-4">
+            <form method="POST" enctype="multipart/form-data" action="{{ route('lhp-inspektorat.temuan.store', $lhp->id) }}" data-repeater data-rekap-scope class="mt-3 space-y-4">
                 @csrf
                 <input type="hidden" name="_form" value="temuan-baru">
                 @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => null, 'kunci' => 'baru', 'pakaiOld' => $formAktif === 'temuan-baru'])
@@ -243,6 +258,8 @@
                 <template data-repeater-template>
                     @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => '__INDEX__', 'row' => [], 'isFirst' => false])
                 </template>
+
+                @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => null, 'kunci' => 'baru', 'pakaiOld' => $formAktif === 'temuan-baru', 'dinamis' => true])
 
                 <button type="submit" class="rounded-lg bg-sky-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">Simpan Temuan</button>
             </form>

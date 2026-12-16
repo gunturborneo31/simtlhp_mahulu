@@ -34,14 +34,14 @@
                 'Kecamatan' => $lhp->opd?->kecamatan ?: '-',
                 'Jumlah Temuan' => $lhp->temuans->count(),
                 'Total Nilai Temuan' => 'Rp ' . number_format($lhp->totalNilaiTemuan(), 0, ',', '.'),
-                'Jumlah Rekomendasi' => $lhp->jumlah_rekomendasi,
-                'Jumlah Selesai' => $lhp->jumlah_selesai,
-                'Jumlah Dalam Proses' => $lhp->jumlah_dalam_proses,
-                'Jumlah Belum Ditindaklanjuti' => $lhp->jumlah_belum_ditindaklanjuti,
-                'Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah' => $lhp->jumlah_tidak_dapat_ditindaklanjuti,
-                'Jumlah Sisa yang belum ditindaklanjuti' => $lhp->jumlah_sisa,
+                'Total Jumlah Rekomendasi' => $lhp->jumlah_rekomendasi,
+                'Total Jumlah Selesai' => $lhp->jumlah_selesai,
+                'Total Jumlah Dalam Proses' => $lhp->jumlah_dalam_proses,
+                'Total Jumlah Belum Ditindaklanjuti' => $lhp->jumlah_belum_ditindaklanjuti,
+                'Total Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah' => $lhp->jumlah_tidak_dapat_ditindaklanjuti,
+                'Total Jumlah Sisa yang belum ditindaklanjuti' => $lhp->jumlah_sisa,
                 ...collect(\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)
-                    ->mapWithKeys(fn (string $teks, string $kolom) => [$teks => 'Rp ' . number_format((float) $lhp->{$kolom}, 0, ',', '.')])
+                    ->mapWithKeys(fn (string $teks, string $kolom) => ['Total '.$teks => 'Rp ' . number_format((float) $lhp->{$kolom}, 0, ',', '.')])
                     ->all(),
                 'Nomor ST' => $lhp->nomor_st,
                 'Tanggal ST' => $lhp->tanggal_st->locale('id')->translatedFormat('d F Y'),
@@ -84,6 +84,11 @@
             </div>
         @endif
 
+        <h3 class="mt-6 font-semibold text-slate-800">Upload TLHP</h3>
+        <div class="mt-3">
+            @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp])
+        </div>
+
         <h3 class="mt-6 font-semibold text-slate-800">Temuan &amp; Rekomendasi</h3>
         @forelse ($lhp->temuans as $temuan)
             <section class="mt-3 rounded-lg border border-slate-200">
@@ -98,6 +103,9 @@
                         <dt class="text-slate-600">Uraian Ringkas Penyebab</dt>
                         <dd class="text-slate-800">{{ $temuan->uraian_ringkas_penyebab ?: '-' }}</dd>
                     </dl>
+                    <div class="mt-2">
+                        @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">

@@ -17,12 +17,69 @@ class LhpInspektoratTemuan extends Model
         'temuan_id',
         'nilai_temuan',
         'uraian_ringkas_penyebab',
+        'jumlah_rekomendasi',
+        'jumlah_selesai',
+        'jumlah_dalam_proses',
+        'jumlah_belum_ditindaklanjuti',
+        'jumlah_tidak_dapat_ditindaklanjuti',
+        'jumlah_sisa',
+        'nilai_selesai',
+        'nilai_dalam_proses',
+        'nilai_belum_ditindaklanjuti',
         'created_by',
     ];
 
     protected $casts = [
         'nilai_temuan' => 'decimal:2',
+        'jumlah_rekomendasi' => 'integer',
+        'jumlah_selesai' => 'integer',
+        'jumlah_dalam_proses' => 'integer',
+        'jumlah_belum_ditindaklanjuti' => 'integer',
+        'jumlah_tidak_dapat_ditindaklanjuti' => 'integer',
+        'jumlah_sisa' => 'integer',
+        'nilai_selesai' => 'decimal:2',
+        'nilai_dalam_proses' => 'decimal:2',
+        'nilai_belum_ditindaklanjuti' => 'decimal:2',
     ];
+
+    /**
+     * Label kolom jumlah rekomendasi per status beserta kode Kategori (Jenis Status) yang dihitung.
+     * Kode null berarti dihitung khusus (semua rekomendasi / sisa).
+     *
+     * @var array<string, array{0: string, 1: ?string}>
+     */
+    public const LABEL_JUMLAH = [
+        'jumlah_rekomendasi' => ['Jumlah Rekomendasi', null],
+        'jumlah_selesai' => ['Jumlah Selesai', 'S'],
+        'jumlah_dalam_proses' => ['Jumlah Dalam Proses', 'DP'],
+        'jumlah_belum_ditindaklanjuti' => ['Jumlah Belum Ditindaklanjuti', 'B'],
+        'jumlah_tidak_dapat_ditindaklanjuti' => ['Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah', 'TDDAS'],
+        'jumlah_sisa' => ['Jumlah Sisa yang belum ditindaklanjuti', null],
+    ];
+
+    /**
+     * Jumlah rekomendasi per status diturunkan dari Kategori setiap rekomendasi temuan ini.
+     */
+    public function hitungUlangJumlah(): void
+    {
+        $perKategori = $this->rekomendasis()
+            ->reorder()
+            ->join('jenis_statuses', 'jenis_statuses.id', '=', 'lhp_inspektorat_rekomendasis.jenis_status_id')
+            ->selectRaw('jenis_statuses.kode_status, COUNT(*) as total')
+            ->groupBy('jenis_statuses.kode_status')
+            ->pluck('total', 'kode_status');
+
+        $jumlah = fn (string $kode): int => (int) ($perKategori[$kode] ?? 0);
+
+        $this->update([
+            'jumlah_rekomendasi' => $this->rekomendasis()->count(),
+            'jumlah_selesai' => $jumlah('S'),
+            'jumlah_dalam_proses' => $jumlah('DP'),
+            'jumlah_belum_ditindaklanjuti' => $jumlah('B'),
+            'jumlah_tidak_dapat_ditindaklanjuti' => $jumlah('TDDAS'),
+            'jumlah_sisa' => $jumlah('DP') + $jumlah('B'),
+        ]);
+    }
 
     public function lhp(): BelongsTo
     {

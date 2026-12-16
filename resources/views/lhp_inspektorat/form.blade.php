@@ -123,90 +123,48 @@
                 </div>
             </div>
 
-            @php
-                $rekapFields = [
-                    'jumlah_selesai' => ['Jumlah Selesai', 'S'],
-                    'jumlah_dalam_proses' => ['Jumlah Dalam Proses', 'DP'],
-                    'jumlah_belum_ditindaklanjuti' => ['Jumlah Belum Ditindaklanjuti', 'B'],
-                    'jumlah_tidak_dapat_ditindaklanjuti' => ['Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah', 'TDDAS'],
-                ];
-            @endphp
-
             @unless ($isEdit)
                 @php
-                    $barisRekomendasi = old('rekomendasi', [[]]);
+                    $daftarTemuan = old('temuan', [['rekomendasi' => [[]]]]);
+                    $daftarTemuan = $daftarTemuan === [] ? [['rekomendasi' => [[]]]] : $daftarTemuan;
                 @endphp
-                <div class="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
-                    <h3 class="font-semibold text-slate-800">Temuan Pertama</h3>
-                    <p class="mt-0.5 text-xs text-slate-500">Isi satu temuan beserta rekomendasinya. Temuan lain dalam LHP yang sama ditambahkan sesudah disimpan, tanpa mengisi ulang data LHP.</p>
-                    <div class="mt-3 space-y-4">
-                        @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => null, 'kunci' => ''])
-                <div class="overflow-x-auto rounded-lg border border-slate-200">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="bg-slate-50 text-left text-slate-600">
-                                <th class="px-3 py-2 font-semibold">Uraian Rekomendasi <span class="text-red-500">*</span></th>
-                                <th class="w-56 px-3 py-2 font-semibold">Kode Rekomendasi <span class="text-red-500">*</span></th>
-                                <th class="w-48 px-3 py-2 font-semibold">Kategori <span class="text-red-500">*</span></th>
-                                <th class="w-44 px-3 py-2 font-semibold">Jenis Kerugian <span class="text-red-500">*</span></th>
-                                <th class="w-52 px-3 py-2 font-semibold">Upload dokumen</th>
-                                <th class="w-16 px-3 py-2 font-semibold">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody data-repeater-rows data-next-index="{{ max(array_map('intval', array_keys($barisRekomendasi))) + 1 }}" class="divide-y divide-slate-100 align-top">
-                            @foreach ($barisRekomendasi as $index => $row)
-                                @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => $index, 'row' => $row, 'isFirst' => $loop->first])
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-                @if (old('rekomendasi'))
-                    <p class="text-xs text-amber-600">File dokumen yang sudah dipilih perlu dipilih ulang setelah ada isian yang salah.</p>
-                @endif
+                @include('lhp_inspektorat.partials.upload-tlhp')
 
-                <template data-repeater-template>
-                    @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => '__INDEX__', 'row' => [], 'isFirst' => false])
-                </template>
+                <div data-repeater data-repeater-placeholder="__TEMUAN__" class="space-y-3">
+                    <div data-repeater-rows data-next-index="{{ max(array_map('intval', array_keys($daftarTemuan))) + 1 }}" class="space-y-4">
+                        @foreach ($daftarTemuan as $t => $isian)
+                            @include('lhp_inspektorat.partials.blok-temuan-baru', ['t' => $t, 'isian' => $isian, 'nomor' => $loop->iteration, 'bisaDihapus' => ! $loop->first])
+                        @endforeach
                     </div>
+                    <template data-repeater-template>
+                        @include('lhp_inspektorat.partials.blok-temuan-baru', ['t' => '__TEMUAN__', 'isian' => [], 'nomor' => null, 'bisaDihapus' => true])
+                    </template>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="button" data-repeater-add data-tambah-temuan-baru
+                            class="rounded-lg border border-sky-500 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100">+ Temuan</button>
+                        <span class="text-xs text-slate-500">Klik untuk menambah temuan lain pada LHP ini. Data LHP di atas tidak perlu diisi ulang.</span>
+                    </div>
+                    @if (old('temuan'))
+                        <p class="text-xs text-amber-600">File dokumen yang sudah dipilih perlu dipilih ulang setelah ada isian yang salah.</p>
+                    @endif
                 </div>
             @endunless
 
-            <div class="grid gap-4 md:grid-cols-6">
-                <div>
-                    <label class="{{ $label }}" for="jumlah_rekomendasi">Jumlah Rekomendasi</label>
-                    <input class="{{ $input }} bg-slate-50" id="jumlah_rekomendasi" type="number" readonly tabindex="-1" data-repeater-count
-                        value="{{ $isEdit ? $lhp->jumlah_rekomendasi : count($barisRekomendasi) }}">
+            @if ($isEdit)
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <h3 class="text-sm font-semibold text-slate-800">Total Rekap LHP (dari {{ $lhp->temuans()->count() }} temuan)</h3>
+                    <dl class="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                        @foreach (\App\Models\LhpInspektoratTemuan::LABEL_JUMLAH as $field => [$fieldLabel])
+                            <div class="flex justify-between gap-3 border-b border-slate-200 py-1"><dt class="text-slate-600">{{ $fieldLabel }}</dt><dd class="font-semibold">{{ $lhp->{$field} }}</dd></div>
+                        @endforeach
+                        @foreach (\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT as $field => $fieldLabel)
+                            <div class="flex justify-between gap-3 border-b border-slate-200 py-1"><dt class="text-slate-600">{{ $fieldLabel }}</dt><dd class="font-semibold">Rp {{ number_format((float) $lhp->{$field}, 0, ',', '.') }}</dd></div>
+                        @endforeach
+                    </dl>
+                    <p class="mt-2 text-xs text-slate-500">Rekap diisi per temuan. Ubah lewat tombol <span class="font-semibold">Kelola Temuan &amp; Rekomendasi</span>.</p>
                 </div>
-                @foreach ($rekapFields as $field => [$fieldLabel, $kode])
-                    <div>
-                        <label class="{{ $label }}" for="{{ $field }}">{{ $fieldLabel }}</label>
-                        <input class="{{ $input }} bg-slate-50" id="{{ $field }}" type="number" readonly tabindex="-1"
-                            data-rekap-kategori="{{ $kode }}" value="{{ $isEdit ? $lhp->{$field} : 0 }}">
-                    </div>
-                @endforeach
-                <div>
-                    <label class="{{ $label }}" for="jumlah_sisa">Jumlah Sisa yang belum ditindaklanjuti</label>
-                    <input class="{{ $input }} bg-slate-50" id="jumlah_sisa" type="number" readonly tabindex="-1"
-                        data-rekap-sisa value="{{ $isEdit ? $lhp->jumlah_sisa : 0 }}">
-                    <p class="mt-1 text-xs text-slate-500">(Jumlah Dalam Proses + Belum ditindaklanjuti)</p>
-                </div>
-            </div>
-            <p class="-mt-2 text-xs text-slate-500">
-                Jumlah di atas dihitung otomatis dari Kategori setiap rekomendasi{{ $isEdit ? ' pada seluruh temuan LHP ini (ubah lewat tombol Kelola Temuan & Rekomendasi)' : '' }}.
-            </p>
-
-            <div class="grid gap-4 md:grid-cols-3">
-                @foreach (\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT as $field => $fieldLabel)
-                    <div>
-                        <label class="{{ $label }}" for="{{ $field }}">{{ $fieldLabel }}</label>
-                        <div class="relative">
-                            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-500">Rp</span>
-                            <input class="{{ $input }} pl-10" id="{{ $field }}" name="{{ $field }}" type="text" inputmode="numeric" autocomplete="off" data-rupiah
-                                placeholder="0" value="{{ $oldRupiah($field, 0) }}">
-                        </div>
-                    </div>
-                @endforeach
-            </div>
+            @endif
 
             <div class="grid gap-4 md:grid-cols-2">
                 <div>

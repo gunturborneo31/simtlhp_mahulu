@@ -107,7 +107,7 @@ document.addEventListener('click', (event) => {
             rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll(placeholder, String(index)));
             rows.lastElementChild?.querySelectorAll('select[data-searchable]').forEach(pasangPilihanCari);
             rows.lastElementChild?.querySelector('input:not([type=hidden]), textarea, select')?.focus();
-            updateRepeaterCount(rows);
+            updateRepeaterCount();
         }
     }
 
@@ -115,61 +115,68 @@ document.addEventListener('click', (event) => {
     if (removeButton) {
         const rows = removeButton.closest('[data-repeater-rows]');
         removeButton.closest('[data-repeater-row]')?.remove();
-        updateRepeaterCount(rows);
+        updateRepeaterCount();
     }
 });
 
-function updateRepeaterCount(rows) {
-    const counter = document.querySelector('[data-repeater-count]');
-    if (counter && rows) {
-        counter.value = rows.querySelectorAll('[data-repeater-row]').length;
-    }
+function updateRepeaterCount() {
+    document.querySelectorAll('[data-blok-temuan] [data-nomor-temuan]').forEach((nomor, urutan) => {
+        nomor.textContent = String(urutan + 1);
+    });
     hitungRekapKategori();
 }
 
 /**
- * Hitung Jumlah Selesai/Dalam Proses/Belum/TDDAS dari Kategori tiap baris
- * rekomendasi; Sisa = Dalam Proses + Belum. Hanya aktif di form Tambah LHP.
+ * Rekap per temuan: Jumlah Rekomendasi/Selesai/Dalam Proses/Belum/TDDAS dihitung dari
+ * Kategori tiap baris rekomendasi di dalam [data-rekap-scope] yang sama; Sisa = Dalam Proses + Belum.
  */
 function hitungRekapKategori() {
-    const pilihanKategori = document.querySelectorAll('[data-repeater-rows] [data-kategori]');
-    if (pilihanKategori.length === 0) {
-        return;
-    }
-
-    const jumlah = {};
-    pilihanKategori.forEach((select) => {
-        const kode = select.selectedOptions[0]?.dataset.kode;
-        if (kode) {
-            jumlah[kode] = (jumlah[kode] ?? 0) + 1;
+    document.querySelectorAll('[data-rekap-temuan]').forEach((rekap) => {
+        const scope = rekap.closest('[data-rekap-scope]');
+        if (!scope) {
+            return;
         }
-    });
 
-    document.querySelectorAll('[data-rekap-kategori]').forEach((input) => {
-        input.value = jumlah[input.dataset.rekapKategori] ?? 0;
-    });
+        const pilihanKategori = scope.querySelectorAll('[data-kategori]');
+        const jumlah = {};
+        pilihanKategori.forEach((select) => {
+            const kode = select.selectedOptions[0]?.dataset.kode;
+            if (kode) {
+                jumlah[kode] = (jumlah[kode] ?? 0) + 1;
+            }
+        });
 
-    const sisa = document.querySelector('[data-rekap-sisa]');
-    if (sisa) {
-        sisa.value = (jumlah.DP ?? 0) + (jumlah.B ?? 0);
-    }
+        const nilai = {
+            jumlah_rekomendasi: pilihanKategori.length,
+            jumlah_selesai: jumlah.S ?? 0,
+            jumlah_dalam_proses: jumlah.DP ?? 0,
+            jumlah_belum_ditindaklanjuti: jumlah.B ?? 0,
+            jumlah_tidak_dapat_ditindaklanjuti: jumlah.TDDAS ?? 0,
+            jumlah_sisa: (jumlah.DP ?? 0) + (jumlah.B ?? 0),
+        };
+        rekap.querySelectorAll('[data-rekap-jumlah]').forEach((input) => {
+            input.value = nilai[input.dataset.rekapJumlah] ?? 0;
+        });
+    });
 }
 
 // Dokumen ditolak langsung saat dipilih (tipe / ukuran), supaya isian form tidak hilang karena ditolak server.
 function periksaDokumen(input) {
     const info = input.nextElementSibling?.matches('[data-dokumen-info]') ? input.nextElementSibling : null;
-    const berkas = input.files?.[0];
+    const diizinkan = input.accept.split(',').map((e) => e.trim().replace('.', '').toLowerCase());
+    const maksKb = Number(input.dataset.maksKb);
     let pesan = '';
 
-    if (berkas) {
+    // Input "multiple" (Upload TLHP) diperiksa per file; satu file salah membatalkan pilihan.
+    for (const berkas of input.files ?? []) {
         const ekstensi = berkas.name.split('.').pop().toLowerCase();
-        const diizinkan = input.accept.split(',').map((e) => e.trim().replace('.', '').toLowerCase());
-        const maksKb = Number(input.dataset.maksKb);
-
         if (!diizinkan.includes(ekstensi)) {
-            pesan = `Tipe berkas .${ekstensi} tidak diizinkan.`;
+            pesan = `Tipe berkas .${ekstensi} (${berkas.name}) tidak diizinkan.`;
         } else if (maksKb && berkas.size > maksKb * 1024) {
-            pesan = `Berkas ${(berkas.size / 1024 / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB melebihi batas ${info?.dataset.batas ?? ''}.`;
+            pesan = `Berkas ${berkas.name} ${(berkas.size / 1024 / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB melebihi batas ${info?.dataset.batas ?? ''}.`;
+        }
+        if (pesan) {
+            break;
         }
     }
 
@@ -177,7 +184,8 @@ function periksaDokumen(input) {
         input.value = '';
     }
     if (info) {
-        info.textContent = pesan || info.dataset.teksAwal;
+        const jumlah = input.multiple && input.files?.length > 1 ? `${input.files.length} file dipilih · ` : '';
+        info.textContent = pesan || jumlah + info.dataset.teksAwal;
         info.classList.toggle('text-red-600', pesan !== '');
         info.classList.toggle('font-semibold', pesan !== '');
         info.classList.toggle('text-slate-500', pesan === '');

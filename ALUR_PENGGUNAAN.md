@@ -144,6 +144,7 @@ Satu LHP bisa memuat **banyak temuan**, dan setiap temuan memuat **satu atau leb
 
 ```
 LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
+ ├─ Upload TLHP (beberapa file + keterangan)          ← boleh kosong
  ├─ Temuan 1 (Judul, Kode, Nilai, Penyebab)
  │   ├─ Rekomendasi 1.1
  │   └─ Rekomendasi 1.2
@@ -151,26 +152,34 @@ LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
      └─ Rekomendasi 2.1
 ```
 
-1. Buka **LHP Inspektorat → Data LHP (1.1)**, lalu klik **+ Tambah**.
+1. Buka **LHP Inspektorat → Data LHP (1.1)**, lalu klik **+ Tambah LHP Baru**.
 2. Isi **data utama LHP** (cukup sekali untuk satu LHP):
    - Nomor LHP, Tanggal LHP, Judul Laporan
    - Pagu Anggaran, Bidang, Jenis Pengawasan, OPD
    - Nomor dan Tanggal Surat Tugas
-3. Di kotak **Temuan Pertama**, isi Judul Temuan, Kode Temuan, Nilai Temuan, dan Uraian Ringkas Penyebab.
-4. Di bagian **Rekomendasi** untuk temuan tersebut, isi minimal satu baris:
+3. Di kotak **Upload TLHP** (sebelum temuan), unggah file tindak lanjut LHP bila ada. Boleh dikosongkan.
+   - Klik **Choose Files** lalu pilih **beberapa file sekaligus** (tahan Ctrl di Windows atau Cmd di Mac sambil memilih). Di bawah kolom tertulis jumlah file yang dipilih.
+   - Isi **Keterangan**. Keterangan berlaku untuk **semua file di baris itu**.
+   - Klik **+** untuk menambah baris bila kelompok file lain butuh keterangan berbeda, dan **×** untuk membuang baris.
+   - Keterangan tanpa file akan ditolak saat Simpan.
+4. Di kotak **Temuan 1**, isi Judul Temuan, Kode Temuan, Nilai Temuan, dan Uraian Ringkas Penyebab.
+5. Di tabel **Rekomendasi** di dalam kotak temuan tersebut, isi minimal satu baris:
    - Uraian Rekomendasi, Kode Rekomendasi, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
    - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).
    - **Upload dokumen** pendukung bila ada.
    - Klik **+** untuk menambah baris dan ikon hapus untuk membuang baris.
-5. Kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori setiap baris. Kolom ini tidak perlu diketik.
-6. Di bawahnya, isi **nominal (Rp) tindak lanjut** secara manual:
+6. Di bagian bawah **setiap kotak temuan**, kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori rekomendasi temuan itu. Kolom ini tidak perlu diketik.
+7. Di bawahnya, masih di kotak temuan yang sama, isi **nominal (Rp) tindak lanjut temuan itu** secara manual:
    - **Jumlah Nominal Selesai**
    - **Jumlah Nominal Dalam Proses**
    - **Jumlah Nominal Belum Ditindaklanjuti**
 
-   Ketiganya boleh dikosongkan (dianggap Rp 0) dan bisa diubah lagi lewat **Edit** selama LHP berstatus Draft atau Tolak.
-7. Klik **Simpan**. LHP masuk ke daftar dengan status **Draft**, dan Anda langsung dibawa ke halaman **Kelola Temuan & Rekomendasi** (5.3).
-8. Bila LHP memiliki temuan lain, tambahkan di halaman tersebut. **Data LHP tidak perlu diketik ulang.**
+   Ketiganya boleh dikosongkan (dianggap Rp 0) dan bisa diubah lagi lewat **Ubah Temuan** di halaman Kelola Temuan & Rekomendasi selama LHP berstatus Draft atau Tolak.
+
+   > **Total LHP** (jumlah dan nominal) dihitung otomatis dari penjumlahan seluruh temuannya, dan tampil di halaman Detail serta Edit LHP.
+8. Klik **Simpan**. LHP masuk ke daftar dengan status **Draft**, dan Anda langsung dibawa ke halaman **Kelola Temuan & Rekomendasi** (5.3).
+   > **Banyak temuan sekaligus:** sebelum Simpan, klik tombol **+ Temuan** di bawah kotak temuan untuk menambah kotak Temuan 2, 3, dan seterusnya. Setiap kotak berisi temuan dan rekomendasinya sendiri. Kotak tambahan bisa dibuang dengan **Hapus Temuan Ini**. Data LHP cukup diisi sekali di bagian atas.
+9. Temuan yang terlupa masih bisa ditambahkan setelah disimpan di halaman tersebut. **Data LHP tidak perlu diketik ulang.**
 
 > **Menambah temuan pada LHP yang sudah ada?** Jangan klik **+ Tambah LHP Baru**. Di daftar LHP, klik tombol **+ Tambah Temuan pada LHP ini** pada baris LHP-nya (tersedia saat status Draft atau Tolak). Form temuan langsung terbuka tanpa perlu mengisi data LHP lagi.
 
@@ -178,7 +187,7 @@ LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
 > - Kolom rupiah otomatis memakai titik ribuan. Ketik `1500000`, tampil `1.500.000`.
 > - OPD dan Kode Temuan bisa dicari dengan mengetik sebagian nama atau kodenya.
 > - **Dokumen** boleh berupa PDF, JPG, PNG, Word, atau Excel. Batas ukurannya tertulis di bawah kolom unggah. File yang tipenya salah atau terlalu besar langsung ditolak saat dipilih.
-> - Kalau ada isian yang salah saat Simpan, isian lain tetap tersimpan di form, **kecuali file dokumen**, yang perlu dipilih ulang.
+> - Kalau ada isian yang salah saat Simpan, isian lain tetap tersimpan di form, **kecuali file dokumen dan file Upload TLHP**, yang perlu dipilih ulang.
 
 ### 5.3 Kelola Temuan & Rekomendasi (**Pengelola Data**, saat status Draft atau Tolak)
 Di daftar LHP, klik tombol **Kelola Temuan & Rekomendasi**. Di halaman ini:
@@ -187,6 +196,7 @@ Di daftar LHP, klik tombol **Kelola Temuan & Rekomendasi**. Di halaman ini:
 - **Hapus Temuan**: menghapus temuan **beserta semua rekomendasi dan dokumennya**.
 - **+ Tambah Rekomendasi untuk Temuan n**: menambah rekomendasi pada temuan tertentu.
 - Setiap rekomendasi bisa diubah atau dihapus, termasuk dokumennya.
+- **Upload TLHP** (di atas daftar temuan): melihat, mengunduh (**Download**), dan menghapus file TLHP, serta mengunggah file baru beserta keterangannya lewat tombol **Unggah File TLHP**.
 - Tombol **Edit Data LHP** untuk mengubah data utama (nomor, tanggal, OPD, dll.).
 
 Rekap jumlah status dihitung ulang otomatis.

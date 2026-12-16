@@ -79,27 +79,19 @@ class LhpInspektorat extends Model
     }
 
     /**
-     * Jumlah rekomendasi per status diturunkan dari Kategori (kode Jenis Status)
-     * setiap baris rekomendasi, sehingga selalu konsisten dengan datanya.
+     * Rekap LHP = penjumlahan rekap setiap temuannya (jumlah per status dan nominal tindak lanjut).
+     * Jumlah per temuan dihitung ulang lebih dulu dari Kategori rekomendasinya.
      */
     public function hitungUlangRekap(): void
     {
-        $perKategori = $this->rekomendasis()
-            ->reorder()
-            ->join('jenis_statuses', 'jenis_statuses.id', '=', 'lhp_inspektorat_rekomendasis.jenis_status_id')
-            ->selectRaw('jenis_statuses.kode_status, COUNT(*) as total')
-            ->groupBy('jenis_statuses.kode_status')
-            ->pluck('total', 'kode_status');
+        $temuans = $this->temuans()->get();
+        $temuans->each->hitungUlangJumlah();
 
-        $jumlah = fn (string $kode): int => (int) ($perKategori[$kode] ?? 0);
+        $total = fn (string $kolom) => $temuans->sum(fn (LhpInspektoratTemuan $temuan) => $temuan->{$kolom});
 
         $this->update([
-            'jumlah_rekomendasi' => $this->rekomendasis()->count(),
-            'jumlah_selesai' => $jumlah('S'),
-            'jumlah_dalam_proses' => $jumlah('DP'),
-            'jumlah_belum_ditindaklanjuti' => $jumlah('B'),
-            'jumlah_tidak_dapat_ditindaklanjuti' => $jumlah('TDDAS'),
-            'jumlah_sisa' => $jumlah('DP') + $jumlah('B'),
+            ...collect(array_keys(LhpInspektoratTemuan::LABEL_JUMLAH))->mapWithKeys(fn (string $kolom) => [$kolom => (int) $total($kolom)])->all(),
+            ...collect(array_keys(self::LABEL_NILAI_TINDAK_LANJUT))->mapWithKeys(fn (string $kolom) => [$kolom => (float) $total($kolom)])->all(),
         ]);
     }
 
@@ -157,5 +149,13 @@ class LhpInspektorat extends Model
     public function documents(): MorphMany
     {
         return $this->morphMany(Document::class, 'documentable');
+    }
+
+    /**
+     * Kumpulan berkas "Upload TLHP" milik LHP ini.
+     */
+    public function berkasTlhp(): MorphMany
+    {
+        return $this->documents()->where('document_type', Document::JENIS_TLHP)->orderBy('id');
     }
 }
