@@ -32,5 +32,14 @@
             <td class="{{ $sel }}" colspan="2" style="{{ $gayaJumlah }};text-align:center">TOTAL</td>
             @include('laporan.tabel._sel-kerugian', ['ringkas' => $data['total'], 'gaya' => $gayaJumlah])
         </tr>
+        <tr>
+            <td class="{{ $sel }}" colspan="9" style="{{ $gayaJumlah }};text-align:center">PERSENTASE PENYELESAIAN</td>
+            @foreach (['S', 'DP', 'B', 'TDDAS'] as $status)
+                <td class="{{ $sel }}" style="{{ $gayaJumlah }};text-align:center">{{ $persen($data['persentase'][$status]) }}</td>
+                @for ($kolom = 0; $kolom < 3; $kolom++)
+                    <td class="{{ $sel }}" style="{{ $gayaJumlah }};text-align:center">-</td>
+                @endfor
+            @endforeach
+        </tr>
     </tbody>
 </table>

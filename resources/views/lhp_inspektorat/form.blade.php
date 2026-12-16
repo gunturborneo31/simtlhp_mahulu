@@ -126,20 +126,27 @@
             @php
                 if ($isEdit) {
                     $temuanTersimpan = $lhp->temuans->keyBy('id');
-                    $dokumenRekomendasi = $lhp->temuans->flatMap->rekomendasis->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
+                    $semuaRekomendasi = $lhp->temuans->flatMap->rekomendasis;
+                    $dokumenRekomendasi = $semuaRekomendasi->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
+                    $tlhpRekomendasi = $semuaRekomendasi->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasTlhp]);
+                    $dokumenPenanggungJawab = $semuaRekomendasi->flatMap->penanggungJawabs->mapWithKeys(fn ($baris) => [(int) $baris->id => $baris->berkasDokumen]);
                     $isianTersimpan = $lhp->temuans->map(fn ($temuan) => [
                         'id' => $temuan->id,
-                        'penanggung_jawab' => $temuan->penanggungJawabs
-                            ->map(fn ($baris) => ['nama' => $baris->nama, ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => number_format((float) $baris->{$kolom}, 0, ',', '.'))->all()])
-                            ->values()->all(),
                         'rekomendasi' => $temuan->rekomendasis
-                            ->map(fn ($baris) => $baris->only(['id', 'uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']))
+                            ->map(fn ($baris) => [
+                                ...$baris->only(['id', 'uraian_rekomendasi', 'jenis_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']),
+                                'penanggung_jawab' => $baris->penanggungJawabs
+                                    ->map(fn ($pj) => ['id' => $pj->id, 'nama' => $pj->nama, ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => number_format((float) $pj->{$kolom}, 0, ',', '.'))->all()])
+                                    ->values()->all(),
+                            ])
                             ->values()->all() ?: [[]],
                     ])->values()->all();
                     $daftarTemuan = old('temuan', $isianTersimpan);
                 } else {
                     $temuanTersimpan = collect();
                     $dokumenRekomendasi = collect();
+                    $tlhpRekomendasi = collect();
+                    $dokumenPenanggungJawab = collect();
                     $daftarTemuan = old('temuan', []);
                 }
                 $daftarTemuan = $daftarTemuan === [] ? [['rekomendasi' => [[]]]] : $daftarTemuan;

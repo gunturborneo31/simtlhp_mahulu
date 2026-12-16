@@ -10,6 +10,10 @@ use Illuminate\Http\UploadedFile;
 
 class LhpInspektoratRekomendasi extends Model
 {
+    public const JENIS_UANG = 'uang';
+
+    public const JENIS_ADMINISTRASI = 'administrasi';
+
     /** Ekstensi dokumen rekomendasi yang boleh diunggah. */
     public const EKSTENSI_DOKUMEN = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'];
 
@@ -65,6 +69,7 @@ class LhpInspektoratRekomendasi extends Model
         'lhp_inspektorat_id',
         'lhp_inspektorat_temuan_id',
         'uraian_rekomendasi',
+        'jenis_rekomendasi',
         'dokumen_bahan_tl',
         'rekomendasi_id',
         'jenis_status_id',
@@ -84,6 +89,22 @@ class LhpInspektoratRekomendasi extends Model
     public function berkasDokumen(): MorphMany
     {
         return $this->documents()->where('document_type', Document::JENIS_REKOMENDASI)->orderBy('id');
+    }
+
+    /**
+     * Kumpulan berkas "Upload TLHP" rekomendasi ini.
+     */
+    public function berkasTlhp(): MorphMany
+    {
+        return $this->documents()->where('document_type', Document::JENIS_TLHP)->orderBy('id');
+    }
+
+    /**
+     * Daftar penanggung jawab rekomendasi ini beserta nominalnya (urut sesuai input).
+     */
+    public function penanggungJawabs(): HasMany
+    {
+        return $this->hasMany(LhpInspektoratPenanggungJawab::class, 'lhp_inspektorat_rekomendasi_id')->orderBy('id');
     }
 
     public function lhpInspektorat(): BelongsTo

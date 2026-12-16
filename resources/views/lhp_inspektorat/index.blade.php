@@ -10,15 +10,26 @@
 
 @php
     $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
-    $tahunTampil = session('tahun_aktif', auth()->user()->tahun_aktif ?? now()->year);
 @endphp
 
 @section('content')
-    <div class="mb-4 flex justify-end">
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         @if ($bisaKelola)
             <a href="{{ route('lhp-inspektorat.create') }}"
                 class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">+ Tambah LHP Baru</a>
         @endif
+        <form method="GET" action="{{ route('lhp-inspektorat.index') }}" class="flex flex-wrap items-end gap-2">
+            <div>
+                <label for="filter-tahun-lhp" class="mb-1 block text-xs font-medium text-slate-600">Tahun Pemeriksaan</label>
+                <select id="filter-tahun-lhp" name="tahun" class="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200">
+                    <option value="semua" @selected($tahunTerpilih === 'semua')>Semua Tahun</option>
+                    @foreach ($tahunOptions as $tahun)
+                        <option value="{{ $tahun }}" @selected((string) $tahunTerpilih === (string) $tahun)>{{ $tahun }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button type="submit" class="rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">Filter</button>
+        </form>
     </div>
 
     <div class="rounded-xl bg-white p-6 shadow-sm">
@@ -27,20 +38,21 @@
         </h2>
 
         <p class="mt-2 text-center text-sm text-slate-600">
-            Menampilkan LHP tahun pemeriksaan <span class="font-semibold text-sky-700">{{ $tahunTampil }}</span>.
-            Untuk melihat tahun lain, ganti <span class="font-semibold">Tahun Aktif</span> di bilah atas.
+            Menampilkan LHP tahun pemeriksaan <span class="font-semibold text-sky-700">{{ $tahunTerpilih === 'semua' ? 'semua tahun' : $tahunTerpilih }}</span>.
             @if ($bisaKelola)
                 <br>Temuan untuk LHP yang sudah ada? Klik <span class="font-semibold">+ Tambah Temuan pada LHP ini</span> di baris LHP-nya, tidak perlu Tambah LHP Baru.
             @endif
         </p>
 
-        <div class="mt-4">
-            <a href="{{ route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => $tahunTampil]) }}"
-                title="Unduh Rincian Kerugian (1.3) tahun aktif" class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
-                <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
-                Download (1.3)
-            </a>
-        </div>
+        @if ($tahunTerpilih !== 'semua')
+            <div class="mt-4">
+                <a href="{{ route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => $tahunTerpilih]) }}"
+                    title="Unduh Rincian Kerugian (1.3) tahun {{ $tahunTerpilih }}" class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
+                    <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                    Download (1.3)
+                </a>
+            </div>
+        @endif
 
         <div class="mt-4 overflow-x-auto">
             <table data-datatable class="w-full text-sm">
@@ -96,7 +108,7 @@
                                                     <td class="px-2 py-1.5">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
                                                     <td class="px-2 py-1.5">{{ $rekomendasi->jenisKerugian?->name }}</td>
                                                     <td class="px-2 py-1.5">
-                                                        @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $rekomendasi->berkasDokumen])
+                                                        @include('lhp_inspektorat.partials.daftar-dokumen-ringkas', ['daftarBerkas' => $rekomendasi->berkasDokumen])
                                                     </td>
                                                     <td class="px-2 py-1.5">
                                                         <a href="{{ route('lhp-inspektorat.tpgr.index', $rekomendasi->id) }}" title="{{ $rekomendasi->tpgrs->count() }} Data TPGR"

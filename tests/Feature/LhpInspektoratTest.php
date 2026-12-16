@@ -8,7 +8,9 @@ use App\Models\JenisKerugian;
 use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratPenanggungJawab;
 use App\Models\LhpInspektoratRekomendasi;
+use App\Models\LhpInspektoratTemuan;
 use App\Models\Opd;
 use App\Models\Rekomendasi;
 use App\Models\Role;
@@ -93,17 +95,22 @@ class LhpInspektoratTest extends TestCase
 
     /**
      * Ubah payload datar (satu temuan) ke bentuk form Tambah LHP: temuan[0][...] beserta rekomendasinya.
+     * Kunci "penanggung_jawab" pada payload datar menjadi daftar penanggung jawab rekomendasi pertama.
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     private function bentukTambahLhp(array $payload, array $temuanLain = []): array
     {
-        $kolomTemuan = ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab', 'rekomendasi', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti', 'penanggung_jawab'];
+        $kolomTemuan = ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab', 'rekomendasi', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti'];
+        $temuan = Arr::only($payload, $kolomTemuan);
+        if (array_key_exists('penanggung_jawab', $payload)) {
+            $temuan['rekomendasi'][0]['penanggung_jawab'] = $payload['penanggung_jawab'];
+        }
 
         return [
-            ...Arr::except($payload, $kolomTemuan),
-            'temuan' => [Arr::only($payload, $kolomTemuan), ...$temuanLain],
+            ...Arr::except($payload, [...$kolomTemuan, 'penanggung_jawab']),
+            'temuan' => [$temuan, ...$temuanLain],
         ];
     }
 
@@ -123,9 +130,19 @@ class LhpInspektoratTest extends TestCase
                 'id' => $temuan->id,
                 ...$temuan->only(['judul_temuan', 'temuan_id', 'uraian_ringkas_penyebab']),
                 'nilai_temuan' => number_format((float) $temuan->nilai_temuan, 0, ',', '.'),
-                'rekomendasi' => $temuan->rekomendasis->map(fn ($baris) => $baris->only(['id', 'uraian_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']))->all(),
+                'rekomendasi' => $temuan->rekomendasis->map(fn ($baris) => $baris->only(['id', 'uraian_rekomendasi', 'jenis_rekomendasi', 'dokumen_bahan_tl', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']))->all(),
             ])->all(),
         ];
+    }
+
+    /**
+     * Penanggung jawab tersimpan milik rekomendasi pertama temuan.
+     *
+     * @param  array<string, mixed>  $isian
+     */
+    private function buatPenanggungJawab(LhpInspektoratTemuan $temuan, array $isian): LhpInspektoratPenanggungJawab
+    {
+        return $temuan->rekomendasis()->orderBy('id')->firstOrFail()->penanggungJawabs()->create([...$isian, 'lhp_inspektorat_temuan_id' => $temuan->id]);
     }
 
     private function buatLhp(string $status = 'draft'): LhpInspektorat
@@ -401,27 +418,28 @@ class LhpInspektoratTest extends TestCase
         $this->assertGreaterThan(strpos($html, 'data-tambah-temuan-baru'), strpos($html, 'data-akumulasi-temuan'));
     }
 
-    public function test_tambah_lhp_menyimpan_upload_tlhp_per_temuan(): void
+    public function test_tambah_lhp_menyimpan_upload_tlhp_per_rekomendasi(): void
     {
         Storage::fake('local');
 
         $payload = $this->payload();
-        $payload['tlhp'] = [['berkas' => [UploadedFile::fake()->create('tl-temuan-1.pdf', 20, 'application/pdf')], 'keterangan' => 'TL temuan pertama']];
+        $payload['rekomendasi'][0]['tlhp'] = [['berkas' => [UploadedFile::fake()->create('tl-rekomendasi-1.pdf', 20, 'application/pdf')], 'keterangan' => 'TL rekomendasi pertama']];
+        $rekomendasiKedua = Arr::except($payload['rekomendasi'][0], 'tlhp');
         $temuanKedua = [
             'judul_temuan' => 'Pajak belum disetor',
             'temuan_id' => Temuan::value('id'),
             'nilai_temuan' => '1.000.000',
             'uraian_ringkas_penyebab' => 'Bendahara lalai',
-            'rekomendasi' => [$payload['rekomendasi'][0]],
-            'tlhp' => [
-                2 => ['berkas' => [UploadedFile::fake()->create('sts.pdf', 10, 'application/pdf'), UploadedFile::fake()->create('ssp.pdf', 10, 'application/pdf')], 'keterangan' => 'Bukti setor'],
+            'rekomendasi' => [
+                $rekomendasiKedua,
+                4 => [...$rekomendasiKedua, 'tlhp' => [
+                    2 => ['berkas' => [UploadedFile::fake()->create('sts.pdf', 10, 'application/pdf'), UploadedFile::fake()->create('ssp.pdf', 10, 'application/pdf')], 'keterangan' => 'Bukti setor'],
+                ]],
             ],
         ];
-        $kolomTemuan = ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab', 'rekomendasi', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti', 'tlhp'];
         $data = [
-            ...Arr::except($payload, $kolomTemuan),
+            ...$this->bentukTambahLhp($payload, [7 => $temuanKedua]),
             'tlhp' => [['berkas' => [UploadedFile::fake()->create('lhp.pdf', 10, 'application/pdf')]]],
-            'temuan' => [Arr::only($payload, $kolomTemuan), 7 => $temuanKedua],
         ];
 
         $this->actingAs($this->pengelola)
@@ -429,35 +447,116 @@ class LhpInspektoratTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $lhp = LhpInspektorat::latest('id')->firstOrFail();
+        [$rekomendasiPertama] = $lhp->temuans[0]->rekomendasis;
+        [$tanpaTlhp, $denganTlhp] = $lhp->temuans[1]->rekomendasis;
         $this->assertSame(['lhp.pdf'], $lhp->berkasTlhp()->pluck('file_name')->all());
-        $this->assertSame(['tl-temuan-1.pdf'], $lhp->temuans[0]->berkasTlhp()->pluck('file_name')->all());
-        $this->assertSame('TL temuan pertama', $lhp->temuans[0]->berkasTlhp()->value('keterangan'));
-        $this->assertSame(['sts.pdf', 'ssp.pdf'], $lhp->temuans[1]->berkasTlhp()->pluck('file_name')->all());
-        $this->assertSame(['Bukti setor'], $lhp->temuans[1]->berkasTlhp()->pluck('keterangan')->unique()->values()->all());
-        $lhp->temuans[1]->berkasTlhp->each(fn (Document $dokumen) => Storage::assertExists($dokumen->file_path));
+        $this->assertSame(0, $lhp->temuans[0]->berkasTlhp()->count(), 'File TLHP kini milik rekomendasi, bukan temuan.');
+        $this->assertSame(['tl-rekomendasi-1.pdf'], $rekomendasiPertama->berkasTlhp()->pluck('file_name')->all());
+        $this->assertSame('TL rekomendasi pertama', $rekomendasiPertama->berkasTlhp()->value('keterangan'));
+        $this->assertSame(0, $tanpaTlhp->berkasTlhp()->count());
+        $this->assertSame(['sts.pdf', 'ssp.pdf'], $denganTlhp->berkasTlhp()->pluck('file_name')->all());
+        $this->assertSame(['Bukti setor'], $denganTlhp->berkasTlhp()->pluck('keterangan')->unique()->values()->all());
+        $denganTlhp->berkasTlhp->each(fn (Document $dokumen) => Storage::assertExists($dokumen->file_path));
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.show', $lhp->id))
+            ->assertOk()
+            ->assertSeeInOrder(['Rekomendasi 1', 'Upload TLHP (1)', 'tl-rekomendasi-1.pdf', 'TL rekomendasi pertama']);
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.tlhp.unduh', $denganTlhp->berkasTlhp()->value('id')))
+            ->assertDownload('sts.pdf');
     }
 
     public function test_upload_tlhp_temuan_menolak_keterangan_tanpa_file(): void
     {
         $data = $this->bentukTambahLhp($this->payload());
-        $data['temuan'][0]['tlhp'] = [['keterangan' => 'tanpa file']];
+        $data['temuan'][0]['rekomendasi'][0]['tlhp'] = [['keterangan' => 'tanpa file']];
 
         $this->actingAs($this->pengelola)
             ->post(route('lhp-inspektorat.store'), $data)
-            ->assertSessionHasErrors('temuan.0.tlhp.0.berkas');
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.tlhp.0.berkas');
 
         $this->assertDatabaseCount('lhp_inspektorats', 0);
     }
 
-    public function test_form_tambah_lhp_memiliki_upload_tlhp_di_setiap_temuan(): void
+    public function test_form_tambah_lhp_memiliki_upload_tlhp_dan_penanggung_jawab_di_setiap_rekomendasi(): void
     {
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.create'))
             ->assertOk()
-            ->assertSee('Upload TLHP Temuan')
-            ->assertSee('name="temuan[0][tlhp][0][berkas][]"', false)
-            ->assertSee('name="temuan[0][tlhp][0][keterangan]"', false)
-            ->assertSee('name="temuan[__TEMUAN__][tlhp][__TLHP__][berkas][]"', false);
+            ->assertSee('data-rekomendasi-kartu', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][tlhp][0][berkas][]"', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][tlhp][0][keterangan]"', false)
+            ->assertSee('name="temuan[0][rekomendasi][__INDEX__][tlhp][__TLHP__][berkas][]"', false)
+            ->assertSee('name="temuan[__TEMUAN__][rekomendasi][0][tlhp][__TLHP__][berkas][]"', false)
+            ->assertSee('name="temuan[0][rekomendasi][__INDEX__][penanggung_jawab][__PJ__][nama]"', false)
+            ->assertDontSee('name="temuan[0][tlhp][0][berkas][]"', false)
+            ->assertDontSee('name="temuan[0][penanggung_jawab]', false)
+            ->assertDontSee('data-rekap-temuan', false)
+            ->assertDontSee('name="temuan[0][nilai_selesai]"', false);
+    }
+
+    public function test_jenis_rekomendasi_administrasi_disimpan_dan_mengubah_label_nominal_menjadi_jumlah(): void
+    {
+        $data = $this->bentukTambahLhp($this->payload(['nilai_temuan' => '250.000']));
+        $data['temuan'][0]['rekomendasi'][0]['jenis_rekomendasi'] = 'administrasi';
+        $data['temuan'][0]['rekomendasi'][0]['penanggung_jawab'] = [
+            ['nama' => 'Petugas Administrasi', 'nilai_temuan' => '250.001', 'nilai_selesai' => '100.000'],
+        ];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $data)
+            ->assertSessionHasNoErrors();
+
+        $lhp = LhpInspektorat::latest('id')->firstOrFail();
+        $rekomendasi = $lhp->rekomendasis()->firstOrFail();
+        $this->assertSame('administrasi', $rekomendasi->jenis_rekomendasi);
+        $this->assertSame('250001.00', $lhp->nilai_selesai);
+        $this->assertSame('100000.00', $lhp->nilai_dalam_proses);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.edit', $lhp->id))
+            ->assertSee('value="administrasi" selected', false)
+            ->assertSee('data-pj-label-administrasi="Jumlah Temuan"', false)
+            ->assertSee('data-pj-label-uang="Nilai Temuan (Rp)"', false);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.show', $lhp->id))
+            ->assertDontSee('Total Nilai Temuan penanggung jawab rekomendasi Uang');
+    }
+
+    public function test_administrasi_tidak_dihitung_dalam_pemeriksaan_total_rekomendasi_uang(): void
+    {
+        $payload = $this->payload(['nilai_temuan' => '600.000']);
+        $payload['rekomendasi'][0]['penanggung_jawab'] = [['nama' => 'Budi', 'nilai_temuan' => '600.000']];
+        $payload['rekomendasi'][1]['jenis_rekomendasi'] = 'administrasi';
+        $payload['rekomendasi'][1]['penanggung_jawab'] = [['nama' => 'Petugas', 'nilai_temuan' => '250.001']];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($payload))
+            ->assertSessionHasNoErrors();
+
+        $lhp = LhpInspektorat::latest('id')->firstOrFail();
+        $this->assertSame(['uang', 'administrasi'], $lhp->rekomendasis->pluck('jenis_rekomendasi')->all());
+    }
+
+    public function test_edit_temuan_tidak_mencocokkan_penanggung_jawab_administrasi_dengan_nilai_temuan(): void
+    {
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans()->firstOrFail();
+        $temuan->rekomendasis()->firstOrFail()->update(['jenis_rekomendasi' => 'administrasi']);
+        $this->buatPenanggungJawab($temuan, ['nama' => 'Petugas', 'nilai_temuan' => 600000]);
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.temuan.update', [$lhp->id, $temuan->id]), [
+                'judul_temuan' => $temuan->judul_temuan,
+                'temuan_id' => $temuan->temuan_id,
+                'nilai_temuan' => '250.000',
+                'uraian_ringkas_penyebab' => $temuan->uraian_ringkas_penyebab,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('250000.00', $temuan->refresh()->nilai_temuan);
     }
 
     public function test_kelola_upload_tlhp_per_temuan_tambah_tampil_unduh_dan_hapus(): void
@@ -480,11 +579,15 @@ class LhpInspektoratTest extends TestCase
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.temuan', $lhp->id))
             ->assertOk()
-            ->assertSeeInOrder(['File TLHP Temuan 1 (1)', 'tl-kelola.pdf', 'TL dari kelola']);
+            ->assertSee('Upload LHP')
+            ->assertSeeInOrder(['File TLHP Temuan 1 (1)', 'tl-kelola.pdf', 'TL dari kelola'])
+            ->assertDontSee('Upload TLHP Temuan')
+            ->assertDontSee('name="temuan_'.$temuan->id.'_tlhp[0][berkas][]"', false)
+            ->assertDontSee('name="temuan_baru_tlhp[0][berkas][]"', false);
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.show', $lhp->id))
             ->assertOk()
-            ->assertSeeInOrder(['Upload TLHP Temuan (1)', 'tl-kelola.pdf']);
+            ->assertSeeInOrder(['File TLHP Temuan (1)', 'tl-kelola.pdf']);
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.tlhp.unduh', $berkas->id))
             ->assertDownload('tl-kelola.pdf');
@@ -649,10 +752,73 @@ class LhpInspektoratTest extends TestCase
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.show', $lhp->id))
             ->assertOk()
-            ->assertSeeInOrder(['Penanggung Jawab (2)', 'Nilai Temuan', 'Nilai Selesai/Setoran', 'Nilai Belum',
+            ->assertSeeInOrder(['Total Nilai Temuan penanggung jawab rekomendasi Uang: Rp 600.000', '(sesuai dengan Nilai Temuan).',
+                'Rekomendasi 1', 'Penanggung Jawab (2)', 'Nilai Temuan', 'Nilai Selesai/Setoran', 'Nilai Belum',
                 'Budi Santoso', 'Rp 400.000', 'Rp 150.000', 'Rp 250.000',
                 'Siti Aminah', 'Rp 200.000', 'Rp 0', 'Rp 200.000',
-                'Total', 'Rp 600.000', 'Rp 150.000', 'Rp 450.000', 'Total Nilai Temuan sesuai dengan Nilai Temuan.']);
+                'Total', 'Rp 600.000', 'Rp 150.000', 'Rp 450.000']);
+    }
+
+    public function test_penanggung_jawab_per_rekomendasi_dijumlah_per_temuan(): void
+    {
+        $payload = $this->payload(['nilai_temuan' => '600.000']);
+        $payload['rekomendasi'][0]['penanggung_jawab'] = [['nama' => 'Budi', 'nilai_temuan' => '400.000', 'nilai_selesai' => '100.000']];
+        $payload['rekomendasi'][1]['penanggung_jawab'] = [['nama' => 'Siti', 'nilai_temuan' => '100.000']];
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($payload))
+            ->assertSessionHasErrors(['temuan.0.penanggung_jawab' => 'Temuan 1: total Nilai Temuan penanggung jawab (Rp 500.000) harus sama dengan Nilai Temuan (Rp 600.000). Selisih Rp 100.000.']);
+        $this->assertDatabaseCount('lhp_inspektorats', 0);
+
+        $payload['rekomendasi'][1]['penanggung_jawab'][0]['nilai_temuan'] = '200.000';
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($payload))
+            ->assertSessionHasNoErrors();
+
+        $temuan = LhpInspektorat::latest('id')->firstOrFail()->temuans()->firstOrFail();
+        [$rekomendasiPertama, $rekomendasiKedua] = $temuan->rekomendasis;
+        $this->assertSame(['Budi'], $rekomendasiPertama->penanggungJawabs()->pluck('nama')->all());
+        $this->assertSame(['Siti'], $rekomendasiKedua->penanggungJawabs()->pluck('nama')->all());
+        $this->assertSame([$temuan->id], $temuan->penanggungJawabs()->distinct()->pluck('lhp_inspektorat_temuan_id')->all());
+        // Selesai = total Nilai Temuan, Dalam Proses = total Nilai Selesai/Setoran, Belum = total Nilai Belum (semua rekomendasi).
+        $this->assertSame(['600000.00', '100000.00', '500000.00'], [$temuan->nilai_selesai, $temuan->nilai_dalam_proses, $temuan->nilai_belum_ditindaklanjuti]);
+    }
+
+    public function test_edit_lhp_menghapus_rekomendasi_beserta_penanggung_jawab_dokumen_dan_tlhp_nya(): void
+    {
+        Storage::fake('local');
+        $payload = $this->payload(['nilai_temuan' => '600.000']);
+        $payload['rekomendasi'][0]['penanggung_jawab'] = [['nama' => 'Budi', 'nilai_temuan' => '400.000']];
+        $payload['rekomendasi'][1]['penanggung_jawab'] = [[
+            'nama' => 'Siti', 'nilai_temuan' => '200.000', 'nilai_selesai' => '50.000',
+            'dokumen' => [['berkas' => [UploadedFile::fake()->create('sts-siti.pdf', 5, 'application/pdf')]]],
+        ]];
+        $payload['rekomendasi'][1]['tlhp'] = [['berkas' => [UploadedFile::fake()->create('tl-kedua.pdf', 5, 'application/pdf')]]];
+        $this->actingAs($this->pengelola)->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($payload))->assertSessionHasNoErrors();
+
+        $lhp = LhpInspektorat::latest('id')->firstOrFail();
+        $temuan = $lhp->temuans()->firstOrFail();
+        $rekomendasiKedua = $temuan->rekomendasis[1];
+        $fileDibuang = [...$rekomendasiKedua->berkasTlhp()->pluck('file_path'), ...$rekomendasiKedua->penanggungJawabs()->firstOrFail()->berkasDokumen()->pluck('file_path')];
+        $this->assertCount(2, $fileDibuang);
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['temuan'][0]['nilai_temuan'] = '400.000';
+        $isian['temuan'][0]['rekomendasi'][0]['penanggung_jawab'] = [['id' => $temuan->rekomendasis[0]->penanggungJawabs()->value('id'), 'nama' => 'Budi', 'nilai_temuan' => '400.000']];
+        unset($isian['temuan'][0]['rekomendasi'][1]);
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['Budi'], $temuan->penanggungJawabs()->pluck('nama')->all());
+        $this->assertDatabaseMissing('lhp_inspektorat_rekomendasis', ['id' => $rekomendasiKedua->id]);
+        foreach ($fileDibuang as $path) {
+            Storage::assertMissing($path);
+            $this->assertDatabaseMissing('documents', ['file_path' => $path]);
+        }
+        $temuan->refresh();
+        $this->assertSame(['400000.00', '0.00', '400000.00'], [$temuan->nilai_selesai, $temuan->nilai_dalam_proses, $temuan->nilai_belum_ditindaklanjuti]);
     }
 
     public function test_tambah_lhp_menolak_total_penanggung_jawab_yang_tidak_sama_dengan_nilai_temuan(): void
@@ -674,7 +840,7 @@ class LhpInspektoratTest extends TestCase
             ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
                 'penanggung_jawab' => [['nama' => '', 'nilai_temuan' => '', 'nilai_selesai' => 'abc']],
             ])))
-            ->assertSessionHasErrors(['temuan.0.penanggung_jawab.0.nama', 'temuan.0.penanggung_jawab.0.nilai_temuan', 'temuan.0.penanggung_jawab.0.nilai_selesai']);
+            ->assertSessionHasErrors(['temuan.0.rekomendasi.0.penanggung_jawab.0.nama', 'temuan.0.rekomendasi.0.penanggung_jawab.0.nilai_temuan', 'temuan.0.rekomendasi.0.penanggung_jawab.0.nilai_selesai']);
 
         $this->actingAs($this->pengelola)
             ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload()))
@@ -689,7 +855,7 @@ class LhpInspektoratTest extends TestCase
                 'nilai_temuan' => '600.000',
                 'penanggung_jawab' => [['nama' => 'Budi', 'nilai_temuan' => '600.000', 'nilai_selesai' => '700.000']],
             ])))
-            ->assertSessionHasErrors('temuan.0.penanggung_jawab.0.nilai_selesai');
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.penanggung_jawab.0.nilai_selesai');
         $this->assertDatabaseCount('lhp_inspektorat_penanggung_jawabs', 0);
 
         $this->actingAs($this->pengelola)
@@ -707,20 +873,20 @@ class LhpInspektoratTest extends TestCase
             ->get(route('lhp-inspektorat.create'))
             ->assertOk()
             ->assertSee('+ Penanggung Jawab')
-            ->assertSee('temuan[0][penanggung_jawab][__PJ__][nama]', false)
-            ->assertSee('temuan[__TEMUAN__][penanggung_jawab][__PJ__][nilai_temuan]', false)
-            ->assertSee('temuan[0][penanggung_jawab][__PJ__][nilai_selesai]', false)
-            ->assertDontSee('temuan[0][penanggung_jawab][__PJ__][nilai_belum]', false)
+            ->assertSee('temuan[0][rekomendasi][0][penanggung_jawab][__PJ__][nama]', false)
+            ->assertSee('temuan[__TEMUAN__][rekomendasi][0][penanggung_jawab][__PJ__][nilai_temuan]', false)
+            ->assertSee('temuan[0][rekomendasi][0][penanggung_jawab][__PJ__][nilai_selesai]', false)
+            ->assertDontSee('temuan[0][rekomendasi][0][penanggung_jawab][__PJ__][nilai_belum]', false)
             ->assertSee('data-pj-nilai="nilai_belum"', false)
             ->assertSee('Nilai Selesai/Setoran (Rp)');
 
         $lhp = $this->buatLhp();
-        $lhp->temuans->first()->penanggungJawabs()->create(['nama' => 'Budi Santoso', 'nilai_temuan' => 600000, 'nilai_selesai' => 100000, 'nilai_belum' => 500000]);
+        $this->buatPenanggungJawab($lhp->temuans->first(), ['nama' => 'Budi Santoso', 'nilai_temuan' => 600000, 'nilai_selesai' => 100000, 'nilai_belum' => 500000]);
 
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.edit', $lhp->id))
             ->assertOk()
-            ->assertSee('name="temuan[0][penanggung_jawab][0][nama]"', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][penanggung_jawab][0][nama]"', false)
             ->assertSee('value="Budi Santoso"', false)
             ->assertSeeInOrder(['value="600.000"', 'value="100.000"', 'value="500.000"'], false);
     }
@@ -729,11 +895,11 @@ class LhpInspektoratTest extends TestCase
     {
         $lhp = $this->buatLhp();
         $temuan = $lhp->temuans->first();
-        $temuan->penanggungJawabs()->create(['nama' => 'Lama', 'nilai_temuan' => 600000]);
+        $this->buatPenanggungJawab($temuan, ['nama' => 'Lama', 'nilai_temuan' => 600000]);
 
         $isian = $this->isianFormEdit($lhp);
         $isian['temuan'][0]['nilai_temuan'] = '900.000';
-        $isian['temuan'][0]['penanggung_jawab'] = [['nama' => 'Baru', 'nilai_temuan' => '600.000', 'nilai_selesai' => '600.000', 'nilai_belum' => '0']];
+        $isian['temuan'][0]['rekomendasi'][0]['penanggung_jawab'] = [['nama' => 'Baru', 'nilai_temuan' => '600.000', 'nilai_selesai' => '600.000', 'nilai_belum' => '0']];
 
         $this->actingAs($this->pengelola)
             ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
@@ -741,7 +907,7 @@ class LhpInspektoratTest extends TestCase
         $this->assertSame(['Lama'], $temuan->penanggungJawabs()->pluck('nama')->all());
         $this->assertSame('600000.00', $temuan->refresh()->nilai_temuan);
 
-        $isian['temuan'][0]['penanggung_jawab'][] = ['nama' => 'Kedua', 'nilai_temuan' => '300.000', 'nilai_selesai' => '0', 'nilai_belum' => '300.000'];
+        $isian['temuan'][0]['rekomendasi'][0]['penanggung_jawab'][] = ['nama' => 'Kedua', 'nilai_temuan' => '300.000', 'nilai_selesai' => '0', 'nilai_belum' => '300.000'];
         $this->actingAs($this->pengelola)
             ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
             ->assertSessionHasNoErrors();
@@ -751,7 +917,7 @@ class LhpInspektoratTest extends TestCase
             $temuan->penanggungJawabs()->get()->map(fn ($baris) => [$baris->nilai_temuan, $baris->nilai_selesai, $baris->nilai_belum])->all(),
         );
 
-        unset($isian['temuan'][0]['penanggung_jawab']);
+        unset($isian['temuan'][0]['rekomendasi'][0]['penanggung_jawab']);
         $this->actingAs($this->pengelola)
             ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
             ->assertSessionHasNoErrors();
@@ -762,7 +928,7 @@ class LhpInspektoratTest extends TestCase
     {
         $lhp = $this->buatLhp();
         $temuan = $lhp->temuans->first();
-        $temuan->penanggungJawabs()->create(['nama' => 'Budi Santoso', 'nilai_temuan' => 600000, 'nilai_selesai' => 200000, 'nilai_belum' => 400000]);
+        $this->buatPenanggungJawab($temuan, ['nama' => 'Budi Santoso', 'nilai_temuan' => 600000, 'nilai_selesai' => 200000, 'nilai_belum' => 400000]);
         $isian = ['judul_temuan' => 'Judul', 'temuan_id' => Temuan::value('id'), 'uraian_ringkas_penyebab' => 'Uraian'];
 
         $this->actingAs($this->pengelola)
@@ -949,8 +1115,8 @@ class LhpInspektoratTest extends TestCase
             ->assertSee('name="temuan[0][rekomendasi][0][id]" value="'.$rekomendasi[0]->id.'"', false)
             ->assertSeeInOrder(['rekomendasi pertama', 'rekomendasi kedua'])
             ->assertSee('Upload LHP')
-            ->assertSee('Upload TLHP Temuan')
-            ->assertSee('tl-lama.pdf')
+            ->assertSee('Upload TLHP')
+            ->assertSeeInOrder(['File TLHP Temuan tersimpan (1)', 'tl-lama.pdf'])
             ->assertSee('name="hapus_berkas[]"', false)
             ->assertSee('+ Temuan')
             ->assertSee('+ Rekomendasi')
@@ -982,7 +1148,7 @@ class LhpInspektoratTest extends TestCase
         $idRekomendasiKedua = $isian['temuan'][0]['rekomendasi'][1]['id'];
         unset($isian['temuan'][0]['rekomendasi'][1]);
         $isian['temuan'][0]['rekomendasi'][5] = [...$this->payload()['rekomendasi'][1], 'uraian_rekomendasi' => 'rekomendasi baru'];
-        $isian['temuan'][0]['tlhp'] = [['berkas' => [UploadedFile::fake()->create('tl-edit.pdf', 5, 'application/pdf')], 'keterangan' => 'dari edit']];
+        $isian['temuan'][0]['rekomendasi'][0]['tlhp'] = [['berkas' => [UploadedFile::fake()->create('tl-edit.pdf', 5, 'application/pdf')], 'keterangan' => 'dari edit']];
         unset($isian['temuan'][1]);
         $isian['temuan'][9] = [
             'judul_temuan' => 'Temuan baru dari edit',
@@ -1005,7 +1171,7 @@ class LhpInspektoratTest extends TestCase
         $this->assertSame(['rekomendasi pertama direvisi', 'rekomendasi baru'], $lhp->temuans[0]->rekomendasis->pluck('uraian_rekomendasi')->all());
         $this->assertSame(['bukti-baru.pdf'], $lhp->temuans[0]->rekomendasis[0]->berkasDokumen()->pluck('file_name')->all());
         $this->assertDatabaseMissing('lhp_inspektorat_rekomendasis', ['id' => $idRekomendasiKedua]);
-        $this->assertSame(['tl-edit.pdf'], $lhp->temuans[0]->berkasTlhp()->pluck('file_name')->all());
+        $this->assertSame(['tl-edit.pdf'], $lhp->temuans[0]->rekomendasis[0]->berkasTlhp()->pluck('file_name')->all());
         $this->assertSame(['rek temuan baru'], $lhp->temuans[1]->rekomendasis->pluck('uraian_rekomendasi')->all());
         $this->assertDatabaseMissing('lhp_inspektorat_temuans', ['id' => $temuanDibuang->id]);
         foreach ($fileDibuang as $path) {
@@ -1308,6 +1474,58 @@ class LhpInspektoratTest extends TestCase
         $this->actingAs($this->pengelola)->get(route('validasi.index'))->assertForbidden();
     }
 
+    public function test_daftar_lhp_dapat_difilter_per_tahun_atau_semua_tahun(): void
+    {
+        $lhp2023 = $this->buatLhp();
+        $lhp2024 = $this->buatLhp();
+        $lhp2024->update(['tahun_pemeriksaan' => 2024, 'judul_laporan' => 'LHP Tahun 2024']);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.index', ['tahun' => 2024]))
+            ->assertOk()
+            ->assertSee('LHP Tahun 2024')
+            ->assertDontSee($lhp2023->judul_laporan);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.index', ['tahun' => 'semua']))
+            ->assertOk()
+            ->assertSee('LHP Tahun 2024')
+            ->assertSee($lhp2023->judul_laporan)
+            ->assertSee('Semua Tahun');
+    }
+
+    public function test_halaman_validasi_dapat_difilter_per_tahun_atau_semua_tahun(): void
+    {
+        $lhp2023 = $this->buatLhp('menunggu_validasi');
+        $lhp2024 = $this->buatLhp('menunggu_validasi');
+        $lhp2024->update(['tahun_pemeriksaan' => 2024, 'judul_laporan' => 'Pengajuan Tahun 2024']);
+        $verifikator = $this->buatUser('Verifikator');
+
+        $this->actingAs($verifikator)
+            ->get(route('validasi.index', ['tahun' => 2024]))
+            ->assertOk()
+            ->assertSee('Pengajuan Tahun 2024')
+            ->assertDontSee($lhp2023->judul_laporan);
+
+        $this->actingAs($verifikator)
+            ->get(route('validasi.index', ['tahun' => 'semua']))
+            ->assertOk()
+            ->assertSee('Pengajuan Tahun 2024')
+            ->assertSee($lhp2023->judul_laporan)
+            ->assertSee('Semua Tahun');
+    }
+
+    public function test_filter_tahun_menolak_tahun_di_luar_rentang_pada_daftar_dan_validasi(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.index', ['tahun' => 2101]))
+            ->assertSessionHasErrors('tahun');
+
+        $this->actingAs($this->buatUser('Verifikator'))
+            ->get(route('validasi.index', ['tahun' => 2101]))
+            ->assertSessionHasErrors('tahun');
+    }
+
     public function test_validasi_ulang_memperbarui_pengajuan_terbaru(): void
     {
         $lhp = $this->buatLhp();
@@ -1582,18 +1800,116 @@ class LhpInspektoratTest extends TestCase
         $this->assertDatabaseMissing('documents', ['file_path' => $path]);
     }
 
-    public function test_upload_dokumen_rekomendasi_memiliki_tombol_tambah_file_di_form_tambah_edit_dan_kelola(): void
+    public function test_upload_dokumen_ada_di_baris_penanggung_jawab_pada_form_tambah_dan_edit(): void
     {
         $lhp = $this->buatLhp();
 
-        foreach ([route('lhp-inspektorat.create'), route('lhp-inspektorat.edit', $lhp->id), route('lhp-inspektorat.temuan', $lhp->id)] as $alamat) {
+        foreach ([route('lhp-inspektorat.create'), route('lhp-inspektorat.edit', $lhp->id)] as $alamat) {
             $this->actingAs($this->pengelola)
                 ->get($alamat)
                 ->assertOk()
                 ->assertSee('+ Tambah file')
-                ->assertSee('data-repeater-placeholder="__DOKUMEN__"', false)
-                ->assertSee('[dokumen][]" multiple', false);
+                ->assertSee('name="temuan[0][rekomendasi][0][penanggung_jawab][__PJ__][dokumen][0][berkas][]" multiple', false)
+                ->assertSee('name="temuan[0][rekomendasi][0][penanggung_jawab][__PJ__][dokumen][0][keterangan]"', false)
+                ->assertSee('name="temuan[__TEMUAN__][rekomendasi][0][penanggung_jawab][__PJ__][dokumen][__DOKUMEN__][berkas][]" multiple', false)
+                ->assertDontSee('[rekomendasi][0][dokumen][]', false)
+                ->assertDontSee('[rekomendasi][__INDEX__][dokumen][]', false);
         }
+
+        // Halaman Kelola (form rekomendasi tersendiri) tetap memakai Upload dokumen rekomendasi.
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.temuan', $lhp->id))
+            ->assertSee('+ Tambah file')
+            ->assertSee('name="dokumen[]" multiple', false);
+    }
+
+    public function test_dokumen_penanggung_jawab_tersimpan_bertahan_saat_edit_dan_ikut_terhapus(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'nilai_temuan' => '600.000',
+                'penanggung_jawab' => [
+                    ['nama' => 'Budi', 'nilai_temuan' => '400.000', 'dokumen' => [
+                        ['berkas' => [UploadedFile::fake()->create('sts-budi.pdf', 5, 'application/pdf')], 'keterangan' => 'Bukti setor STS'],
+                        ['berkas' => [UploadedFile::fake()->create('foto-budi.jpg', 5, 'image/jpeg')]],
+                    ]],
+                    ['nama' => 'Siti', 'nilai_temuan' => '200.000'],
+                ],
+            ])))
+            ->assertSessionHasNoErrors();
+
+        $lhp = LhpInspektorat::latest('id')->firstOrFail();
+        $temuan = $lhp->temuans()->firstOrFail();
+        $budi = $temuan->penanggungJawabs()->where('nama', 'Budi')->firstOrFail();
+        $siti = $temuan->penanggungJawabs()->where('nama', 'Siti')->firstOrFail();
+        $this->assertSame([['sts-budi.pdf', 'Bukti setor STS'], ['foto-budi.jpg', null]], $budi->berkasDokumen()->get()->map(fn ($dokumen) => [$dokumen->file_name, $dokumen->keterangan])->all());
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.show', $lhp->id))
+            ->assertSeeInOrder(['Penanggung Jawab (2)', 'Dokumen', 'Budi', 'sts-budi.pdf', 'Bukti setor STS', 'foto-budi.jpg', 'Siti']);
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.edit', $lhp->id))
+            ->assertSee('name="temuan[0][rekomendasi][0][penanggung_jawab][0][id]" value="'.$budi->id.'"', false)
+            ->assertSee('name="keterangan_berkas['.$budi->berkasDokumen()->value('id').']"', false);
+
+        // Edit: Budi tetap (dokumen bertahan, satu dihapus, satu ditambah), Siti dibuang, Ani baru.
+        $fotoBudi = $budi->berkasDokumen()->where('file_name', 'foto-budi.jpg')->firstOrFail();
+        $isian = $this->isianFormEdit($lhp);
+        $stsBudi = $budi->berkasDokumen()->where('file_name', 'sts-budi.pdf')->firstOrFail();
+        $isian['hapus_berkas'] = [$fotoBudi->id];
+        $isian['keterangan_berkas'] = [$stsBudi->id => 'STS tahap 1'];
+        $isian['temuan'][0]['rekomendasi'][0]['penanggung_jawab'] = [
+            ['id' => $budi->id, 'nama' => 'Budi Santoso', 'nilai_temuan' => '400.000', 'dokumen' => [
+                ['berkas' => [UploadedFile::fake()->create('sts-2.pdf', 5, 'application/pdf')], 'keterangan' => 'STS tahap 2'],
+            ]],
+            ['nama' => 'Ani', 'nilai_temuan' => '200.000'],
+        ];
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Budi Santoso', $budi->refresh()->nama);
+        $this->assertSame(['STS tahap 1', 'STS tahap 2'], $budi->berkasDokumen()->pluck('keterangan')->all());
+        $this->assertSame(['sts-budi.pdf', 'sts-2.pdf'], $budi->berkasDokumen()->pluck('file_name')->all());
+        Storage::assertMissing($fotoBudi->file_path);
+        $this->assertModelMissing($siti);
+        $this->assertSame(['Budi Santoso', 'Ani'], $temuan->penanggungJawabs()->pluck('nama')->all());
+
+        $berkasTersisa = $budi->berkasDokumen()->pluck('file_path')->all();
+        $this->actingAs($this->pengelola)->delete(route('lhp-inspektorat.destroy', $lhp->id));
+        $this->assertDatabaseCount('lhp_inspektorat_penanggung_jawabs', 0);
+        $this->assertDatabaseMissing('documents', ['document_type' => Document::JENIS_PENANGGUNG_JAWAB]);
+        foreach ($berkasTersisa as $path) {
+            Storage::assertMissing($path);
+        }
+    }
+
+    public function test_keterangan_dokumen_penanggung_jawab_tanpa_file_ditolak(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-inspektorat.store'), $this->bentukTambahLhp($this->payload([
+                'nilai_temuan' => '600.000',
+                'penanggung_jawab' => [['nama' => 'Budi', 'nilai_temuan' => '600.000', 'dokumen' => [['keterangan' => 'Tanpa file']]]],
+            ])))
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.penanggung_jawab.0.dokumen.0.berkas');
+        $this->assertDatabaseCount('lhp_inspektorats', 0);
+    }
+
+    public function test_id_penanggung_jawab_milik_lhp_lain_ditolak_saat_edit(): void
+    {
+        $lhpLain = $this->buatLhp();
+        $orangLain = $this->buatPenanggungJawab($lhpLain->temuans->first(), ['nama' => 'Orang Lain', 'nilai_temuan' => 600000]);
+        $lhp = $this->buatLhp();
+
+        $isian = $this->isianFormEdit($lhp);
+        $isian['temuan'][0]['rekomendasi'][0]['penanggung_jawab'] = [['id' => $orangLain->id, 'nama' => 'Dibajak', 'nilai_temuan' => '600.000']];
+
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $isian)
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.penanggung_jawab.0.id');
+        $this->assertSame('Orang Lain', $orangLain->refresh()->nama);
     }
 
     public function test_dokumen_rekomendasi_bisa_ditambah_banyak_dan_dihapus_lewat_kelola_maupun_edit(): void
@@ -1624,7 +1940,8 @@ class LhpInspektoratTest extends TestCase
         $berkasB = $baris->berkasDokumen()->firstOrFail();
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.edit', $lhp->id))
-            ->assertSee('name="temuan[0][rekomendasi][0][dokumen][]" multiple', false)
+            ->assertDontSee('name="temuan[0][rekomendasi][0][dokumen][]"', false)
+            ->assertSee('Dokumen rekomendasi tersimpan:')
             ->assertSee('name="hapus_berkas[]" value="'.$berkasB->id.'"', false);
 
         $isian = $this->isianFormEdit($lhp);
@@ -1780,10 +2097,10 @@ class LhpInspektoratTest extends TestCase
     {
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.create'))
-            ->assertSee('name="temuan[0][nilai_selesai]"', false)
-            ->assertSee('name="temuan[0][nilai_dalam_proses]"', false)
-            ->assertSee('name="temuan[0][nilai_belum_ditindaklanjuti]"', false)
-            ->assertSee('Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah');
+            ->assertDontSee('name="temuan[0][nilai_selesai]"', false)
+            ->assertDontSee('name="temuan[0][nilai_dalam_proses]"', false)
+            ->assertDontSee('name="temuan[0][nilai_belum_ditindaklanjuti]"', false)
+            ->assertSeeInOrder(['Akumulasi Temuan', 'Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah']);
 
         $payload = $this->payload([
             'nilai_selesai' => '2.500.000',
@@ -1836,9 +2153,15 @@ class LhpInspektoratTest extends TestCase
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.edit', $lhp->id))
             ->assertSee('Akumulasi Temuan')
-            ->assertSee('name="temuan[0][nilai_selesai]"', false)
-            ->assertSee('value="3.000.000"', false)
+            ->assertDontSee('name="temuan[0][nilai_selesai]"', false)
+            ->assertSee('data-nominal-tersimpan=\'{"nilai_selesai":3000000,"nilai_dalam_proses":0,"nilai_belum_ditindaklanjuti":0}\'', false)
             ->assertDontSee('name="nilai_selesai"', false);
+
+        // Form Edit tanpa isian nominal tidak mengubah nominal temuan yang tidak memiliki penanggung jawab.
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-inspektorat.update', $lhp->id), $this->isianFormEdit($lhp))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('3000000.00', $pertama->refresh()->nilai_selesai);
 
         $this->actingAs($this->pengelola)
             ->get(route('lhp-inspektorat.temuan', $lhp->id))

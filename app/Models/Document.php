@@ -14,6 +14,9 @@ class Document extends Model
     /** Jenis dokumen untuk "Upload dokumen" rekomendasi LHP Inspektorat (boleh lebih dari satu). */
     public const JENIS_REKOMENDASI = 'rekomendasi';
 
+    /** Jenis dokumen untuk "Upload dokumen" per penanggung jawab temuan LHP Inspektorat (boleh lebih dari satu). */
+    public const JENIS_PENANGGUNG_JAWAB = 'penanggung_jawab';
+
     /** Jenis dokumen untuk berkas tindak lanjut rekomendasi BPK RI (kolom 19 Matriks Pemantauan). */
     public const JENIS_TL_BPK = 'tl_bpk';
 

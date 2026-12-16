@@ -108,24 +108,9 @@
 
                         @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
 
-                        @php
-                            $formTlhpTemuan = 'tlhp-temuan-'.$temuan->id;
-                        @endphp
                         <div data-tlhp-temuan="{{ $temuan->id }}" class="space-y-2 rounded-lg border border-emerald-200 p-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h4 class="text-sm font-semibold text-slate-800">File TLHP Temuan {{ $loop->iteration }} ({{ $temuan->berkasTlhp->count() }})</h4>
-                                <button type="button" data-show-target="[data-upload-tlhp-temuan='{{ $temuan->id }}']"
-                                    class="rounded-lg border border-emerald-500 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">+ Upload TLHP Temuan {{ $loop->iteration }}</button>
-                            </div>
+                            <h4 class="text-sm font-semibold text-slate-800">File TLHP Temuan {{ $loop->iteration }} ({{ $temuan->berkasTlhp->count() }})</h4>
                             @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'daftarBerkas' => $temuan->berkasTlhp, 'labelBerkas' => 'file TLHP temuan', 'bisaHapus' => true])
-                            <form data-upload-tlhp-temuan="{{ $temuan->id }}" method="POST" enctype="multipart/form-data"
-                                action="{{ route('lhp-inspektorat.temuan.tlhp.store', [$lhp->id, $temuan->id]) }}"
-                                class="{{ $formAktif === $formTlhpTemuan ? '' : 'hidden' }} space-y-3">
-                                @csrf
-                                <input type="hidden" name="_form" value="{{ $formTlhpTemuan }}">
-                                @include('lhp_inspektorat.partials.upload-tlhp', ['pakaiOld' => $formAktif === $formTlhpTemuan, 'idAwal' => 'temuan_'.$temuan->id.'_tlhp', 'judul' => 'Upload TLHP Temuan '.$loop->iteration, 'labelFile' => 'File TLHP'])
-                                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Unggah File TLHP</button>
-                            </form>
                         </div>
 
                         @if ($temuan->rekomendasis->isEmpty())
@@ -135,7 +120,7 @@
                         @foreach ($temuan->rekomendasis as $rekomendasi)
                             <form method="POST" enctype="multipart/form-data"
                                 action="{{ route('lhp-inspektorat.rekomendasi.update', [$lhp->id, $rekomendasi->id]) }}"
-                                class="grid gap-3 rounded-lg border border-slate-200 p-4 md:grid-cols-[1fr_140px_160px_180px_200px_auto]">
+                                class="grid gap-3 rounded-lg border border-slate-200 p-4 md:grid-cols-[1fr_140px_140px_160px_180px_200px_auto]">
                                 @csrf
                                 @method('PUT')
                                 <div>
@@ -148,6 +133,13 @@
                                         @foreach ($rekomendasiOptions as $id => $kode)
                                             <option value="{{ $id }}" @selected($rekomendasi->rekomendasi_id === $id)>{{ $kode }}</option>
                                         @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="{{ $labelKecil }}">Jenis Rekomendasi <span class="text-red-500">*</span></label>
+                                    <select class="{{ $input }}" name="jenis_rekomendasi" required>
+                                        <option value="{{ \App\Models\LhpInspektoratRekomendasi::JENIS_UANG }}" @selected($rekomendasi->jenis_rekomendasi === \App\Models\LhpInspektoratRekomendasi::JENIS_UANG)>Uang</option>
+                                        <option value="{{ \App\Models\LhpInspektoratRekomendasi::JENIS_ADMINISTRASI }}" @selected($rekomendasi->jenis_rekomendasi === \App\Models\LhpInspektoratRekomendasi::JENIS_ADMINISTRASI)>Administrasi</option>
                                     </select>
                                 </div>
                                 <div>
@@ -169,7 +161,7 @@
                                 <div>
                                     <label class="{{ $labelKecil }}">Dokumen</label>
                                     @include('lhp_inspektorat.partials.input-dokumen', ['name' => 'dokumen'])
-                                    @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $rekomendasi->berkasDokumen, 'mode' => 'hapus'])
+                                    @include('lhp_inspektorat.partials.daftar-dokumen-ringkas', ['daftarBerkas' => $rekomendasi->berkasDokumen, 'mode' => 'hapus', 'labelBerkas' => 'dokumen rekomendasi'])
                                 </div>
                                 <div class="flex items-end gap-1.5">
                                     <button type="submit" title="Simpan"
@@ -194,7 +186,7 @@
                             class="rounded-lg border border-green-500 px-3 py-1.5 text-xs font-semibold text-green-600 hover:bg-green-50">+ Tambah Rekomendasi untuk Temuan {{ $loop->iteration }}</button>
                         <form data-rekomendasi-baru="{{ $temuan->id }}" method="POST" enctype="multipart/form-data"
                             action="{{ route('lhp-inspektorat.rekomendasi.store', [$lhp->id, $temuan->id]) }}"
-                            class="{{ $formAktif === $formRekomendasiBaru ? '' : 'hidden' }} grid gap-3 rounded-lg border border-green-200 bg-green-50/40 p-4 md:grid-cols-[1fr_140px_160px_180px_200px_auto]">
+                            class="{{ $formAktif === $formRekomendasiBaru ? '' : 'hidden' }} grid gap-3 rounded-lg border border-green-200 bg-green-50/40 p-4 md:grid-cols-[1fr_140px_140px_160px_180px_200px_auto]">
                             @csrf
                             <input type="hidden" name="_form" value="{{ $formRekomendasiBaru }}">
                             <div>
@@ -208,6 +200,13 @@
                                     @foreach ($rekomendasiOptions as $id => $kode)
                                         <option value="{{ $id }}" @selected((string) $oldIni('rekomendasi_id') === (string) $id)>{{ $kode }}</option>
                                     @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="{{ $labelKecil }}">Jenis Rekomendasi <span class="text-red-500">*</span></label>
+                                <select class="{{ $input }}" name="jenis_rekomendasi" required>
+                                    <option value="{{ \App\Models\LhpInspektoratRekomendasi::JENIS_UANG }}" @selected($oldIni('jenis_rekomendasi') === \App\Models\LhpInspektoratRekomendasi::JENIS_UANG)>Uang</option>
+                                    <option value="{{ \App\Models\LhpInspektoratRekomendasi::JENIS_ADMINISTRASI }}" @selected($oldIni('jenis_rekomendasi') === \App\Models\LhpInspektoratRekomendasi::JENIS_ADMINISTRASI)>Administrasi</option>
                                 </select>
                             </div>
                             <div>
@@ -279,8 +278,6 @@
                 <template data-repeater-template>
                     @include('lhp_inspektorat.partials.rekomendasi-row', ['index' => '__INDEX__', 'row' => [], 'isFirst' => false])
                 </template>
-
-                @include('lhp_inspektorat.partials.upload-tlhp', ['pakaiOld' => $formAktif === 'temuan-baru', 'idAwal' => 'temuan_baru_tlhp', 'judul' => 'Upload TLHP Temuan', 'labelFile' => 'File TLHP'])
 
                 @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => null, 'kunci' => 'baru', 'pakaiOld' => $formAktif === 'temuan-baru', 'dinamis' => true])
 

@@ -281,8 +281,14 @@ class LaporanInspektorat implements PenyusunLaporan
     private function barisKerugian(LhpInspektoratTemuan $temuan): Collection
     {
         if ($temuan->penanggungJawabs->isNotEmpty()) {
-            // Penanggung jawab tidak terikat ke satu rekomendasi: jenis kerugian diambil dari rekomendasi temuan.
-            $jenis = $temuan->rekomendasis->map(fn (LhpInspektoratRekomendasi $rekomendasi) => $this->jenisKerugian($rekomendasi))->filter()->first();
+            // Jenis kerugian dari rekomendasi pemilik penanggung jawab; data lama tanpa rekomendasi memakai rekomendasi temuan.
+            $rekomendasiPerId = $temuan->rekomendasis->keyBy('id');
+            $jenisCadangan = $temuan->rekomendasis->map(fn (LhpInspektoratRekomendasi $rekomendasi) => $this->jenisKerugian($rekomendasi))->filter()->first();
+            $jenisKerugianPenanggungJawab = function (LhpInspektoratPenanggungJawab $penanggungJawab) use ($rekomendasiPerId, $jenisCadangan): ?string {
+                $rekomendasi = $rekomendasiPerId->get($penanggungJawab->lhp_inspektorat_rekomendasi_id);
+
+                return ($rekomendasi ? $this->jenisKerugian($rekomendasi) : null) ?? $jenisCadangan;
+            };
 
             return $temuan->penanggungJawabs->map(fn (LhpInspektoratPenanggungJawab $penanggungJawab): array => [
                 'tpgr' => (object) [
@@ -292,7 +298,7 @@ class LaporanInspektorat implements PenyusunLaporan
                     'tgl_sts' => null,
                     'sisa' => (float) $penanggungJawab->nilai_belum,
                 ],
-                'jenis' => $jenis,
+                'jenis' => $jenisKerugianPenanggungJawab($penanggungJawab),
             ])->values();
         }
 
@@ -365,11 +371,24 @@ class LaporanInspektorat implements PenyusunLaporan
             'jenis' => $jenis,
             'ringkas' => $this->ringkasKerugian($temuans->where('lhp.jenis_pengawasan_id', $jenis->id)),
         ]);
+        $total = $this->ringkasKerugian($temuans);
 
         return [
             'judul' => ['REKAPITULASI TEMUAN KERUGIAN NEGARA, DAERAH, DAN KAMPUNG', self::INSTANSI, 'TAHUN '.($filter['tahun'] ?? '')],
             'ringkasan' => [],
-            'data' => ['baris' => $baris, 'total' => $this->ringkasKerugian($temuans)],
+            'data' => [
+                'baris' => $baris,
+                'total' => $total,
+                'persentase' => $this->persentase([
+                    'rekomendasi_jumlah' => $total['rekomendasi_jumlah'],
+                    'status' => collect([
+                        'S' => 'selesai_jumlah',
+                        'DP' => 'proses_jumlah',
+                        'B' => 'belum_jumlah',
+                        'TDDAS' => 'tddas_jumlah',
+                    ])->mapWithKeys(fn (string $kolom, string $kode): array => [$kode => ['jumlah' => $total[$kolom], 'nilai' => 0.0]])->all(),
+                ]),
+            ],
         ];
     }
 

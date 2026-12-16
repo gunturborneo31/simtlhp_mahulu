@@ -15,16 +15,43 @@ class ValidasiController extends Controller
     public function index(Request $request): View
     {
         $tahunAktif = (int) $request->session()->get('tahun_aktif', $request->user()->tahun_aktif ?? now()->year);
+        $tahunTerpilih = $request->query('tahun', (string) $tahunAktif);
 
-        $lhps = LhpInspektorat::with('jenisPengawasan')
+        if ($tahunTerpilih !== 'semua') {
+            $validated = $request->validate([
+                'tahun' => ['sometimes', 'integer', 'between:2000,2100'],
+            ]);
+            $tahunTerpilih = (int) ($validated['tahun'] ?? $tahunAktif);
+        }
+
+        $kueriLhp = LhpInspektorat::with('jenisPengawasan')
             ->withCount(['temuans', 'rekomendasis'])
-            ->where('tahun_pemeriksaan', $tahunAktif)
-            ->where('status', '!=', LhpInspektorat::STATUS_DRAFT)
+            ->where('status', '!=', LhpInspektorat::STATUS_DRAFT);
+
+        if ($tahunTerpilih !== 'semua') {
+            $kueriLhp->where('tahun_pemeriksaan', $tahunTerpilih);
+        }
+
+        $lhps = $kueriLhp
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [LhpInspektorat::STATUS_MENUNGGU_VALIDASI])
             ->latest('submitted_at')
             ->latest('id')
             ->get();
 
-        return view('validasi.index', ['lhps' => $lhps]);
+        $tahunOptions = LhpInspektorat::query()
+            ->distinct()
+            ->orderByDesc('tahun_pemeriksaan')
+            ->pluck('tahun_pemeriksaan')
+            ->map(fn ($tahun): int => (int) $tahun);
+
+        if ($tahunTerpilih !== 'semua') {
+            $tahunOptions->push($tahunTerpilih);
+        }
+
+        return view('validasi.index', [
+            'lhps' => $lhps,
+            'tahunOptions' => $tahunOptions->unique()->sortDesc()->values(),
+            'tahunTerpilih' => $tahunTerpilih,
+        ]);
     }
 }

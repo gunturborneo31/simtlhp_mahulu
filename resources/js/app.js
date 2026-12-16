@@ -125,12 +125,61 @@ function updateRepeaterCount() {
     document.querySelectorAll('[data-blok-temuan] [data-nomor-temuan]').forEach((nomor, urutan) => {
         nomor.textContent = String(urutan + 1);
     });
+    document.querySelectorAll('[data-blok-temuan]').forEach((blok) => {
+        blok.querySelectorAll('[data-rekomendasi-kartu] [data-nomor-rekomendasi]').forEach((nomor, urutan) => {
+            nomor.textContent = String(urutan + 1);
+        });
+    });
     hitungRekapKategori();
 }
 
+function perbaruiLabelJenisRekomendasi(kartu) {
+    const administrasi = kartu.querySelector('[data-jenis-rekomendasi]')?.value === 'administrasi';
+    const jenis = administrasi ? 'Administrasi' : 'Uang';
+
+    kartu.querySelectorAll('[data-pj-label]').forEach((label) => {
+        label.textContent = label.dataset[`pjLabel${jenis}`];
+    });
+    kartu.querySelectorAll('[data-pj-total-satuan]').forEach((satuan) => {
+        satuan.textContent = satuan.dataset[`pjTotalSatuan${jenis}`];
+    });
+    kartu.querySelectorAll('[data-pj-nilai]').forEach((input) => {
+        input.setAttribute('aria-label', input.dataset[`pjInputLabel${jenis}`]);
+    });
+
+    const keterangan = kartu.querySelector('[data-pj-keterangan]');
+    if (keterangan) {
+        keterangan.textContent = keterangan.dataset[`pjKeterangan${jenis}`];
+    }
+}
+
 /**
- * Rekap per temuan: Jumlah Rekomendasi/Selesai/Dalam Proses/Belum/TDDAS dihitung dari
- * Kategori tiap baris rekomendasi di dalam [data-rekap-scope] yang sama; Sisa = Dalam Proses + Belum.
+ * Jumlah rekomendasi per status dari Kategori tiap rekomendasi: Selesai (S), Dalam Proses (DP),
+ * Belum (B), Tidak Dapat Ditindaklanjuti (TDDAS); Sisa = Dalam Proses + Belum.
+ */
+function jumlahPerKategori(wadah) {
+    const pilihanKategori = wadah.querySelectorAll('[data-kategori]');
+    const jumlah = {};
+    pilihanKategori.forEach((select) => {
+        const kode = select.selectedOptions[0]?.dataset.kode;
+        if (kode) {
+            jumlah[kode] = (jumlah[kode] ?? 0) + 1;
+        }
+    });
+
+    return {
+        jumlah_rekomendasi: pilihanKategori.length,
+        jumlah_selesai: jumlah.S ?? 0,
+        jumlah_dalam_proses: jumlah.DP ?? 0,
+        jumlah_belum_ditindaklanjuti: jumlah.B ?? 0,
+        jumlah_tidak_dapat_ditindaklanjuti: jumlah.TDDAS ?? 0,
+        jumlah_sisa: (jumlah.DP ?? 0) + (jumlah.B ?? 0),
+    };
+}
+
+/**
+ * Rekap per temuan (form temuan baru di halaman Kelola): jumlah rekomendasi per status
+ * dari Kategori baris rekomendasi di dalam [data-rekap-scope] yang sama.
  */
 function hitungRekapKategori() {
     document.querySelectorAll('[data-rekap-temuan]').forEach((rekap) => {
@@ -139,23 +188,7 @@ function hitungRekapKategori() {
             return;
         }
 
-        const pilihanKategori = scope.querySelectorAll('[data-kategori]');
-        const jumlah = {};
-        pilihanKategori.forEach((select) => {
-            const kode = select.selectedOptions[0]?.dataset.kode;
-            if (kode) {
-                jumlah[kode] = (jumlah[kode] ?? 0) + 1;
-            }
-        });
-
-        const nilai = {
-            jumlah_rekomendasi: pilihanKategori.length,
-            jumlah_selesai: jumlah.S ?? 0,
-            jumlah_dalam_proses: jumlah.DP ?? 0,
-            jumlah_belum_ditindaklanjuti: jumlah.B ?? 0,
-            jumlah_tidak_dapat_ditindaklanjuti: jumlah.TDDAS ?? 0,
-            jumlah_sisa: (jumlah.DP ?? 0) + (jumlah.B ?? 0),
-        };
+        const nilai = jumlahPerKategori(scope);
         rekap.querySelectorAll('[data-rekap-jumlah]').forEach((input) => {
             input.value = nilai[input.dataset.rekapJumlah] ?? 0;
         });
@@ -164,12 +197,19 @@ function hitungRekapKategori() {
 }
 
 /**
- * Akumulasi seluruh temuan di form Tambah LHP: jumlah temuan, total nilai temuan,
- * jumlah rekomendasi per status, dan nominal tindak lanjut.
+ * Akumulasi seluruh temuan di form Tambah/Edit LHP: jumlah temuan, total nilai temuan,
+ * jumlah rekomendasi per status, dan nominal tindak lanjut. Nominal temuan yang memiliki penanggung jawab
+ * = total kolom penanggung jawab (Selesai = Nilai Temuan, Dalam Proses = Nilai Selesai/Setoran, Belum = Nilai Belum);
+ * temuan tanpa penanggung jawab memakai nominal tersimpannya.
  */
+const KOLOM_NOMINAL_DARI_PJ = {
+    nilai_selesai: 'nilai_temuan',
+    nilai_dalam_proses: 'nilai_selesai',
+    nilai_belum_ditindaklanjuti: 'nilai_belum',
+};
+
 function hitungAkumulasiTemuan() {
-    // Lebih dulu: nominal tindak lanjut temuan bisa berubah dari total penanggung jawab.
-    hitungPenanggungJawab();
+    const totalPerTemuan = hitungPenanggungJawab();
 
     document.querySelectorAll('[data-akumulasi-temuan]').forEach((panel) => {
         const blokTemuan = [...(panel.closest('form') ?? document).querySelectorAll('[data-blok-temuan]')].filter((blok) => !blok.closest('template'));
@@ -179,13 +219,13 @@ function hitungAkumulasiTemuan() {
         };
 
         blokTemuan.forEach((blok) => {
-            blok.querySelectorAll('[data-rekap-jumlah]').forEach((input) => tambah(input.dataset.rekapJumlah, Number(input.value) || 0));
-            // Nilai per penanggung jawab tidak ikut dijumlah: totalnya sudah sama dengan Nilai Temuan temuan.
-            blok.querySelectorAll('input[data-rupiah][name]:not([data-pj-nilai])').forEach((input) => {
-                const kolom = input.name.match(/\[(nilai_[a-z_]+)\]$/)?.[1];
-                if (kolom) {
-                    tambah(kolom, parseRupiah(input.value));
-                }
+            Object.entries(jumlahPerKategori(blok)).forEach(([kunci, angka]) => tambah(kunci, angka));
+            tambah('nilai_temuan', parseRupiah(blok.querySelector('input[name$="[nilai_temuan]"]:not([data-pj-nilai])')?.value ?? '0'));
+
+            const pj = totalPerTemuan.get(blok);
+            const tersimpan = JSON.parse(blok.dataset.nominalTersimpan || '{}');
+            Object.entries(KOLOM_NOMINAL_DARI_PJ).forEach(([kolomTemuan, kolomPj]) => {
+                tambah(kolomTemuan, pj && pj.jumlahBaris > 0 ? pj[kolomPj] ?? 0 : Number(tersimpan[kolomTemuan]) || 0);
             });
         });
 
@@ -197,17 +237,22 @@ function hitungAkumulasiTemuan() {
 }
 
 /**
- * Daftar Penanggung Jawab per temuan: nomor urut, Nilai Belum otomatis per baris, total Nilai Temuan / Selesai-Setoran / Belum,
- * dan kecocokan total Nilai Temuan dengan Nilai Temuan temuan.
- * Bila tidak cocok, input Nilai Temuan pertama diberi pesan validasi agar form tidak terkirim.
+ * Daftar Penanggung Jawab per rekomendasi: nomor urut, Nilai Belum otomatis per baris, dan total Nilai Temuan /
+ * Selesai-Setoran / Belum. Lalu per temuan: total penanggung jawab rekomendasi Uang dicocokkan dengan Nilai Temuan
+ * temuan ([data-pj-status]); bila tidak cocok, input Nilai Temuan penanggung jawab Uang pertama diberi pesan validasi
+ * agar form tidak terkirim. Penanggung jawab rekomendasi Administrasi tidak ikut pemeriksaan ini.
+ *
+ * @returns {Map<Element, Object>} total kolom penanggung jawab (dan jumlahBaris) per blok temuan
  */
 function hitungPenanggungJawab() {
+    const totalPerTemuan = new Map();
+
     document.querySelectorAll('[data-penanggung-jawab]').forEach((daftar) => {
         if (daftar.closest('template')) {
             return;
         }
 
-        const baris = [...daftar.querySelectorAll('[data-pj-baris]')].filter((tr) => !tr.closest('template'));
+        const baris = [...daftar.querySelectorAll('[data-pj-baris]')];
         const total = {};
         baris.forEach((tr, urutan) => {
             tr.querySelector('[data-pj-nomor]').textContent = String(urutan + 1);
@@ -228,40 +273,59 @@ function hitungPenanggungJawab() {
             keluaran.textContent = formatRupiah(total[keluaran.dataset.pjTotal] ?? 0);
         });
 
-        // Nominal tindak lanjut temuan = total kolom penanggung jawab bila ada penanggung jawab (hanya-baca):
-        // Selesai = total Nilai Temuan, Dalam Proses = total Nilai Selesai/Setoran, Belum = total Nilai Belum.
-        daftar.closest('[data-blok-temuan]')?.querySelectorAll('[data-rekap-dari-pj]').forEach((input) => {
-            input.readOnly = baris.length > 0;
-            input.tabIndex = baris.length > 0 ? -1 : 0;
-            input.classList.toggle('bg-slate-50', baris.length > 0);
-            if (baris.length > 0) {
-                input.value = formatRupiah(total[input.dataset.rekapDariPj] ?? 0);
+        const blok = daftar.closest('[data-blok-temuan]');
+        if (blok) {
+            const totalTemuan = totalPerTemuan.get(blok) ?? { jumlahBaris: 0, inputPertama: null };
+            Object.entries(total).forEach(([kolom, angka]) => {
+                totalTemuan[kolom] = (totalTemuan[kolom] ?? 0) + angka;
+            });
+            totalTemuan.jumlahBaris += baris.length;
+            const jenisRekomendasi = daftar.closest('[data-rekomendasi-kartu]')?.querySelector('[data-jenis-rekomendasi]')?.value;
+            if (jenisRekomendasi !== 'administrasi') {
+                totalTemuan.nilai_temuan_uang = (totalTemuan.nilai_temuan_uang ?? 0) + (total.nilai_temuan ?? 0);
+                totalTemuan.jumlahBarisUang = (totalTemuan.jumlahBarisUang ?? 0) + baris.length;
+                totalTemuan.inputPertamaUang ??= baris[0]?.querySelector('[data-pj-nilai="nilai_temuan"]') ?? null;
             }
-        });
+            totalPerTemuan.set(blok, totalTemuan);
+        }
+    });
 
-        const totalTemuan = total.nilai_temuan ?? 0;
-        const nilaiTemuan = parseRupiah(daftar.closest('[data-blok-temuan]')?.querySelector('input[name$="[nilai_temuan]"]:not([data-pj-nilai])')?.value ?? '0');
-        const selisih = nilaiTemuan - totalTemuan;
+    document.querySelectorAll('[data-blok-temuan]').forEach((blok) => {
+        const status = blok.querySelector('[data-pj-status]');
+        if (!status || blok.closest('template')) {
+            return;
+        }
+
+        const totalTemuan = totalPerTemuan.get(blok) ?? { jumlahBaris: 0, jumlahBarisUang: 0, inputPertamaUang: null };
+        const totalNilai = totalTemuan.nilai_temuan_uang ?? 0;
+        const nilaiTemuan = parseRupiah(blok.querySelector('input[name$="[nilai_temuan]"]:not([data-pj-nilai])')?.value ?? '0');
+        const selisih = nilaiTemuan - totalNilai;
+        const adaBarisUang = totalTemuan.jumlahBarisUang > 0;
+        const adaBaris = totalTemuan.jumlahBaris > 0;
 
         let pesan = 'Belum ada penanggung jawab.';
         let cocok = true;
-        if (baris.length > 0) {
+        if (adaBarisUang) {
             cocok = selisih === 0;
             pesan = cocok
-                ? `Sesuai: total Nilai Temuan Rp ${formatRupiah(totalTemuan)} sama dengan Nilai Temuan temuan.`
-                : `Belum sesuai: total Nilai Temuan Rp ${formatRupiah(totalTemuan)}, Nilai Temuan temuan Rp ${formatRupiah(nilaiTemuan)} (${selisih > 0 ? 'kurang' : 'lebih'} Rp ${formatRupiah(Math.abs(selisih))}).`;
+                ? `Sesuai: total Nilai Temuan penanggung jawab rekomendasi Uang Rp ${formatRupiah(totalNilai)} sama dengan Nilai Temuan temuan.`
+                : `Belum sesuai: total Nilai Temuan penanggung jawab rekomendasi Uang Rp ${formatRupiah(totalNilai)}, Nilai Temuan temuan Rp ${formatRupiah(nilaiTemuan)} (${selisih > 0 ? 'kurang' : 'lebih'} Rp ${formatRupiah(Math.abs(selisih))}).`;
+        } else if (adaBaris) {
+            pesan = 'Pemeriksaan kesesuaian Nilai Temuan hanya berlaku untuk rekomendasi Uang.';
         }
 
-        const status = daftar.querySelector('[data-pj-status]');
         status.textContent = pesan;
-        status.classList.toggle('text-green-700', baris.length > 0 && cocok);
-        status.classList.toggle('text-red-600', !cocok);
-        status.classList.toggle('font-semibold', baris.length > 0);
-        status.classList.toggle('text-slate-500', baris.length === 0);
+        status.classList.toggle('text-green-700', adaBarisUang && cocok);
+        status.classList.toggle('text-red-600', adaBarisUang && !cocok);
+        status.classList.toggle('font-semibold', adaBarisUang);
+        status.classList.toggle('text-slate-500', !adaBarisUang);
 
-        baris.map((tr) => tr.querySelector('[data-pj-nilai="nilai_temuan"]'))
-            .forEach((input, urutan) => input.setCustomValidity(!cocok && urutan === 0 ? pesan : ''));
+        blok.querySelectorAll('[data-pj-nilai="nilai_temuan"]').forEach((input) => {
+            input.setCustomValidity(!cocok && input === totalTemuan.inputPertamaUang ? pesan : '');
+        });
     });
+
+    return totalPerTemuan;
 }
 
 // Dokumen ditolak langsung saat dipilih (tipe / ukuran), supaya isian form tidak hilang karena ditolak server.
@@ -297,6 +361,10 @@ function periksaDokumen(input) {
 }
 
 document.addEventListener('change', (event) => {
+    if (event.target.matches('[data-jenis-rekomendasi]')) {
+        perbaruiLabelJenisRekomendasi(event.target.closest('[data-rekomendasi-kartu]'));
+        hitungAkumulasiTemuan();
+    }
     if (event.target.matches('[data-kategori]')) {
         hitungRekapKategori();
     }
@@ -339,7 +407,8 @@ function hitungSisaTpgr(row) {
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-rupiah]').forEach(formatInputRupiah);
     document.querySelectorAll('[data-tpgr-row]').forEach(hitungSisaTpgr);
-    hitungRekapKategori();
+    document.querySelectorAll('[data-rekomendasi-kartu]').forEach(perbaruiLabelJenisRekomendasi);
+    updateRepeaterCount();
     document.querySelectorAll('table[data-datatable]').forEach(pasangTabelData);
     pasangMatriksBpk();
     document.querySelectorAll('select[data-searchable]').forEach(pasangPilihanCari);

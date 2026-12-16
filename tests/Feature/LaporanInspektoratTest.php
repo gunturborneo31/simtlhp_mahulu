@@ -220,6 +220,28 @@ class LaporanInspektoratTest extends TestCase
         $this->assertSame([2023, 2022], $grup[0]['tahun']->keys()->all());
     }
 
+    public function test_kerugian_negara_daerah_menampilkan_persentase_jumlah_rekomendasi_per_status(): void
+    {
+        $this->buatLhp();
+
+        $data = app(LaporanInspektorat::class)->susun('kerugian-negara-daerah', ['tahun' => 2023])['data'];
+        $this->assertSame(['S' => 50.0, 'DP' => 50.0, 'B' => 0.0, 'TDDAS' => 0.0], $data['persentase']);
+
+        $this->actingAs($this->user)
+            ->get(route('laporan-inspektorat.show', ['kerugian-negara-daerah', 'tahun' => 2023]))
+            ->assertOk()
+            ->assertSee('PERSENTASE PENYELESAIAN')
+            ->assertSee('50,00%')
+            ->assertSee('0,00%');
+    }
+
+    public function test_kerugian_negara_daerah_persentase_nol_saat_tidak_ada_rekomendasi(): void
+    {
+        $data = app(LaporanInspektorat::class)->susun('kerugian-negara-daerah', ['tahun' => 2023])['data'];
+
+        $this->assertSame(['S' => 0.0, 'DP' => 0.0, 'B' => 0.0, 'TDDAS' => 0.0], $data['persentase']);
+    }
+
     public function test_kerugian_negara_daerah_memisah_nilai_per_jenis_kerugian(): void
     {
         $this->buatLhp();

@@ -103,48 +103,64 @@
                         <dt class="text-slate-600">Uraian Ringkas Penyebab</dt>
                         <dd class="text-slate-800">{{ $temuan->uraian_ringkas_penyebab ?: '-' }}</dd>
                     </dl>
-                    <div class="mt-3">
-                        @include('lhp_inspektorat.partials.daftar-penanggung-jawab', ['temuan' => $temuan])
-                    </div>
+                    @php
+                        $penanggungJawabUang = $temuan->rekomendasis
+                            ->where('jenis_rekomendasi', \App\Models\LhpInspektoratRekomendasi::JENIS_UANG)
+                            ->flatMap(fn ($rekomendasi) => $rekomendasi->penanggungJawabs);
+                    @endphp
+                    @if ($penanggungJawabUang->isNotEmpty())
+                        @php
+                            $totalPenanggungJawabUang = $penanggungJawabUang->sum('nilai_temuan');
+                            $selisihPenanggungJawab = round((float) $temuan->nilai_temuan - (float) $totalPenanggungJawabUang, 2);
+                        @endphp
+                        <p class="mt-2 text-xs font-semibold {{ $selisihPenanggungJawab == 0 ? 'text-green-700' : 'text-red-600' }}">
+                            Total Nilai Temuan penanggung jawab rekomendasi Uang: Rp {{ number_format((float) $totalPenanggungJawabUang, 0, ',', '.') }}
+                            {{ $selisihPenanggungJawab == 0 ? '(sesuai dengan Nilai Temuan).' : '(tidak sesuai dengan Nilai Temuan, selisih Rp '.number_format(abs($selisihPenanggungJawab), 0, ',', '.').').' }}
+                        </p>
+                    @endif
                     <div class="mt-2">
                         @include('lhp_inspektorat.partials.ringkasan-rekap-temuan', ['temuan' => $temuan])
                     </div>
-                    <div class="mt-3">
-                        <p class="mb-1 text-sm font-semibold text-slate-700">Upload TLHP Temuan ({{ $temuan->berkasTlhp->count() }})</p>
-                        @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'daftarBerkas' => $temuan->berkasTlhp, 'labelBerkas' => 'file TLHP temuan'])
-                    </div>
+                    @if ($temuan->berkasTlhp->isNotEmpty())
+                        <div class="mt-3">
+                            <p class="mb-1 text-sm font-semibold text-slate-700">File TLHP Temuan ({{ $temuan->berkasTlhp->count() }})</p>
+                            @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'daftarBerkas' => $temuan->berkasTlhp, 'labelBerkas' => 'file TLHP temuan'])
+                        </div>
+                    @endif
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="border-t border-slate-200 text-left text-slate-600">
-                                <th class="px-3 py-2 font-semibold">Uraian Rekomendasi</th>
-                                <th class="w-36 px-3 py-2 font-semibold">Kode Rekomendasi</th>
-                                <th class="w-24 px-3 py-2 font-semibold">Kategori</th>
-                                <th class="w-36 px-3 py-2 font-semibold">Jenis Kerugian</th>
-                                <th class="px-3 py-2 font-semibold">Dokumen Bahan Tindak Lanjut</th>
-                                <th class="w-28 px-3 py-2 font-semibold">Dokumen</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @forelse ($temuan->rekomendasis as $rekomendasi)
-                                <tr>
-                                    <td class="px-3 py-2">{{ $rekomendasi->uraian_rekomendasi }}</td>
-                                    <td class="px-3 py-2">{{ $rekomendasi->rekomendasi?->kode_rekomendasi }}</td>
-                                    <td class="px-3 py-2">{{ $rekomendasi->jenisStatus?->kode_status }}</td>
-                                    <td class="px-3 py-2">{{ $rekomendasi->jenisKerugian?->name }}</td>
-                                    <td class="px-3 py-2 whitespace-pre-line">{{ $rekomendasi->dokumen_bahan_tl ?: '-' }}</td>
-                                    <td class="px-3 py-2">
-                                        @include('lhp_inspektorat.partials.daftar-dokumen-rekomendasi', ['daftarBerkas' => $rekomendasi->berkasDokumen])
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" class="px-3 py-4 text-center font-semibold text-slate-500">--- Belum Ada Rekomendasi ----</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
+                <div class="space-y-3 p-3">
+                    @forelse ($temuan->rekomendasis as $rekomendasi)
+                        <div class="rounded-lg border border-slate-200 p-3 text-sm">
+                            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Rekomendasi {{ $loop->iteration }}</p>
+                            <dl class="mt-1 grid gap-1 md:grid-cols-[200px_1fr]">
+                                <dt class="text-slate-600">Uraian Rekomendasi</dt>
+                                <dd class="text-slate-800">{{ $rekomendasi->uraian_rekomendasi }}</dd>
+                                <dt class="text-slate-600">Kode Rekomendasi</dt>
+                                <dd class="text-slate-800">{{ $rekomendasi->rekomendasi?->kode_rekomendasi ?? '-' }}</dd>
+                                <dt class="text-slate-600">Jenis Rekomendasi</dt>
+                                <dd class="text-slate-800">{{ ucfirst($rekomendasi->jenis_rekomendasi) }}</dd>
+                                <dt class="text-slate-600">Kategori</dt>
+                                <dd class="text-slate-800">{{ $rekomendasi->jenisStatus?->kode_status ?? '-' }}</dd>
+                                <dt class="text-slate-600">Jenis Kerugian</dt>
+                                <dd class="text-slate-800">{{ $rekomendasi->jenisKerugian?->name ?? '-' }}</dd>
+                                <dt class="text-slate-600">Dokumen Bahan Tindak Lanjut</dt>
+                                <dd class="whitespace-pre-line text-slate-800">{{ $rekomendasi->dokumen_bahan_tl ?: '-' }}</dd>
+                                @if ($rekomendasi->berkasDokumen->isNotEmpty())
+                                    <dt class="text-slate-600">Dokumen</dt>
+                                    <dd>@include('lhp_inspektorat.partials.daftar-dokumen-ringkas', ['daftarBerkas' => $rekomendasi->berkasDokumen])</dd>
+                                @endif
+                            </dl>
+                            <div class="mt-3">
+                                <p class="mb-1 text-sm font-semibold text-slate-700">Upload TLHP ({{ $rekomendasi->berkasTlhp->count() }})</p>
+                                @include('lhp_inspektorat.partials.daftar-tlhp', ['lhp' => $lhp, 'daftarBerkas' => $rekomendasi->berkasTlhp, 'labelBerkas' => 'file TLHP'])
+                            </div>
+                            <div class="mt-3">
+                                @include('lhp_inspektorat.partials.daftar-penanggung-jawab', ['daftarPenanggungJawab' => $rekomendasi->penanggungJawabs, 'temuan' => null])
+                            </div>
+                        </div>
+                    @empty
+                        <p class="py-4 text-center font-semibold text-slate-500">--- Belum Ada Rekomendasi ----</p>
+                    @endforelse
                 </div>
             </section>
         @empty

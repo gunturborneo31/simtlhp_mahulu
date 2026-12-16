@@ -1,13 +1,14 @@
 {{--
-    Tabel baca-saja daftar penanggung jawab satu temuan: nilai temuan, nilai selesai/setoran, nilai belum,
-    total tiap kolom, dan kecocokan total Nilai Temuan dengan Nilai Temuan temuan.
-    $temuan: LhpInspektoratTemuan (relasi penanggungJawabs sebaiknya sudah dimuat)
+    Tabel baca-saja daftar penanggung jawab: nilai temuan, nilai selesai/setoran, nilai belum, dokumennya, dan total tiap kolom.
+    $daftarPenanggungJawab: koleksi penanggung jawab (mis. milik satu rekomendasi); bawaan semua penanggung jawab $temuan
+    $temuan: LhpInspektoratTemuan; bila diisi, ditampilkan kecocokan total Nilai Temuan dengan Nilai Temuan temuan
 --}}
 @php
-    $daftarPenanggungJawab = $temuan->penanggungJawabs;
+    $temuan ??= null;
+    $daftarPenanggungJawab ??= $temuan->penanggungJawabs;
     $kolomNilai = \App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI;
     $rupiah = fn ($angka) => 'Rp '.number_format((float) $angka, 0, ',', '.');
-    $selisihPenanggungJawab = round((float) $temuan->nilai_temuan - (float) $daftarPenanggungJawab->sum('nilai_temuan'), 2);
+    $selisihPenanggungJawab = $temuan ? round((float) $temuan->nilai_temuan - (float) $daftarPenanggungJawab->sum('nilai_temuan'), 2) : 0;
 @endphp
 <div>
     <p class="mb-1 text-sm font-semibold text-slate-700">Penanggung Jawab ({{ $daftarPenanggungJawab->count() }})</p>
@@ -23,6 +24,7 @@
                         @foreach ($kolomNilai as $labelNilai)
                             <th class="w-44 px-3 py-2 text-right font-semibold">{{ $labelNilai }}</th>
                         @endforeach
+                        <th class="w-56 px-3 py-2 font-semibold">Dokumen</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -33,6 +35,13 @@
                             @foreach (array_keys($kolomNilai) as $kolom)
                                 <td class="px-3 py-2 text-right text-slate-800">{{ $rupiah($penanggungJawab->{$kolom}) }}</td>
                             @endforeach
+                            <td class="px-3 py-2">
+                                @if ($penanggungJawab->berkasDokumen->isEmpty())
+                                    <span class="text-xs text-slate-400">-</span>
+                                @else
+                                    @include('lhp_inspektorat.partials.daftar-dokumen-ringkas', ['daftarBerkas' => $penanggungJawab->berkasDokumen])
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -42,11 +51,13 @@
                         @foreach (array_keys($kolomNilai) as $kolom)
                             <td class="px-3 py-2 text-right">{{ $rupiah($daftarPenanggungJawab->sum($kolom)) }}</td>
                         @endforeach
+                        <td></td>
                     </tr>
                 </tfoot>
             </table>
         </div>
-        @if ($selisihPenanggungJawab == 0)
+        @if (! $temuan)
+        @elseif ($selisihPenanggungJawab == 0)
             <p class="mt-1 text-xs font-semibold text-green-700">Total Nilai Temuan sesuai dengan Nilai Temuan.</p>
         @else
             <p class="mt-1 text-xs font-semibold text-red-600">

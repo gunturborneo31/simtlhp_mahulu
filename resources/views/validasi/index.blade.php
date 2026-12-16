@@ -14,6 +14,20 @@
             DAFTAR PENGAJUAN LAPORAN HASIL PEMERIKSAAN<br>INSPEKTORAT KABUPATEN MAHAKAM ULU
         </h2>
 
+        <form method="GET" action="{{ route('validasi.index') }}" class="mt-4 flex flex-wrap items-end gap-2">
+            <div>
+                <label for="filter-tahun-validasi" class="mb-1 block text-xs font-medium text-slate-600">Tahun Pemeriksaan</label>
+                <select id="filter-tahun-validasi" name="tahun" class="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200">
+                    <option value="semua" @selected($tahunTerpilih === 'semua')>Semua Tahun</option>
+                    @foreach ($tahunOptions as $tahun)
+                        <option value="{{ $tahun }}" @selected((string) $tahunTerpilih === (string) $tahun)>{{ $tahun }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button type="submit" class="rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">Filter</button>
+            <p class="text-sm text-slate-600">Menampilkan pengajuan tahun {{ $tahunTerpilih === 'semua' ? 'semua tahun' : $tahunTerpilih }}.</p>
+        </form>
+
         <div class="mt-4 overflow-x-auto">
             <table data-datatable class="w-full text-sm">
                 <thead>

@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
- * Satu penanggung jawab sebuah temuan beserta nilai temuan, nilai selesai/setoran, dan nilai belum.
- * Total Nilai Temuan semua penanggung jawab satu temuan sama dengan Nilai Temuan temuannya.
+ * Satu penanggung jawab sebuah rekomendasi beserta nilai temuan, nilai selesai/setoran, dan nilai belum.
+ * Kolom temuan tetap diisi agar nominal bisa dijumlah per temuan: total Nilai Temuan semua penanggung jawab
+ * (dari semua rekomendasi) satu temuan sama dengan Nilai Temuan temuannya.
  */
 class LhpInspektoratPenanggungJawab extends Model
 {
@@ -39,6 +41,7 @@ class LhpInspektoratPenanggungJawab extends Model
 
     protected $fillable = [
         'lhp_inspektorat_temuan_id',
+        'lhp_inspektorat_rekomendasi_id',
         'nama',
         'nilai_temuan',
         'nilai_selesai',
@@ -51,8 +54,26 @@ class LhpInspektoratPenanggungJawab extends Model
         'nilai_belum' => 'decimal:2',
     ];
 
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'documentable');
+    }
+
+    /**
+     * Berkas "Upload dokumen" penanggung jawab ini (boleh lebih dari satu), urut sesuai unggahan.
+     */
+    public function berkasDokumen(): MorphMany
+    {
+        return $this->documents()->where('document_type', Document::JENIS_PENANGGUNG_JAWAB)->orderBy('id');
+    }
+
     public function temuan(): BelongsTo
     {
         return $this->belongsTo(LhpInspektoratTemuan::class, 'lhp_inspektorat_temuan_id');
+    }
+
+    public function rekomendasi(): BelongsTo
+    {
+        return $this->belongsTo(LhpInspektoratRekomendasi::class, 'lhp_inspektorat_rekomendasi_id');
     }
 }
