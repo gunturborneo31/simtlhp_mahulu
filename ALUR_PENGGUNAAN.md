@@ -171,7 +171,7 @@ LHP (Nomor, Tanggal, Judul, OPD, Surat Tugas, ...)  ← diisi sekali
 5. Di tabel **Rekomendasi** di dalam kotak temuan tersebut, isi minimal satu baris:
    - Uraian Rekomendasi, Kode Rekomendasi, **Kategori** (S / DP / B / TDDAS), dan Jenis Kerugian.
    - **Dokumen Bahan Tindak Lanjut yang Harus Ada** (boleh kosong).
-   - **Upload dokumen** pendukung bila ada. Bisa memilih **beberapa file sekaligus** (tahan Ctrl di Windows atau Cmd di Mac); maksimal ukuran berlaku per file.
+   - **Upload dokumen** pendukung bila ada. Bisa **banyak file**: pilih beberapa file sekaligus (tahan Ctrl di Windows atau Cmd di Mac), dan/atau klik **+ Tambah file** untuk menambah kotak file berikutnya (**×** untuk membuangnya). Semua file tersimpan; maksimal ukuran berlaku per file.
    - Klik **+** untuk menambah baris dan ikon hapus untuk membuang baris.
 6. Masih di kotak temuan yang sama, kotak **Upload TLHP Temuan** dipakai untuk mengunggah file tindak lanjut **khusus temuan itu**. Caranya sama dengan Upload LHP: pilih beberapa file sekaligus, isi keterangan, dan klik **+** untuk baris dengan keterangan berbeda. Boleh dikosongkan.
 7. Di bagian bawah **setiap kotak temuan**, kolom **Jumlah Rekomendasi, Selesai, Dalam Proses, Belum, TDDAS, dan Sisa terisi otomatis** dari Kategori rekomendasi temuan itu. Kolom ini tidak perlu diketik.

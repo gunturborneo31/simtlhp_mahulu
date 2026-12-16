@@ -1582,6 +1582,20 @@ class LhpInspektoratTest extends TestCase
         $this->assertDatabaseMissing('documents', ['file_path' => $path]);
     }
 
+    public function test_upload_dokumen_rekomendasi_memiliki_tombol_tambah_file_di_form_tambah_edit_dan_kelola(): void
+    {
+        $lhp = $this->buatLhp();
+
+        foreach ([route('lhp-inspektorat.create'), route('lhp-inspektorat.edit', $lhp->id), route('lhp-inspektorat.temuan', $lhp->id)] as $alamat) {
+            $this->actingAs($this->pengelola)
+                ->get($alamat)
+                ->assertOk()
+                ->assertSee('+ Tambah file')
+                ->assertSee('data-repeater-placeholder="__DOKUMEN__"', false)
+                ->assertSee('[dokumen][]" multiple', false);
+        }
+    }
+
     public function test_dokumen_rekomendasi_bisa_ditambah_banyak_dan_dihapus_lewat_kelola_maupun_edit(): void
     {
         Storage::fake('local');
