@@ -38,7 +38,7 @@ class LhpBpkRiController extends Controller
             ->latest('id')
             ->get();
 
-        return view('lhp_bpk_ri.index', ['suratTugas' => $suratTugas]);
+        return view('lhp_bpk_ri.index', ['suratTugas' => $suratTugas, 'tahunAktif' => $tahunAktif]);
     }
 
     public function create(): View

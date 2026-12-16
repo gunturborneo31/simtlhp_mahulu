@@ -260,7 +260,8 @@ class LaporanBpkRiTest extends TestCase
     {
         $this->actingAs($this->pengelola)
             ->get(route('lhp-bpk-ri.index'))
-            ->assertSee(route('laporan-bpk-ri.download', 'daftar-kerugian'), false)
+            ->assertSee(route('laporan-bpk-ri.download', 'matrik-temuan').'?tahun=', false)
+            ->assertDontSee(route('laporan-bpk-ri.download', 'daftar-kerugian'), false)
             ->assertSee('Download (2.3)');
     }
 }

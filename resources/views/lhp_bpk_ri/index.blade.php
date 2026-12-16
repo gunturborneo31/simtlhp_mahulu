@@ -24,7 +24,7 @@
         </h2>
 
         <div class="mt-4">
-            <a href="{{ route('laporan-bpk-ri.download', 'daftar-kerugian') }}" title="Unduh Daftar Kerugian Negara dan Daerah Per Laporan"
+            <a href="{{ route('laporan-bpk-ri.download', ['matrik-temuan', 'tahun' => $tahunAktif]) }}" title="Unduh Matriks Pemantauan Tindak Lanjut (format Lampiran 1 BPK), satu lembar per LHP"
                 class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
                 Download (2.3)

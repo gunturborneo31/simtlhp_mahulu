@@ -134,14 +134,14 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
                     $this->tulisRekomendasi($baris, $rekomendasi);
                 }
                 $tinggi[$baris] = max(15, ...array_map(
-                    fn (array $kolom): float => $this->tinggiTeks($kolom[0], $kolom[1]),
+                    fn (array $kolom): float => $this->tinggiBungkus($kolom[0], $kolom[1]),
                     [[$rekomendasi?->uraian_rekomendasi, 25.33], [$rekomendasi?->tindak_lanjut, 40], [$rekomendasi?->kesimpulan, 20.66]],
                 ));
                 $baris++;
             }
 
             // Judul temuan pada sel gabungan: tambahkan kekurangan tinggi ke baris terakhir kelompok.
-            $kurang = $this->tinggiTeks($temuan->judul_temuan, 20.66) - array_sum($tinggi);
+            $kurang = $this->tinggiBungkus($temuan->judul_temuan, 20.66) - array_sum($tinggi);
             if ($kurang > 0) {
                 $tinggi[$akhir] += $kurang;
             }
@@ -209,5 +209,36 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
             $this->sheet->getStyle("{$kolom}{$baris}")->getNumberFormat()->setFormatCode(self::ANGKA_DESIMAL);
         }
         $this->sheet->getStyle("A{$baris}:R{$baris}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+    }
+
+    /**
+     * Perkiraan tinggi baris (pt) untuk teks Times New Roman 10 yang dibungkus per kata,
+     * disetel agar mendekati tinggi baris pada file Matriks Pemantauan BPK asli.
+     */
+    private function tinggiBungkus(?string $teks, float $lebar): float
+    {
+        $muat = max(1, (int) floor($lebar * 0.9));
+        $baris = 0;
+        foreach (explode("\n", str_replace("\r", '', (string) $teks)) as $paragraf) {
+            $panjang = 0;
+            $baris++;
+            foreach (explode(' ', $paragraf) as $kata) {
+                $kata = mb_strlen($kata);
+                if ($panjang === 0) {
+                    $panjang = $kata;
+                } elseif ($panjang + 1 + $kata <= $muat) {
+                    $panjang += 1 + $kata;
+                } else {
+                    $baris++;
+                    $panjang = $kata;
+                }
+                while ($panjang > $muat) {
+                    $baris++;
+                    $panjang -= $muat;
+                }
+            }
+        }
+
+        return min(409, max(15, $baris * 13.5 + 2));
     }
 }
