@@ -36,6 +36,10 @@
         <label class="{{ $label }}">Nilai Penyerahan Aset / Setor Kas (Rp)</label>
         <input name="nilai_penyetoran" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai['nilai_penyetoran'] ?? '0' }}" @disabled(! $bisaKelola)>
     </div>
+    <div>
+        <label class="{{ $label }}">Tanggal Setor</label>
+        <input name="tanggal_setor" type="date" class="{{ $input }}" value="{{ $nilai['tanggal_setor'] ?? '' }}" @disabled(! $bisaKelola)>
+    </div>
     <div class="md:col-span-2">
         <label class="{{ $label }}">Rencana Aksi</label>
         <textarea name="rencana_aksi" rows="2" class="{{ $input }}" placeholder="Rencana aksi (action plan)" @disabled(! $bisaKelola)>{{ $nilai['rencana_aksi'] ?? '' }}</textarea>

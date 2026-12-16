@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\Opd;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Services\LaporanBpkRi;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
@@ -211,7 +213,55 @@ class LaporanBpkRiTest extends TestCase
 
         $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', ['objek_pemeriksaan' => 'LKPD TA 2023'])['data']['grup'];
 
-        $this->assertSame(['nilai' => 1500000.0, 'tindak_lanjut' => 200000.0, 'sisa' => 1300000.0], $grup['Pendapatan']['jumlah']);
+        // Sisa = Nilai Temuan − Setor (belum ada setoran).
+        $this->assertSame(['nilai' => 1500000.0, 'tindak_lanjut' => 200000.0, 'setor' => 0.0, 'sisa' => 1500000.0], $grup['Pendapatan']['jumlah']);
+    }
+
+    public function test_daftar_kerugian_kolom_setor_semester_bukti_dan_lhp_digabung(): void
+    {
+        Storage::fake('local');
+        $temuan = $this->buatTemuan();
+        [$rek1, $rek2] = $temuan->rekomendasis()->orderBy('id')->get()->all();
+        $rek1->update(['nilai_penyetoran' => 200000, 'tanggal_setor' => '2023-03-15']);
+        $rek2->update(['nilai_penyetoran' => 100000, 'tanggal_setor' => '2023-08-01']);
+        $rek1->documents()->create([
+            'document_type' => Document::JENIS_TL_BPK, 'file_name' => 'bukti-setor.pdf', 'keterangan' => 'STS Maret',
+            'file_path' => 'bpk-tindak-lanjut/bukti-setor.pdf', 'mime_type' => 'application/pdf', 'file_size' => 10, 'disk' => 'local',
+        ]);
+        // Temuan kedua pada LHP yang sama → sel Nomor & Tgl LHP digabung.
+        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 50000]);
+
+        $baris = app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan']['baris'];
+        $this->assertSame([2, 0], $baris->pluck('rentang_lhp')->all());
+        $this->assertSame(300000.0, $baris[0]['setor']);
+        $this->assertSame(1200000.0, $baris[0]['sisa']);
+        $this->assertSame(['Semester I 2023', 'Semester II 2023'], $baris[0]['semester']->all());
+        $this->assertSame(['uraian 1', 'uraian 2'], $baris[0]['rincian']->all());
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
+            ->assertOk()
+            ->assertSeeInOrder(['NAMA TEMUAN', 'SETOR (Rp)', 'SISA (Rp)', 'TGL SETOR', 'SEMESTER', 'BUKTI'])
+            ->assertSee('rowspan="2"', false)
+            ->assertSee('15 Maret 2023')
+            ->assertSee('Semester II 2023')
+            ->assertSee('bukti-setor.pdf')
+            ->assertSee('STS Maret');
+
+        $respons = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', 'daftar-kerugian'))->assertOk();
+        $lembar = IOFactory::load($respons->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $kepala = null;
+        foreach ($lembar->getRowIterator() as $row) {
+            if ($lembar->getCell('B'.$row->getRowIndex())->getValue() === 'NOMOR & TGL LHP') {
+                $kepala = $row->getRowIndex();
+                break;
+            }
+        }
+        $this->assertNotNull($kepala);
+        $this->assertSame('BUKTI (EVIDENCE & KETERANGAN)', $lembar->getCell("M{$kepala}")->getValue());
+        $data = $kepala + 2;
+        $this->assertContains('B'.$data.':B'.($data + 1), array_keys($lembar->getMergeCells()));
+        $this->assertSame(300000, (int) $lembar->getCell("I{$data}")->getValue());
+        $this->assertStringContainsString('bukti-setor.pdf — STS Maret', (string) $lembar->getCell("M{$data}")->getValue());
     }
 
     public function test_drtlhp_per_objek_pemeriksaan_dan_semester(): void

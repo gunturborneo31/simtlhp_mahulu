@@ -655,4 +655,30 @@ class LhpBpkRiTest extends TestCase
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.rekomendasi.index', LhpBpkRiTemuanRekomendasi::firstOrFail()->lhp_bpk_ri_sub_objek_temuan_id))
             ->assertSee('maks 20 MB per file');
     }
+
+    public function test_matriks_menyimpan_tanggal_setor(): void
+    {
+        $matriks = [
+            '1' => ['lhp' => '1', 'judul_temuan' => 'Kelebihan bayar', 'nilai_temuan' => '1.000', 'rekomendasi' => [
+                '1' => ['uraian_rekomendasi' => 'Setor', 'nilai_rekomendasi' => '1.000', 'nilai_penyetoran' => '1.000', 'tanggal_setor' => '2026-08-17'],
+                '2' => ['uraian_rekomendasi' => 'Tanpa setor', 'nilai_rekomendasi' => '0', 'tanggal_setor' => ''],
+            ]],
+        ];
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasNoErrors();
+
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::orderBy('id')->get();
+        $this->assertSame('2026-08-17', $rekomendasi[0]->tanggal_setor->toDateString());
+        $this->assertNull($rekomendasi[1]->tanggal_setor);
+
+        $st = LhpBpkRi::firstOrFail();
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st))
+            ->assertSee('value="2026-08-17"', false);
+
+        $matriks['1']['rekomendasi']['1']['tanggal_setor'] = 'bukan-tanggal';
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasErrors('temuan.1.rekomendasi.1.tanggal_setor');
+    }
 }

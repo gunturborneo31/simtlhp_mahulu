@@ -31,7 +31,7 @@ class LaporanBpkRi implements PenyusunLaporan
      */
     public const DAFTAR = [
         'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun', 'opd_id'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
-        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek'], 'lebar_kolom' => ['A' => 5, 'B' => 30, 'C' => 40, 'D' => 28, 'E' => 32, 'F' => 18, 'G' => 18, 'H' => 18]],
+        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 34, 'D' => 40, 'E' => 26, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 14, 'M' => 40]],
         'drtlhp' => ['menu' => 'DRTLHP', 'filter' => ['tahun', 'semester']],
         'rekapitulasi' => ['menu' => 'Rekapitulasi Hasil Pemantauan TLHP BPK', 'filter' => []],
         'matriks-rencana-aksi' => ['menu' => 'Matriks Rencana Aksi', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 42, 'D' => 42, 'E' => 18, 'F' => 24]],
@@ -213,18 +213,47 @@ class LaporanBpkRi implements PenyusunLaporan
     private function daftarKerugian(array $filter): array
     {
         $grup = $this->grupSubObjek($filter)->map(function (Collection $temuans): array {
-            $baris = $temuans->map(fn (LhpBpkRiSubObjekTemuan $temuan): array => [
-                'temuan' => $temuan,
-                'nilai' => (float) $temuan->nilai_temuan,
-                'tindak_lanjut' => $tindakLanjut = (float) $temuan->rekomendasis->where('status', 'sesuai')->sum('nilai_rekomendasi'),
-                'sisa' => max(0, (float) $temuan->nilai_temuan - $tindakLanjut),
-            ]);
+            $baris = $temuans
+                // Temuan dengan LHP yang sama diletakkan berurutan agar sel "Nomor & Tgl LHP" bisa digabung.
+                ->sortBy(fn (LhpBpkRiSubObjekTemuan $temuan): array => [$temuan->subObjek->lhp_bpk_ri_lhp_id, $temuan->id])
+                ->values()
+                ->map(function (LhpBpkRiSubObjekTemuan $temuan): array {
+                    $rekomendasis = $temuan->rekomendasis->toBase();
+                    $tanggalSetor = $rekomendasis->pluck('tanggal_setor')->filter()->unique(fn ($tanggal) => $tanggal->toDateString())->sort()->values();
+
+                    return [
+                        'temuan' => $temuan,
+                        'lhp' => $temuan->subObjek->lhp,
+                        'rincian' => $rekomendasis->pluck('uraian_rekomendasi')->filter()->values(),
+                        'opd' => $rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): ?string => $rekomendasi->opd?->nama ?? $temuan->subObjek->lhp->opd?->nama)
+                            ->whenEmpty(fn (Collection $kosong) => $kosong->push($temuan->subObjek->lhp->opd?->nama))
+                            ->filter()->unique()->values(),
+                        'nilai' => (float) $temuan->nilai_temuan,
+                        'tindak_lanjut' => (float) $rekomendasis->where('status', 'sesuai')->sum('nilai_rekomendasi'),
+                        'setor' => $setor = (float) $rekomendasis->sum('nilai_penyetoran'),
+                        'sisa' => max(0, (float) $temuan->nilai_temuan - $setor),
+                        'tanggal_setor' => $tanggalSetor,
+                        'semester' => $tanggalSetor->map(fn ($tanggal): string => 'Semester '.($tanggal->month <= 6 ? 'I' : 'II').' '.$tanggal->year)->unique()->values(),
+                        'bukti' => $rekomendasis->flatMap->berkasTindakLanjut->values(),
+                    ];
+                });
+
+            // Banyak baris berurutan dengan LHP yang sama (untuk rowspan); 0 = sudah tergabung dengan baris di atasnya.
+            $baris = $baris->map(function (array $isi, int $i) use ($baris): array {
+                $sebelumnya = $baris[$i - 1] ?? null;
+                $isi['rentang_lhp'] = $sebelumnya && $sebelumnya['lhp']->is($isi['lhp'])
+                    ? 0
+                    : $baris->slice($i)->takeWhile(fn (array $lain): bool => $lain['lhp']->is($isi['lhp']))->count();
+
+                return $isi;
+            });
 
             return [
                 'baris' => $baris,
                 'jumlah' => [
                     'nilai' => $baris->sum('nilai'),
                     'tindak_lanjut' => $baris->sum('tindak_lanjut'),
+                    'setor' => $baris->sum('setor'),
                     'sisa' => $baris->sum('sisa'),
                 ],
             ];
@@ -320,7 +349,7 @@ class LaporanBpkRi implements PenyusunLaporan
                     ->when($filter['objek_pemeriksaan'] ?? null, fn (Builder $q, $objek) => $q->whereHas('lhpBpkRi', fn (Builder $st) => $st->where('objek_pemeriksaan', $objek)));
             })
             ->when($filter['nama_sub_objek'] ?? null, fn (Builder $query, $nama) => $query->where('nama_sub_objek', $nama))
-            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with('opd')])])
+            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with(['opd', 'berkasTindakLanjut'])])])
             ->orderBy('id')
             ->get();
 

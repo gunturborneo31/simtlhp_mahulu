@@ -372,6 +372,7 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.status' => ['nullable', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
             'temuan.*.rekomendasi.*.kesimpulan' => ['nullable', 'string'],
             'temuan.*.rekomendasi.*.nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
+            'temuan.*.rekomendasi.*.tanggal_setor' => ['nullable', 'date'],
         ];
 
         foreach (LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $kolom) {
@@ -453,6 +454,7 @@ class LhpBpkRiController extends Controller
                         'tindak_lanjut' => $rekomendasi->tindak_lanjut,
                         'kesimpulan' => $rekomendasi->kesimpulan,
                         'nilai_penyetoran' => $rupiah($rekomendasi->nilai_penyetoran),
+                        'tanggal_setor' => $rekomendasi->tanggal_setor?->format('Y-m-d'),
                         ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => (int) $rekomendasi->{$kolom}])->all(),
                         ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
                     ])->values()->all(),
@@ -505,10 +507,14 @@ class LhpBpkRiController extends Controller
 
             foreach ($baris['rekomendasi'] ?? [] as $kunciRekomendasi => $rekomendasi) {
                 $atribut = collect($rekomendasi)->only([
-                    'uraian_rekomendasi', 'jumlah_rekomendasi', 'nilai_rekomendasi', 'opd_id', 'tindak_lanjut', 'kesimpulan', 'nilai_penyetoran',
+                    'uraian_rekomendasi', 'jumlah_rekomendasi', 'nilai_rekomendasi', 'opd_id', 'tindak_lanjut', 'kesimpulan', 'nilai_penyetoran', 'tanggal_setor',
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS),
                     ...array_values(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS),
-                ])->map(fn ($nilai, $kolom) => preg_match('/^(nilai|jml)_/', $kolom) ? ($nilai ?? 0) : $nilai)->all();
+                ])->map(fn ($nilai, $kolom) => match (true) {
+                    (bool) preg_match('/^(nilai|jml)_/', $kolom) => $nilai ?? 0,
+                    $kolom === 'tanggal_setor' => $nilai ?: null,
+                    default => $nilai,
+                })->all();
                 $atribut = [...$atribut, 'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1, 'status' => $this->statusDariJml($rekomendasi)];
 
                 $model = $rekomendasiLama->get($rekomendasi['id'] ?? null);

@@ -90,6 +90,7 @@
                         ...$rekomendasi->only(['uraian_rekomendasi', 'status', 'tindak_lanjut', 'kesimpulan', 'rencana_aksi', 'waktu_pelaksanaan', 'keterangan']),
                         ...collect(['nilai_rekomendasi', 'nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran'])
                             ->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
+                        'tanggal_setor' => $rekomendasi->tanggal_setor?->format('Y-m-d'),
                     ]])
                     @include('lhp_bpk_ri.partials.rekomendasi-berkas', ['berkas' => $rekomendasi->berkasTindakLanjut, 'idAwal' => 'berkas_'.$rekomendasi->id, 'pakaiOld' => false])
                     @if ($bisaKelola)

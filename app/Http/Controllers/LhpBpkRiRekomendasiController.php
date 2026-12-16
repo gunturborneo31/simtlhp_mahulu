@@ -118,6 +118,7 @@ class LhpBpkRiRekomendasiController extends Controller
             'nilai_tddas' => ['nullable', 'numeric', 'min:0'],
             'kesimpulan' => ['nullable', 'string'],
             'nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
+            'tanggal_setor' => ['nullable', 'date'],
             'rencana_aksi' => ['nullable', 'string'],
             'waktu_pelaksanaan' => ['nullable', 'string', 'max:255'],
             'keterangan' => ['nullable', 'string'],

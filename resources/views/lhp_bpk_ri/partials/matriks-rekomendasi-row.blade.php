@@ -83,6 +83,10 @@
     <td class="{{ $td }}">
         <input name="{{ $nama('nilai_penyetoran') }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="penyetoran"
             class="{{ $angka }}" value="{{ $row['nilai_penyetoran'] ?? '0' }}">
+        <label class="mt-1 block px-1 text-[10px] text-slate-500">Tgl Setor
+            <input name="{{ $nama('tanggal_setor') }}" type="date" value="{{ $row['tanggal_setor'] ?? '' }}"
+                class="mt-0.5 w-full rounded border border-slate-200 px-1 py-0.5 text-[11px] text-slate-700 focus:border-sky-400 focus:outline-none">
+        </label>
     </td>
     <td class="{{ $td }}">
         @include('lhp_bpk_ri.partials.matriks-berkas', ['t' => $t, 'r' => $r])
