@@ -12,6 +12,7 @@ use App\Exports\LembarRekapTemuan;
 use App\Exports\LembarRekapTindakLanjut;
 use App\Models\JenisPengawasan;
 use App\Models\LhpInspektorat;
+use App\Models\LhpInspektoratPenanggungJawab;
 use App\Models\LhpInspektoratRekomendasi;
 use App\Models\LhpInspektoratTemuan;
 use App\Models\Opd;
@@ -233,7 +234,9 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * Per Jenis Pengawasan → per temuan → per TPGR (temuan tanpa TPGR tetap tampil satu baris).
+     * Per Jenis Pengawasan → per temuan → per Penanggung Jawab (temuan tanpa baris tetap tampil satu baris).
+     * Kolom "NAMA TPGR" berisi nama Penanggung Jawab temuan; temuan yang belum memiliki daftar
+     * Penanggung Jawab memakai data TPGR rekomendasinya seperti sebelumnya.
      *
      * @param  array<string, mixed>  $filter
      */
@@ -245,10 +248,7 @@ class LaporanInspektorat implements PenyusunLaporan
             $daftarLhp = $temuans->where('lhp.jenis_pengawasan_id', $jenis->id)->values()->map(fn (LhpInspektoratTemuan $temuan): array => [
                 'lhp' => $temuan->lhp,
                 'temuan' => $temuan,
-                'tpgr' => $temuan->rekomendasis->flatMap(fn (LhpInspektoratRekomendasi $rekomendasi) => $rekomendasi->tpgrs->map(fn ($tpgr): array => [
-                    'tpgr' => $tpgr,
-                    'jenis' => $this->jenisKerugian($rekomendasi),
-                ]))->values(),
+                'tpgr' => $this->barisKerugian($temuan),
             ]);
 
             $semuaTpgr = $daftarLhp->flatMap(fn (array $item) => $item['tpgr']);
@@ -270,6 +270,36 @@ class LaporanInspektorat implements PenyusunLaporan
             'ringkasan' => $this->ringkasanFilter($filter, ['tahun', 'jenis_pengawasan_id', 'opd_id', 'nomor_lhp']),
             'data' => ['grup' => $grup],
         ];
+    }
+
+    /**
+     * Baris kerugian satu temuan untuk Rincian Kerugian (1.3). Setiap baris berisi objek ber-properti
+     * nama, nilai, ditarik, tgl_sts, sisa beserta jenis kerugiannya (negara / daerah / kampung).
+     *
+     * @return Collection<int, array{tpgr: object, jenis: ?string}>
+     */
+    private function barisKerugian(LhpInspektoratTemuan $temuan): Collection
+    {
+        if ($temuan->penanggungJawabs->isNotEmpty()) {
+            // Penanggung jawab tidak terikat ke satu rekomendasi: jenis kerugian diambil dari rekomendasi temuan.
+            $jenis = $temuan->rekomendasis->map(fn (LhpInspektoratRekomendasi $rekomendasi) => $this->jenisKerugian($rekomendasi))->filter()->first();
+
+            return $temuan->penanggungJawabs->map(fn (LhpInspektoratPenanggungJawab $penanggungJawab): array => [
+                'tpgr' => (object) [
+                    'nama' => $penanggungJawab->nama,
+                    'nilai' => (float) $penanggungJawab->nilai_temuan,
+                    'ditarik' => (float) $penanggungJawab->nilai_selesai,
+                    'tgl_sts' => null,
+                    'sisa' => (float) $penanggungJawab->nilai_belum,
+                ],
+                'jenis' => $jenis,
+            ])->values();
+        }
+
+        return $temuan->rekomendasis->flatMap(fn (LhpInspektoratRekomendasi $rekomendasi) => $rekomendasi->tpgrs->map(fn ($tpgr): array => [
+            'tpgr' => $tpgr,
+            'jenis' => $this->jenisKerugian($rekomendasi),
+        ]))->values();
     }
 
     /**
@@ -474,7 +504,7 @@ class LaporanInspektorat implements PenyusunLaporan
             ->when($filter['nomor_lhp'] ?? null, fn ($query, $nomor) => $query->where('lhp_inspektorats.nomor_lhp', $nomor))
             ->when($filter['nomor_st'] ?? null, fn ($query, $nomor) => $query->where('lhp_inspektorats.nomor_st', $nomor))
             ->when($filter['jenis_pengawasan_id'] ?? null, fn ($query, $jenis) => $query->where('lhp_inspektorats.jenis_pengawasan_id', $jenis))
-            ->with(['lhp.jenisPengawasan', 'lhp.bidangWilayahKerja', 'lhp.opd', 'temuan', 'rencanaAksi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.rekomendasi', 'rekomendasis.tpgrs'])
+            ->with(['lhp.jenisPengawasan', 'lhp.bidangWilayahKerja', 'lhp.opd', 'temuan', 'rencanaAksi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.rekomendasi', 'rekomendasis.tpgrs', 'penanggungJawabs'])
             ->orderBy('lhp_inspektorats.tanggal_lhp')
             ->orderBy('lhp_inspektorats.id')
             ->orderBy('lhp_inspektorat_temuans.id')

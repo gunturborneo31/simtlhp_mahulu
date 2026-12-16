@@ -157,6 +157,35 @@ class LaporanInspektoratTest extends TestCase
             ->assertDontSee('LHP-MASIH-DRAFT');
     }
 
+    public function test_rincian_kerugian_menampilkan_penanggung_jawab_sebagai_nama_tpgr(): void
+    {
+        $lhp = $this->buatLhp();
+        $temuanBerPenanggungJawab = $this->tambahTemuan($lhp, ['judul_temuan' => 'Temuan Ber-Penanggung Jawab']);
+        $temuanBerPenanggungJawab->penanggungJawabs()->createMany([
+            ['nama' => 'Kepala Dinas X', 'nilai_temuan' => 1500000, 'nilai_selesai' => 500000, 'nilai_belum' => 1000000],
+            ['nama' => 'Bendahara Y', 'nilai_temuan' => 500000, 'nilai_selesai' => 0, 'nilai_belum' => 500000],
+        ]);
+
+        $hasil = app(LaporanInspektorat::class)->susun('rincian-kerugian', ['tahun' => 2023]);
+        $grupAudit = $hasil['data']['grup']->firstWhere('jenis.id', $this->auditKinerja->id);
+        $baris = $grupAudit['lhps']->firstWhere('temuan.id', $temuanBerPenanggungJawab->id)['tpgr'];
+
+        $this->assertSame(['Kepala Dinas X', 'Bendahara Y'], $baris->pluck('tpgr.nama')->all());
+        $this->assertSame(['negara', 'negara'], $baris->pluck('jenis')->all());
+        // Temuan pertama (tanpa penanggung jawab) tetap dari TPGR: negara 1.000.000/400.000/600.000.
+        $this->assertSame(['nilai' => 3000000.0, 'ditarik' => 900000.0, 'sisa' => 2100000.0], $grupAudit['jumlah']['negara']);
+
+        $this->actingAs($this->user)
+            ->get(route('laporan-inspektorat.show', ['rincian-kerugian', 'tahun' => 2023]))
+            ->assertOk()
+            ->assertSeeInOrder(['Temuan Ber-Penanggung Jawab', 'Kepala Dinas X', '1.500.000', '500.000', '1.000.000', 'Bendahara Y', '500.000']);
+
+        $file = $this->actingAs($this->user)->get(route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => 2023]))->baseResponse->getFile()->getPathname();
+        $kolomD = collect(IOFactory::load($file)->getSheet(0)->rangeToArray('D11:D40'))->flatten()->filter()->values()->all();
+        $this->assertContains('Kepala Dinas X', $kolomD);
+        $this->assertContains('Bendahara Y', $kolomD);
+    }
+
     public function test_rekapitulasi_1_menghitung_status_dan_menyaring_semester(): void
     {
         $this->buatLhp();

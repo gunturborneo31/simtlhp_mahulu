@@ -1,4 +1,4 @@
-{{-- 1.3 Rincian Kerugian (manual p29): grup per Jenis Pengawasan, satu baris per TPGR. --}}
+{{-- 1.3 Rincian Kerugian (manual p29): grup per Jenis Pengawasan, satu baris per Penanggung Jawab (atau per TPGR bila temuan belum memiliki Penanggung Jawab). --}}
 <table class="w-full border-collapse text-xs">
     <thead>
         @include('laporan.tabel._judul', ['kolom' => 20])
