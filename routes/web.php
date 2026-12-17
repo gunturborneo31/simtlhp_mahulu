@@ -40,6 +40,7 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
     Route::get('/', [LhpInspektoratController::class, 'index'])->name('index');
     Route::get('dokumen/{rekomendasiId}', [LhpInspektoratController::class, 'dokumen'])->name('dokumen');
     Route::get('tlhp/{dokumenId}', [LhpInspektoratController::class, 'tlhpUnduh'])->name('tlhp.unduh');
+    Route::get('tlhp/{dokumenId}/pratinjau', [LhpInspektoratController::class, 'tlhpPratinjau'])->name('tlhp.pratinjau');
     Route::get('rekomendasi/{rekomendasiId}/tpgr', [LhpInspektoratTpgrController::class, 'index'])->name('tpgr.index');
     Route::get('{id}/rencana-aksi', [LhpInspektoratRencanaAksiController::class, 'index'])->name('rencana-aksi.index');
 

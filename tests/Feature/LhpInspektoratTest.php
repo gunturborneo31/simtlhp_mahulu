@@ -334,6 +334,12 @@ class LhpInspektoratTest extends TestCase
             ->assertOk()
             ->assertDownload('laporan-tl.pdf');
 
+        $pratinjau = $this->actingAs($this->pengelola)
+            ->get(route('lhp-inspektorat.tlhp.pratinjau', $berkas->id))
+            ->assertOk();
+        $this->assertStringStartsWith('inline', $pratinjau->headers->get('Content-Disposition'));
+        $this->assertSame('application/pdf', $pratinjau->headers->get('Content-Type'));
+
         $this->actingAs($this->pengelola)
             ->delete(route('lhp-inspektorat.tlhp.destroy', [$lhp->id, $berkas->id]))
             ->assertRedirect(route('lhp-inspektorat.temuan', $lhp->id));

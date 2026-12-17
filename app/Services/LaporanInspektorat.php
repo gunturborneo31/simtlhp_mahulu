@@ -222,11 +222,11 @@ class LaporanInspektorat implements PenyusunLaporan
      * (yang terhitung) serta berkas Upload TLHP / Upload dokumen rekomendasi dan penanggung jawab.
      * Setoran susulan yang belum disetujui beserta berkasnya tidak ditampilkan.
      *
-     * @return Collection<int, array{teks: string, dokumen_id: int|null}>
+     * @return Collection<int, array{teks: string, dokumen_id: int|null, mime_type: string|null}>
      */
     private function tindakLanjutEntitas(LhpInspektoratTemuan $temuan, bool $denganTlhpLhp): Collection
     {
-        $butir = fn (string $teks, ?Document $berkas = null): array => ['teks' => $teks, 'dokumen_id' => $berkas?->id];
+        $butir = fn (string $teks, ?Document $berkas = null): array => ['teks' => $teks, 'dokumen_id' => $berkas?->id, 'mime_type' => $berkas?->mime_type];
         $butirBerkas = function (Document $berkas, string $awalan = '') use ($butir): array {
             $label = $berkas->document_type === Document::JENIS_TLHP ? 'TLHP' : 'Dokumen';
             $keterangan = trim((string) $berkas->keterangan);
@@ -260,7 +260,7 @@ class LaporanInspektorat implements PenyusunLaporan
                     );
                 }));
 
-            return $isi->map(fn (array $item): array => ['teks' => $awalan.$item['teks'], 'dokumen_id' => $item['dokumen_id']]);
+            return $isi->map(fn (array $item): array => [...$item, 'teks' => $awalan.$item['teks']]);
         });
 
         return $temuan->rencanaAksi->pluck('keterangan')

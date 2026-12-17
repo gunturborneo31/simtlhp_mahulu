@@ -478,7 +478,39 @@ class LhpInspektoratController extends Controller
 
     public function tlhpUnduh(int $dokumenId): StreamedResponse
     {
-        $berkas = Document::where(fn (Builder $query) => $query
+        $berkas = $this->berkasTindakLanjut($dokumenId);
+
+        abort_unless(Storage::exists($berkas->file_path), 404);
+
+        return Storage::download($berkas->file_path, $berkas->file_name);
+    }
+
+    /**
+     * Pratinjau berkas tindak lanjut di browser (PDF/JPG/PNG); format lain diunduh.
+     */
+    public function tlhpPratinjau(int $dokumenId): StreamedResponse
+    {
+        $berkas = $this->berkasTindakLanjut($dokumenId);
+
+        abort_unless(Storage::exists($berkas->file_path), 404);
+
+        if (! in_array($berkas->mime_type, Document::MIME_PRATINJAU, true)) {
+            return Storage::download($berkas->file_path, $berkas->file_name);
+        }
+
+        return Storage::response($berkas->file_path, $berkas->file_name, [
+            'Content-Type' => $berkas->mime_type,
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
+    }
+
+    /**
+     * Berkas TLHP (LHP/temuan/rekomendasi), Upload dokumen rekomendasi, atau dokumen penanggung jawab LHP Inspektorat.
+     */
+    private function berkasTindakLanjut(int $dokumenId): Document
+    {
+        return Document::where(fn (Builder $query) => $query
             ->where(fn (Builder $tlhp) => $tlhp->where('document_type', Document::JENIS_TLHP)
                 ->whereIn('documentable_type', [(new LhpInspektorat)->getMorphClass(), (new LhpInspektoratTemuan)->getMorphClass()]))
             ->orWhere(fn (Builder $rekomendasi) => $rekomendasi->whereIn('document_type', [Document::JENIS_REKOMENDASI, Document::JENIS_TLHP])
@@ -486,10 +518,6 @@ class LhpInspektoratController extends Controller
             ->orWhere(fn (Builder $penanggungJawab) => $penanggungJawab->where('document_type', Document::JENIS_PENANGGUNG_JAWAB)
                 ->where('documentable_type', (new LhpInspektoratPenanggungJawab)->getMorphClass())))
             ->findOrFail($dokumenId);
-
-        abort_unless(Storage::exists($berkas->file_path), 404);
-
-        return Storage::download($berkas->file_path, $berkas->file_name);
     }
 
     public function dokumen(int $rekomendasiId): StreamedResponse

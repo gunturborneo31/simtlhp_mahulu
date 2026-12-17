@@ -444,6 +444,8 @@ class LaporanInspektoratTest extends TestCase
             ->assertOk()
             ->assertSee('Budi: setor Rp 250.000')
             ->assertSee(route('lhp-inspektorat.tlhp.unduh', $tlhp->id))
+            ->assertSee(route('lhp-inspektorat.tlhp.pratinjau', $tlhp->id))
+            ->assertSee('Pratinjau')
             ->assertSee('STS dan Rekon.pdf (Bukti STS)')
             ->assertDontSee('susulan.pdf');
     }

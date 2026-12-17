@@ -20,6 +20,13 @@ class Document extends Model
     /** Jenis dokumen untuk berkas tindak lanjut rekomendasi BPK RI (kolom 19 Matriks Pemantauan). */
     public const JENIS_TL_BPK = 'tl_bpk';
 
+    /**
+     * Jenis berkas yang dapat dipratinjau langsung di browser.
+     *
+     * @var array<int, string>
+     */
+    public const MIME_PRATINJAU = ['application/pdf', 'image/jpeg', 'image/png'];
+
     protected $fillable = [
         'documentable_type',
         'documentable_id',
