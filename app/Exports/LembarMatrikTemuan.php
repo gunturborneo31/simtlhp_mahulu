@@ -169,7 +169,7 @@ class LembarMatrikTemuan extends LembarAcuan
         $this->tulis("D{$isiAwal}", $lhp->uraian_ringkas_penyebab);
         $this->gayaIsi("D{$isiAwal}", ['h' => 'justify']);
 
-        $tindakLanjut = $temuan['tindak_lanjut']->map(fn (string $teks, int $i): string => $temuan['tindak_lanjut']->count() > 1 ? ($i + 1).". {$teks}" : $teks)->implode("\n");
+        $tindakLanjut = $temuan['tindak_lanjut']->map(fn (array $item, int $i): string => $temuan['tindak_lanjut']->count() > 1 ? ($i + 1).". {$item['teks']}" : $item['teks'])->implode("\n");
         $this->gabung("L{$isiAwal}:M{$isiAkhir}", $tindakLanjut ?: '-');
         $this->gayaIsi("L{$isiAwal}", ['h' => 'left']);
         $minimal = max($this->tinggiTeks($lhp->uraian_ringkas_penyebab, 36), $this->tinggiTeks($tindakLanjut, 27)) / $jumlah;

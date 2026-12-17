@@ -12,13 +12,13 @@
 </tr>
 <tr>
     @foreach ($labelStatus as $label)
-        <th class="{{ $sel }}" colspan="2" style="{{ $gayaKepala }}">{{ $label }}</th>
+        <th class="{{ $sel }}" colspan="2" style="{{ $gayaKepala }}"><span style="display:inline-block;max-width:11rem">{{ $label }}</span></th>
     @endforeach
 </tr>
 <tr>
     @for ($i = 0; $i < 6; $i++)
-        <th class="{{ $sel }}" style="{{ $gayaKepala }}">Jumlah</th>
-        <th class="{{ $sel }}" style="{{ $gayaKepala }}">Nilai</th>
+        <th class="{{ $sel }}" style="{{ $gayaKepala }};width:1%;white-space:nowrap">Jumlah</th>
+        <th class="{{ $sel }}" style="{{ $gayaKepala }};min-width:7.5rem">Nilai</th>
     @endfor
 </tr>
 <tr>

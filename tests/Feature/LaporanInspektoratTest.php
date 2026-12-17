@@ -348,7 +348,7 @@ class LaporanInspektoratTest extends TestCase
         $this->assertCount(2, $data['grup']);
         $this->assertCount(2, $grup['temuan']);
         $this->assertSame(4, $grup['jumlah_baris']);
-        $this->assertSame(['Menyetor kelebihan bayar ke kas daerah'], $grup['temuan'][0]['tindak_lanjut']->all());
+        $this->assertSame(['Menyetor kelebihan bayar ke kas daerah'], $grup['temuan'][0]['tindak_lanjut']->pluck('teks')->all());
 
         $rekomendasiSelesai = $grup['temuan'][0]['rekomendasi'][0];
         $this->assertSame(1000000.0, $rekomendasiSelesai['nilai']);
@@ -356,6 +356,96 @@ class LaporanInspektoratTest extends TestCase
         $this->assertSame(600000.0, $rekomendasiSelesai['belum']);
         $this->assertSame(6000000.0, $data['total']['temuan']);
         $this->assertSame(3300000.0, $data['total']['belum']);
+    }
+
+    public function test_matrik_temuan_memakai_nilai_penanggung_jawab_dan_administrasi_bernilai_nol(): void
+    {
+        $lhp = $this->buatLhp();
+        [$uang, $administrasi] = $lhp->temuans->first()->rekomendasis()->orderBy('id')->get()->all();
+        $administrasi->update(['jenis_rekomendasi' => 'administrasi']);
+        foreach ([[$uang, 'Budi', 700000, 250000], [$uang, 'Sari', 300000, 100000], [$administrasi, 'Kepala Dinas', 1, 0]] as [$rekomendasi, $nama, $nilai, $selesai]) {
+            $rekomendasi->penanggungJawabs()->create([
+                'lhp_inspektorat_temuan_id' => $rekomendasi->lhp_inspektorat_temuan_id,
+                'nama' => $nama, 'nilai_temuan' => $nilai, 'nilai_selesai' => $selesai, 'nilai_belum' => $nilai - $selesai,
+            ]);
+        }
+
+        $data = app(LaporanInspektorat::class)->susun('matrik-temuan', ['tahun' => 2023])['data'];
+        [$barisUang, $barisAdministrasi] = $data['grup'][0]['temuan'][0]['rekomendasi']->all();
+
+        $this->assertSame([1000000.0, 350000.0, 650000.0], [$barisUang['nilai'], $barisUang['sesuai'], $barisUang['belum']]);
+        $this->assertSame([0.0, 0.0, 0.0], [$barisAdministrasi['nilai'], $barisAdministrasi['sesuai'], $barisAdministrasi['belum']]);
+        $this->assertSame([1000000.0, 350000.0, 650000.0], [$data['total']['nilai'], $data['total']['sesuai'], $data['total']['belum']]);
+
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'tahun' => 2023]))
+            ->assertOk()
+            ->assertSeeInOrder(['1.000.000', '350.000', '650.000']);
+    }
+
+    public function test_drtlhp_memakai_nilai_penanggung_jawab(): void
+    {
+        $lhp = $this->buatLhp();
+        [$uang, $administrasi] = $lhp->temuans->first()->rekomendasis()->orderBy('id')->get()->all();
+        $administrasi->update(['jenis_rekomendasi' => 'administrasi']);
+        foreach ([[$uang, 'Budi', 1000000, 400000], [$administrasi, 'Kepala Dinas', 1, 0]] as [$rekomendasi, $nama, $nilai, $selesai]) {
+            $rekomendasi->penanggungJawabs()->create([
+                'lhp_inspektorat_temuan_id' => $rekomendasi->lhp_inspektorat_temuan_id,
+                'nama' => $nama, 'nilai_temuan' => $nilai, 'nilai_selesai' => $selesai, 'nilai_belum' => $nilai - $selesai,
+            ]);
+        }
+        $uang->update(['jenis_status_id' => JenisStatus::where('kode_status', 'B')->value('id')]);
+        $administrasi->update(['jenis_status_id' => JenisStatus::where('kode_status', 'B')->value('id')]);
+
+        $total = app(LaporanInspektorat::class)->susun('rekapitulasi-1', ['tahun' => 2023])['data']['total'];
+
+        $this->assertSame(1000000.0, $total['rekomendasi_nilai']);
+        $this->assertSame(400000.0, $total['status']['S']['nilai']);
+        $this->assertSame(600000.0, $total['status']['B']['nilai']);
+
+        $totalRekap2 = app(LaporanInspektorat::class)->susun('rekapitulasi-2', [])['data']['total'];
+        $this->assertSame([1000000.0, 400000.0, 600000.0], [$totalRekap2['rekomendasi_nilai'], $totalRekap2['status']['S']['nilai'], $totalRekap2['status']['B']['nilai']]);
+
+        $kerugian = app(LaporanInspektorat::class)->susun('kerugian-negara-daerah', ['tahun' => 2023])['data']['total'];
+        $this->assertSame([1000000.0, 0.0], [$kerugian['rekomendasi_nilai']['negara'], $kerugian['rekomendasi_nilai']['daerah']]);
+        $this->assertSame(400000.0, $kerugian['selesai_nilai']['negara']);
+        $this->assertSame(600000.0, $kerugian['sisa_nilai']['negara']);
+    }
+
+    public function test_matrik_temuan_menampilkan_tindak_lanjut_dari_setoran_dan_upload_dokumen(): void
+    {
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans->first();
+        [$uang] = $temuan->rekomendasis()->orderBy('id')->get()->all();
+        $temuan->rencanaAksi()->create(['lhp_inspektorat_id' => $lhp->id, 'keterangan' => 'Menyusun jadwal pengembalian']);
+        $budi = $uang->penanggungJawabs()->create([
+            'lhp_inspektorat_temuan_id' => $temuan->id, 'nama' => 'Budi', 'nilai_temuan' => 700000, 'nilai_selesai' => 250000, 'nilai_belum' => 450000,
+        ]);
+        $budi->setorans()->create(['nilai_selesai' => 250000]);
+        $susulan = $budi->setorans()->create(['nilai_selesai' => 100000, 'status_validasi' => 'menunggu_validasi']);
+        $berkas = ['disk' => 'local', 'mime_type' => 'application/pdf', 'file_size' => 10, 'created_by' => $this->user->id];
+        $budi->documents()->create([...$berkas, 'document_type' => 'penanggung_jawab', 'file_name' => 'stS.pdf', 'file_path' => 'a/sts.pdf', 'keterangan' => 'Bukti STS']);
+        $budi->documents()->create([...$berkas, 'document_type' => 'penanggung_jawab', 'file_name' => 'susulan.pdf', 'file_path' => 'a/s.pdf', 'lhp_inspektorat_penanggung_jawab_setoran_id' => $susulan->id]);
+        $uang->documents()->create([...$berkas, 'document_type' => 'rekomendasi', 'file_name' => 'surat-pernyataan.pdf', 'file_path' => 'a/sp.pdf']);
+        $tlhp = $uang->documents()->create([...$berkas, 'document_type' => 'tlhp', 'file_name' => 'STS dan Rekon.pdf', 'file_path' => 'a/tlhp.pdf', 'keterangan' => 'Bukti STS']);
+        $temuan->documents()->create([...$berkas, 'document_type' => 'tlhp', 'file_name' => 'tlhp-temuan.pdf', 'file_path' => 'a/t.pdf']);
+
+        $tindakLanjut = app(LaporanInspektorat::class)->susun('matrik-temuan', ['tahun' => 2023])['data']['grup'][0]['temuan'][0]['tindak_lanjut'];
+
+        $this->assertSame([
+            'Menyusun jadwal pengembalian',
+            'TLHP: tlhp-temuan.pdf',
+            'Rekomendasi 1 — TLHP: STS dan Rekon.pdf (Bukti STS)',
+            'Rekomendasi 1 — Dokumen: surat-pernyataan.pdf',
+            'Rekomendasi 1 — Budi: setor Rp 250.000',
+            'Rekomendasi 1 — Budi — Dokumen: stS.pdf (Bukti STS)',
+        ], $tindakLanjut->pluck('teks')->all());
+
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'tahun' => 2023]))
+            ->assertOk()
+            ->assertSee('Budi: setor Rp 250.000')
+            ->assertSee(route('lhp-inspektorat.tlhp.unduh', $tlhp->id))
+            ->assertSee('STS dan Rekon.pdf (Bukti STS)')
+            ->assertDontSee('susulan.pdf');
     }
 
     public function test_download_matrik_temuan_mengikuti_format_cetak_inspektorat(): void

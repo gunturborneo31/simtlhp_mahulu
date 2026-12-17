@@ -10,9 +10,11 @@ use App\Exports\LembarIkhtisarKerugian;
 use App\Exports\LembarMatrikTemuan;
 use App\Exports\LembarRekapTemuan;
 use App\Exports\LembarRekapTindakLanjut;
+use App\Models\Document;
 use App\Models\JenisPengawasan;
 use App\Models\LhpInspektorat;
 use App\Models\LhpInspektoratPenanggungJawab;
+use App\Models\LhpInspektoratPenanggungJawabSetoran;
 use App\Models\LhpInspektoratRekomendasi;
 use App\Models\LhpInspektoratTemuan;
 use App\Models\Opd;
@@ -182,7 +184,7 @@ class LaporanInspektorat implements PenyusunLaporan
         $grup = $temuans->groupBy('lhp_inspektorat_id')->values()->map(function (Collection $temuanSeLhp): array {
             $temuan = $temuanSeLhp->map(fn (LhpInspektoratTemuan $temuan): array => [
                 'temuan' => $temuan,
-                'tindak_lanjut' => $temuan->rencanaAksi->pluck('keterangan')->filter()->values(),
+                'tindak_lanjut' => $this->tindakLanjutEntitas($temuan, $temuan->is($temuanSeLhp->first())),
                 'rekomendasi' => $temuan->rekomendasis->map(fn (LhpInspektoratRekomendasi $rekomendasi): array => $this->nilaiTindakLanjut($rekomendasi))->values(),
             ]);
 
@@ -215,16 +217,75 @@ class LaporanInspektorat implements PenyusunLaporan
     }
 
     /**
-     * Nilai Rekomendasi = Σ Nilai TPGR, Nilai yang Sesuai = Σ Ditarik, Nilai Belum Selesai = Nilai − Sesuai.
+     * Isi kolom "Tindak Lanjut Entitas yang Diperiksa" (Matrik Temuan 1.2) untuk satu temuan, dari semua input tindak lanjut:
+     * Rencana Aksi, Upload TLHP (LHP — hanya di temuan pertama — dan temuan), lalu per rekomendasi: setoran penanggung jawab
+     * (yang terhitung) serta berkas Upload TLHP / Upload dokumen rekomendasi dan penanggung jawab.
+     * Setoran susulan yang belum disetujui beserta berkasnya tidak ditampilkan.
+     *
+     * @return Collection<int, array{teks: string, dokumen_id: int|null}>
+     */
+    private function tindakLanjutEntitas(LhpInspektoratTemuan $temuan, bool $denganTlhpLhp): Collection
+    {
+        $butir = fn (string $teks, ?Document $berkas = null): array => ['teks' => $teks, 'dokumen_id' => $berkas?->id];
+        $butirBerkas = function (Document $berkas, string $awalan = '') use ($butir): array {
+            $label = $berkas->document_type === Document::JENIS_TLHP ? 'TLHP' : 'Dokumen';
+            $keterangan = trim((string) $berkas->keterangan);
+
+            return $butir($awalan.$label.': '.$berkas->file_name.($keterangan !== '' ? " ({$keterangan})" : ''), $berkas);
+        };
+        $berkasTlhp = fn (Collection $berkas): Collection => $berkas->toBase()->where('document_type', Document::JENIS_TLHP)->values()->map(fn (Document $item): array => $butirBerkas($item));
+
+        $perRekomendasi = $temuan->rekomendasis->toBase()->values()->flatMap(function (LhpInspektoratRekomendasi $rekomendasi, int $urutan) use ($temuan, $butir, $butirBerkas, $berkasTlhp): Collection {
+            $awalan = $temuan->rekomendasis->count() > 1 ? 'Rekomendasi '.($urutan + 1).' — ' : '';
+            $uang = $rekomendasi->jenis_rekomendasi !== LhpInspektoratRekomendasi::JENIS_ADMINISTRASI;
+
+            $isi = $berkasTlhp($rekomendasi->documents)
+                ->merge($rekomendasi->documents->toBase()->where('document_type', Document::JENIS_REKOMENDASI)->values()->map(fn (Document $berkas): array => $butirBerkas($berkas)))
+                ->merge($rekomendasi->penanggungJawabs->toBase()->flatMap(function (LhpInspektoratPenanggungJawab $penanggungJawab) use ($uang, $butir, $butirBerkas): Collection {
+                    $idSetoranTerhitung = $penanggungJawab->setorans
+                        ->filter(fn (LhpInspektoratPenanggungJawabSetoran $setoran): bool => $setoran->terhitung())
+                        ->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+                    $baris = $uang && (float) $penanggungJawab->nilai_selesai > 0
+                        ? collect([$butir($penanggungJawab->nama.': setor Rp '.number_format((float) $penanggungJawab->nilai_selesai, 0, ',', '.'))])
+                        : collect();
+
+                    return $baris->merge(
+                        $penanggungJawab->documents
+                            ->where('document_type', Document::JENIS_PENANGGUNG_JAWAB)
+                            ->filter(fn (Document $berkas): bool => $berkas->lhp_inspektorat_penanggung_jawab_setoran_id === null
+                                || in_array((int) $berkas->lhp_inspektorat_penanggung_jawab_setoran_id, $idSetoranTerhitung, true))
+                            ->values()
+                            ->map(fn (Document $berkas): array => $butirBerkas($berkas, $penanggungJawab->nama.' — ')),
+                    );
+                }));
+
+            return $isi->map(fn (array $item): array => ['teks' => $awalan.$item['teks'], 'dokumen_id' => $item['dokumen_id']]);
+        });
+
+        return $temuan->rencanaAksi->pluck('keterangan')
+            ->map(fn ($teks): array => $butir(trim((string) $teks)))
+            ->merge($denganTlhpLhp ? $berkasTlhp($temuan->lhp->documents) : collect())
+            ->merge($berkasTlhp($temuan->documents))
+            ->merge($perRekomendasi)
+            ->filter(fn (array $item): bool => $item['teks'] !== '')
+            ->values();
+    }
+
+    /**
+     * Nilai tindak lanjut satu rekomendasi untuk Matrik Temuan (1.2):
+     * - rekomendasi ber-Penanggung Jawab: Nilai Rekomendasi = Σ Nilai Temuan PJ, Nilai yang Sesuai = Σ Nilai Selesai/Setoran
+     *   (setoran terverifikasi), Nilai Belum Selesai = Nilai − Sesuai. Rekomendasi Administrasi tidak bernilai rupiah (0).
+     * - rekomendasi tanpa Penanggung Jawab (data lama): Nilai = Σ Nilai TPGR, Sesuai = Σ Ditarik.
      *
      * @return array{rekomendasi: LhpInspektoratRekomendasi, nilai: float, sesuai: float, belum: float}
      */
     private function nilaiTindakLanjut(LhpInspektoratRekomendasi $rekomendasi): array
     {
         $nilai = $this->nilaiRekomendasi($rekomendasi);
-        $sesuai = (float) $rekomendasi->tpgrs->sum('ditarik');
+        $sesuai = $this->nilaiDitarik($rekomendasi);
 
-        return ['rekomendasi' => $rekomendasi, 'nilai' => $nilai, 'sesuai' => $sesuai, 'belum' => $nilai - $sesuai];
+        return ['rekomendasi' => $rekomendasi, 'nilai' => $nilai, 'sesuai' => $sesuai, 'belum' => round($nilai - $sesuai, 2)];
     }
 
     /**
@@ -520,7 +581,7 @@ class LaporanInspektorat implements PenyusunLaporan
             ->when($filter['nomor_lhp'] ?? null, fn ($query, $nomor) => $query->where('lhp_inspektorats.nomor_lhp', $nomor))
             ->when($filter['nomor_st'] ?? null, fn ($query, $nomor) => $query->where('lhp_inspektorats.nomor_st', $nomor))
             ->when($filter['jenis_pengawasan_id'] ?? null, fn ($query, $jenis) => $query->where('lhp_inspektorats.jenis_pengawasan_id', $jenis))
-            ->with(['lhp.jenisPengawasan', 'lhp.bidangWilayahKerja', 'lhp.opd', 'temuan', 'rencanaAksi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.rekomendasi', 'rekomendasis.tpgrs', 'penanggungJawabs'])
+            ->with(['lhp.jenisPengawasan', 'lhp.bidangWilayahKerja', 'lhp.opd', 'temuan', 'rencanaAksi', 'rekomendasis.jenisStatus', 'rekomendasis.jenisKerugian', 'rekomendasis.rekomendasi', 'rekomendasis.tpgrs', 'rekomendasis.penanggungJawabs', 'penanggungJawabs', 'documents', 'rekomendasis.documents', 'rekomendasis.penanggungJawabs.documents', 'rekomendasis.penanggungJawabs.setorans', 'lhp.documents'])
             ->orderBy('lhp_inspektorats.tanggal_lhp')
             ->orderBy('lhp_inspektorats.id')
             ->orderBy('lhp_inspektorat_temuans.id')
@@ -553,20 +614,46 @@ class LaporanInspektorat implements PenyusunLaporan
      */
     private function nilaiStatus(Collection $rekomendasi, string $kode): float
     {
-        $sisa = fn (Collection $baris): float => (float) $baris->sum(fn ($item) => $this->nilaiRekomendasi($item) - (float) $item->tpgrs->sum('ditarik'));
+        $sisa = fn (Collection $baris): float => (float) $baris->sum(fn ($item) => $this->nilaiRekomendasi($item) - $this->nilaiDitarik($item));
         [$tddas, $lain] = $rekomendasi->partition(fn ($item): bool => $item->jenisStatus?->kode_status === 'TDDAS');
 
         return round(match ($kode) {
-            'S' => (float) $rekomendasi->sum(fn ($item) => (float) $item->tpgrs->sum('ditarik')),
+            'S' => (float) $rekomendasi->sum(fn ($item) => $this->nilaiDitarik($item)),
             'B' => $sisa($lain),
             'TDDAS' => $sisa($tddas),
             default => 0.0,
         }, 2);
     }
 
+    /**
+     * Nilai rekomendasi: Σ Nilai Temuan Penanggung Jawab (rekomendasi Administrasi = 0);
+     * rekomendasi tanpa Penanggung Jawab (data lama) memakai Σ Nilai TPGR.
+     */
     private function nilaiRekomendasi(LhpInspektoratRekomendasi $rekomendasi): float
     {
+        if ($rekomendasi->penanggungJawabs->isNotEmpty()) {
+            return $this->rekomendasiUang($rekomendasi) ? round((float) $rekomendasi->penanggungJawabs->sum('nilai_temuan'), 2) : 0.0;
+        }
+
         return (float) $rekomendasi->tpgrs->sum('nilai');
+    }
+
+    /**
+     * Nilai yang sudah selesai/disetor: Σ Nilai Selesai/Setoran Penanggung Jawab (setoran terverifikasi);
+     * rekomendasi tanpa Penanggung Jawab memakai Σ Ditarik TPGR.
+     */
+    private function nilaiDitarik(LhpInspektoratRekomendasi $rekomendasi): float
+    {
+        if ($rekomendasi->penanggungJawabs->isNotEmpty()) {
+            return $this->rekomendasiUang($rekomendasi) ? round((float) $rekomendasi->penanggungJawabs->sum('nilai_selesai'), 2) : 0.0;
+        }
+
+        return (float) $rekomendasi->tpgrs->sum('ditarik');
+    }
+
+    private function rekomendasiUang(LhpInspektoratRekomendasi $rekomendasi): bool
+    {
+        return $rekomendasi->jenis_rekomendasi !== LhpInspektoratRekomendasi::JENIS_ADMINISTRASI;
     }
 
     /**

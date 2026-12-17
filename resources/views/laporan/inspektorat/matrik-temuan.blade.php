@@ -85,8 +85,8 @@
                         @endif
                         @if ($loop->first)
                             <td class="{{ $sel }}" rowspan="{{ $rentangTemuan }}">
-                                @forelse ($temuan['tindak_lanjut'] as $keterangan)
-                                    {{ $temuan['tindak_lanjut']->count() > 1 ? $loop->iteration . '. ' : '' }}{{ $keterangan }}@unless ($loop->last)<br>@endunless
+                                @forelse ($temuan['tindak_lanjut'] as $butir)
+                                    {{ $temuan['tindak_lanjut']->count() > 1 ? $loop->iteration . '. ' : '' }}@if ($butir['dokumen_id'])<a href="{{ route('lhp-inspektorat.tlhp.unduh', $butir['dokumen_id']) }}" class="text-sky-700 underline">{{ $butir['teks'] }}</a>@else{{ $butir['teks'] }}@endif @unless ($loop->last)<br>@endunless
                                 @empty
                                     -
                                 @endforelse
