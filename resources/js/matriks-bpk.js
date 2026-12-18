@@ -7,7 +7,8 @@ const STATUS = ['sesuai', 'belum_sesuai', 'belum_ditindaklanjuti', 'tddas'];
 // Form Edit: baris yang sudah tersimpan akan dihapus permanen (beserta berkasnya) saat Simpan.
 const KONFIRMASI_HAPUS = 'Data ini sudah tersimpan dan akan dihapus permanen beserta berkasnya saat Simpan. Lanjutkan?';
 
-const formatAngka = (angka) => Number(angka || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+// Rupiah sampai sen: 148705200.96 → "148.705.200,96", 1500000 → "1.500.000,00".
+const formatAngka = (angka) => Number(angka || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // "1.500.000,50" atau "1500000.50" → 1500000.5
 const bacaSatuAngka = (teks) => {
@@ -50,9 +51,25 @@ function pratinjauRumus(input) {
     pratinjau.textContent = `= ${formatAngka(bacaAngka(input.value))}`;
 }
 
+// Isian nilai tanpa rumus dirapikan ke format rupiah sampai sen (mis. "148705200.96" → "148.705.200,96").
+function rapikanRupiah(input) {
+    if (String(input.value ?? '').trim() === '' || adaRumus(input.value)) {
+        return false;
+    }
+    const rapi = formatAngka(bacaAngka(input.value));
+    if (rapi === input.value) {
+        return false;
+    }
+    input.value = rapi;
+    return true;
+}
+
 function hitungRumus(input) {
     if (!adaRumus(input.value)) {
         pratinjauRumus(input);
+        if (rapikanRupiah(input)) {
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         return;
     }
     input.dataset.rumus = input.value.replace(/\s+/g, '');
@@ -176,6 +193,7 @@ function terapkanHasilImpor(matriks, hasil) {
         });
     });
 
+    matriks.querySelectorAll('[data-matriks-nilai]').forEach(rapikanRupiah);
     segarkanPilihanLhp(matriks);
     rapikan(matriks);
 }
@@ -273,20 +291,6 @@ function hitungBelumSesuai(baris) {
     belumSesuai.value = formatAngka(Math.max(0, sisa));
 }
 
-// Kolom 4 (Nilai Temuan) = jumlah kolom 7 (Nilai Rekomendasi) pada temuan yang sama. Dihitung hanya saat kolom 7
-// diubah atau baris rekomendasi dihapus, jadi data tersimpan/hasil impor tidak berubah sendiri; kolom 4 tetap bisa diubah manual.
-function hitungNilaiTemuan(blok) {
-    const nilaiTemuan = blok?.querySelector('[name$="[nilai_temuan]"]');
-    if (!nilaiTemuan) {
-        return;
-    }
-    let total = 0;
-    blok.querySelectorAll('[name$="[nilai_rekomendasi]"]').forEach((input) => {
-        total += bacaAngka(input.value);
-    });
-    nilaiTemuan.value = formatAngka(Math.round(total * 100) / 100);
-}
-
 export function pasangMatriksBpk() {
     const form = document.querySelector('[data-matriks-form]');
     const matriks = form?.querySelector('[data-matriks]');
@@ -294,6 +298,7 @@ export function pasangMatriksBpk() {
         return;
     }
 
+    matriks.querySelectorAll('[data-matriks-nilai]').forEach(rapikanRupiah);
     segarkanPilihanLhp(matriks);
     rapikan(matriks);
 
@@ -303,9 +308,6 @@ export function pasangMatriksBpk() {
         }
         if (event.target.matches('[name$="[nilai_rekomendasi]"], [name$="[nilai_sesuai]"], [name$="[jml_sesuai]"]')) {
             hitungBelumSesuai(event.target.closest('[data-matriks-rekomendasi]'));
-        }
-        if (event.target.matches('[name$="[nilai_rekomendasi]"]')) {
-            hitungNilaiTemuan(event.target.closest('[data-matriks-temuan]'));
         }
         if (event.target.matches('[data-matriks-nilai]')) {
             pratinjauRumus(event.target);
@@ -356,12 +358,7 @@ export function pasangMatriksBpk() {
             if (baris.querySelector('[data-matriks-tersimpan]') && !window.confirm(KONFIRMASI_HAPUS)) {
                 return;
             }
-            const blokBaris = baris.closest('[data-matriks-temuan]');
-            const adaNilai = bacaAngka(baris.querySelector('[name$="[nilai_rekomendasi]"]')?.value) > 0;
             baris.remove();
-            if (adaNilai) {
-                hitungNilaiTemuan(blokBaris);
-            }
             rapikan(matriks);
         } else if (tombol.matches('[data-matriks-hapus-temuan]')) {
             if (blok.querySelector('[data-matriks-tersimpan], [name$="][id]"]') && !window.confirm(KONFIRMASI_HAPUS)) {

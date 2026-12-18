@@ -213,8 +213,8 @@ class LaporanBpkRiTest extends TestCase
 
         $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', ['objek_pemeriksaan' => 'LKPD TA 2023'])['data']['grup'];
 
-        // Sisa = Nilai Temuan − Setor (belum ada setoran).
-        $this->assertSame(['nilai' => 1500000.0, 'tindak_lanjut' => 200000.0, 'setor' => 0.0, 'sisa' => 1500000.0], $grup['Pendapatan']['jumlah']);
+        // Nilai kerugian = Σ Nilai Rekomendasi (200.000 + 500.000), bukan Nilai Temuan 1.500.000; Sisa = Nilai − Setor.
+        $this->assertSame(['nilai' => 700000.0, 'tindak_lanjut' => 200000.0, 'setor' => 0.0, 'sisa' => 700000.0], $grup['Pendapatan']['jumlah']);
     }
 
     public function test_daftar_kerugian_kolom_setor_semester_bukti_dan_lhp_digabung(): void
@@ -234,7 +234,7 @@ class LaporanBpkRiTest extends TestCase
         $baris = app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan']['baris'];
         $this->assertSame([2, 0], $baris->pluck('rentang_lhp')->all());
         $this->assertSame(300000.0, $baris[0]['setor']);
-        $this->assertSame(1200000.0, $baris[0]['sisa']);
+        $this->assertSame(400000.0, $baris[0]['sisa']);
         $this->assertSame(['Semester I 2023', 'Semester II 2023'], $baris[0]['semester']->all());
         $this->assertSame(['uraian 1', 'uraian 2'], $baris[0]['rincian']->all());
 

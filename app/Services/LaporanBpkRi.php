@@ -205,8 +205,8 @@ class LaporanBpkRi implements PenyusunLaporan
     }
 
     /**
-     * Per Sub Objek → per temuan: nilai temuan, nilai yang sudah ditindaklanjuti
-     * (rekomendasi berstatus Sesuai), dan sisanya.
+     * Per Sub Objek → per temuan: nilai kerugian (= Σ Nilai Rekomendasi, bukan Nilai Temuan, karena keduanya boleh berbeda),
+     * nilai yang sudah ditindaklanjuti (rekomendasi berstatus Sesuai), setoran, dan sisanya (Nilai Rekomendasi − Setor).
      *
      * @param  array<string, mixed>  $filter
      */
@@ -228,10 +228,10 @@ class LaporanBpkRi implements PenyusunLaporan
                         'opd' => $rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): ?string => $rekomendasi->opd?->nama ?? $temuan->subObjek->lhp->opd?->nama)
                             ->whenEmpty(fn (Collection $kosong) => $kosong->push($temuan->subObjek->lhp->opd?->nama))
                             ->filter()->unique()->values(),
-                        'nilai' => (float) $temuan->nilai_temuan,
+                        'nilai' => $nilaiKerugian = round((float) $rekomendasis->sum('nilai_rekomendasi'), 2),
                         'tindak_lanjut' => (float) $rekomendasis->where('status', 'sesuai')->sum('nilai_rekomendasi'),
                         'setor' => $setor = (float) $rekomendasis->sum('nilai_penyetoran'),
-                        'sisa' => max(0, (float) $temuan->nilai_temuan - $setor),
+                        'sisa' => max(0, round($nilaiKerugian - $setor, 2)),
                         'tanggal_setor' => $tanggalSetor,
                         'semester' => $tanggalSetor->map(fn ($tanggal): string => 'Semester '.($tanggal->month <= 6 ? 'I' : 'II').' '.$tanggal->year)->unique()->values(),
                         'bukti' => $rekomendasis->flatMap->berkasTindakLanjut->values(),

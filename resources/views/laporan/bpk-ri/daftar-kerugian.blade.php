@@ -5,7 +5,7 @@
 @php
     $kepalaKerugian = [
         'NO', 'NOMOR & TGL LHP', 'NAMA TEMUAN', 'RINCIAN TEMUAN (URAIAN RINGKAS)', 'OPD PENANGGUNG JAWAB', 'NAMA PAKET PEKERJAAN',
-        'NILAI TEMUAN (Rp)', 'NILAI TINDAK LANJUT SESUAI (Rp)', 'SETOR (Rp)', 'SISA (Rp)', 'TGL SETOR', 'SEMESTER', 'BUKTI (EVIDENCE & KETERANGAN)',
+        'NILAI REKOMENDASI (Rp)', 'NILAI TINDAK LANJUT SESUAI (Rp)', 'SETOR (Rp)', 'SISA (Rp)', 'TGL SETOR', 'SEMESTER', 'BUKTI (EVIDENCE & KETERANGAN)',
     ];
     $jumlahKolom = count($kepalaKerugian);
     // Beberapa nilai dalam satu sel dipisah baris baru (web dan Excel).
