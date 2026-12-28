@@ -13,7 +13,7 @@
 @php
     $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
     $input = 'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200';
-    $rupiah = fn ($nilai): string => 'Rp ' . number_format((float) $nilai, 0, ',', '.');
+    $rupiah = fn ($nilai): string => 'Rp ' . \App\Services\Rupiah::format($nilai);
 @endphp
 
 @section('content')
@@ -76,10 +76,10 @@
                                 <input form="tpgr-form-baru" name="nama" type="text" required placeholder="Masukkan Nama TPGR" value="{{ old('_baru') ? old('nama') : '' }}" class="{{ $input }}">
                             </td>
                             <td class="px-3 py-2">
-                                <input form="tpgr-form-baru" name="nilai" type="text" inputmode="numeric" autocomplete="off" data-rupiah required value="{{ old('_baru') ? old('nilai') : '' }}" data-tpgr-nilai class="{{ $input }}">
+                                <input form="tpgr-form-baru" name="nilai" type="text" inputmode="decimal" autocomplete="off" data-rupiah required value="{{ old('_baru') ? old('nilai') : '' }}" data-tpgr-nilai class="{{ $input }}">
                             </td>
                             <td class="px-3 py-2">
-                                <input form="tpgr-form-baru" name="ditarik" type="text" inputmode="numeric" autocomplete="off" data-rupiah required value="{{ old('_baru') ? old('ditarik', 0) : 0 }}" data-tpgr-ditarik class="{{ $input }}">
+                                <input form="tpgr-form-baru" name="ditarik" type="text" inputmode="decimal" autocomplete="off" data-rupiah required value="{{ old('_baru') ? old('ditarik', 0) : 0 }}" data-tpgr-ditarik class="{{ $input }}">
                             </td>
                             <td class="px-3 py-2">
                                 <input form="tpgr-form-baru" name="tgl_sts" type="date" required value="{{ old('_baru') ? old('tgl_sts') : '' }}" class="{{ $input }}">
@@ -104,16 +104,16 @@
                                     <input form="tpgr-form-{{ $tpgr->id }}" name="nama" type="text" required value="{{ $tpgr->nama }}" class="{{ $input }}">
                                 </td>
                                 <td class="px-3 py-2">
-                                    <input form="tpgr-form-{{ $tpgr->id }}" name="nilai" type="text" inputmode="numeric" autocomplete="off" data-rupiah required value="{{ number_format((float) $tpgr->nilai, 0, ',', '.') }}" data-tpgr-nilai class="{{ $input }}">
+                                    <input form="tpgr-form-{{ $tpgr->id }}" name="nilai" type="text" inputmode="decimal" autocomplete="off" data-rupiah required value="{{ \App\Services\Rupiah::format($tpgr->nilai) }}" data-tpgr-nilai class="{{ $input }}">
                                 </td>
                                 <td class="px-3 py-2">
-                                    <input form="tpgr-form-{{ $tpgr->id }}" name="ditarik" type="text" inputmode="numeric" autocomplete="off" data-rupiah required value="{{ number_format((float) $tpgr->ditarik, 0, ',', '.') }}" data-tpgr-ditarik class="{{ $input }}">
+                                    <input form="tpgr-form-{{ $tpgr->id }}" name="ditarik" type="text" inputmode="decimal" autocomplete="off" data-rupiah required value="{{ \App\Services\Rupiah::format($tpgr->ditarik) }}" data-tpgr-ditarik class="{{ $input }}">
                                 </td>
                                 <td class="px-3 py-2">
                                     <input form="tpgr-form-{{ $tpgr->id }}" name="tgl_sts" type="date" required value="{{ $tpgr->tgl_sts?->format('Y-m-d') }}" class="{{ $input }}">
                                 </td>
                                 <td class="px-3 py-2">
-                                    <input type="text" readonly tabindex="-1" data-tpgr-sisa value="{{ number_format((float) $tpgr->sisa, 0, ',', '.') }}" class="{{ $input }} bg-slate-100">
+                                    <input type="text" readonly tabindex="-1" data-tpgr-sisa value="{{ \App\Services\Rupiah::format($tpgr->sisa) }}" class="{{ $input }} bg-slate-100">
                                 </td>
                                 <td class="px-3 py-2">
                                     <form id="tpgr-form-{{ $tpgr->id }}" method="POST" action="{{ route('lhp-inspektorat.tpgr.update', [$rekomendasi->id, $tpgr->id]) }}" class="flex gap-1.5">

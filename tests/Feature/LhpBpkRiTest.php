@@ -9,6 +9,7 @@ use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\VersiData;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -194,25 +195,132 @@ class LhpBpkRiTest extends TestCase
             ->assertOk()
             ->assertSee('Data Sub Objek Pemeriksaan')
             ->assertSee('Kelebihan bayar')
-            ->assertSee('value="1.250.000"', false);
+            ->assertSee('1.250.000');
     }
 
-    public function test_simpan_ulang_sub_objek_memperbarui_dan_menghapus_baris(): void
+    public function test_simpan_sub_objek_tidak_pernah_mengubah_atau_menghapus_temuan_tersimpan(): void
     {
         $lhp = $this->buatSt()->lhps()->firstOrFail();
-        $dipertahankan = $lhp->subObjeks()->create(['nama_sub_objek' => 'Lama']);
-        $temuanDibuang = $dipertahankan->temuans()->create(['judul_temuan' => 'Dibuang', 'nilai_temuan' => 1, 'paket_pekerjaan' => 'X']);
-        $dihapus = $lhp->subObjeks()->create(['nama_sub_objek' => 'Dihapus']);
+        $kelompok = $lhp->subObjeks()->create(['nama_sub_objek' => 'Lama']);
+        $temuan = $kelompok->temuans()->create(['judul_temuan' => 'Judul dari matriks', 'nilai_temuan' => 148705200.96, 'paket_pekerjaan' => 'X']);
+        $kosong = $lhp->subObjeks()->create(['nama_sub_objek' => 'Dihapus']);
 
         $this->actingAs($this->pengelola)->put(route('lhp-bpk-ri.sub-objek.simpan', $lhp->id), [
             'sub_objek' => [
-                ['id' => $dipertahankan->id, 'nama_sub_objek' => 'Lama Direvisi'],
+                ['id' => $kelompok->id, 'nama_sub_objek' => 'Lama Direvisi', 'temuan' => [
+                    ['id' => $temuan->id, 'judul_temuan' => 'Tertimpa', 'nilai_temuan' => '148.705.201', 'paket_pekerjaan' => 'Y'],
+                    ['judul_temuan' => 'Temuan baru', 'nilai_temuan' => '1.000,50', 'paket_pekerjaan' => 'Z'],
+                ]],
             ],
-        ]);
+        ])->assertSessionHasNoErrors();
 
-        $this->assertSame('Lama Direvisi', $dipertahankan->refresh()->nama_sub_objek);
-        $this->assertDatabaseMissing('lhp_bpk_ri_sub_objeks', ['id' => $dihapus->id]);
-        $this->assertDatabaseMissing('lhp_bpk_ri_sub_objek_temuans', ['id' => $temuanDibuang->id]);
+        $this->assertSame('Lama Direvisi', $kelompok->refresh()->nama_sub_objek);
+        $this->assertSame(['Judul dari matriks', 'Temuan baru'], $kelompok->temuans()->orderBy('id')->pluck('judul_temuan')->all());
+        $this->assertSame(['148705200.96', '1000.50'], $kelompok->temuans()->orderBy('id')->get()->pluck('nilai_temuan')->all());
+        $this->assertDatabaseMissing('lhp_bpk_ri_sub_objeks', ['id' => $kosong->id]);
+
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.sub-objek', $lhp->id))
+            ->assertSee('148.705.200,96')
+            ->assertDontSee('value="Judul dari matriks"', false);
+    }
+
+    public function test_sub_objek_yang_masih_berisi_temuan_tidak_bisa_dihapus(): void
+    {
+        $lhp = $this->buatSt()->lhps()->firstOrFail();
+        $kelompok = $lhp->subObjeks()->create(['nama_sub_objek' => 'Berisi']);
+        $kelompok->temuans()->create(['judul_temuan' => 'A', 'nilai_temuan' => 1]);
+
+        $this->actingAs($this->pengelola)->put(route('lhp-bpk-ri.sub-objek.simpan', $lhp->id), ['sub_objek' => [['nama_sub_objek' => 'Baru']]])
+            ->assertSessionHasErrors('sub_objek');
+
+        $this->assertSame(['Berisi'], $lhp->subObjeks()->pluck('nama_sub_objek')->all());
+        $this->assertSame(1, $kelompok->temuans()->count());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function isianEdit(LhpBpkRi $st, array $matriks): array
+    {
+        return [
+            'lhp' => $st->lhps()->orderBy('id')->get()->map(fn ($lhp) => ['id' => $lhp->id, ...$lhp->only(['nomor_lhp', 'tahun_pemeriksaan']), 'tanggal_lhp' => $lhp->tanggal_lhp->format('Y-m-d')])->all(),
+            'matriks' => json_encode($matriks),
+        ];
+    }
+
+    public function test_edit_dari_halaman_kedaluwarsa_ditolak_dan_temuan_tidak_terhapus(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::firstOrFail();
+        $versi = $this->get(route('lhp-bpk-ri.edit', $st->id))->assertSee('name="_versi"', false)->viewData('versi');
+
+        LhpBpkRiTemuanRekomendasi::firstOrFail()->temuan->subObjek->temuans()->create(['judul_temuan' => 'Ditambah tab lain', 'nilai_temuan' => 0]);
+
+        $this->put(route('lhp-bpk-ri.update', $st->id), [...$this->isianEdit($st, []), '_versi' => $versi])->assertSessionHasErrors('_versi');
+        $this->assertDatabaseCount('lhp_bpk_ri_sub_objek_temuans', 2);
+
+        $versi = $this->get(route('lhp-bpk-ri.edit', $st->id))->viewData('versi');
+        $this->put(route('lhp-bpk-ri.update', $st->id), [...$this->isianEdit($st, []), '_versi' => $versi])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('lhp_bpk_ri_sub_objek_temuans', 0);
+    }
+
+    public function test_matriks_yang_tidak_terbaca_ditolak_dan_tidak_menghapus_temuan(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::firstOrFail();
+
+        $this->put(route('lhp-bpk-ri.update', $st->id), [...$this->isianEdit($st, []), 'matriks' => '{"0":{"id"'])->assertSessionHasErrors('temuan');
+        $this->assertDatabaseCount('lhp_bpk_ri_sub_objek_temuans', 1);
+    }
+
+    public function test_temuan_dari_lhp_yang_dihapus_berpindah_tanpa_kehilangan_berkas_dan_rencana_aksi(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::firstOrFail();
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $rekomendasi->update(['rencana_aksi' => 'Setor bertahap']);
+        $rekomendasi->temuan->subObjek->update(['nama_sub_objek' => 'Pendapatan']);
+
+        $isian = $this->isianEdit($st, [['id' => $rekomendasi->temuan->id, 'lhp' => '0', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '1.000', 'rekomendasi' => [
+            ['id' => $rekomendasi->id, 'uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000'],
+        ]]]);
+        unset($isian['lhp'][1]);
+        $this->put(route('lhp-bpk-ri.update', $st->id), $isian)->assertSessionHasNoErrors();
+
+        $rekomendasi->refresh();
+        $this->assertSame('Setor bertahap', $rekomendasi->rencana_aksi);
+        $this->assertSame(3, $rekomendasi->berkasTindakLanjut()->count());
+        $this->assertSame('Pendapatan', $rekomendasi->temuan->subObjek->nama_sub_objek);
+        $this->assertSame('8.A/LHP/XIX.SMD/V/2015', $rekomendasi->temuan->subObjek->lhp->nomor_lhp);
+        $this->assertSame(1, $st->lhps()->count());
+    }
+
+    public function test_status_di_halaman_rekomendasi_sejalan_dengan_jml_matriks(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payloadMatriksDenganBerkas());
+        $st = LhpBpkRi::firstOrFail();
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $rekomendasi->update(['jumlah_rekomendasi' => 2, 'jml_belum_ditindaklanjuti' => 2]);
+        $url = route('lhp-bpk-ri.rekomendasi.update', [$rekomendasi->temuan->id, $rekomendasi->id]);
+        $isian = ['uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000', 'status' => 'sesuai', '_versi' => VersiData::baris($rekomendasi)];
+
+        $this->put($url, $isian)->assertSessionHasNoErrors();
+        $rekomendasi->refresh();
+        $this->assertSame([2, 0], [$rekomendasi->jml_sesuai, $rekomendasi->jml_belum_ditindaklanjuti]);
+
+        $this->put($url, [...$isian, 'status' => 'tddas'])->assertSessionHasErrors('_versi');
+        $this->assertSame('sesuai', $rekomendasi->refresh()->status);
+
+        // Data lama: status dipilih tetapi Jml belum pernah diisi; menyimpan matriks tidak boleh mereset status.
+        $rekomendasi->update(['jml_sesuai' => 0]);
+        $this->put(route('lhp-bpk-ri.update', $st->id), $this->isianEdit($st, [['id' => $rekomendasi->temuan->id, 'lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '1.000', 'rekomendasi' => [
+            ['id' => $rekomendasi->id, 'uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000', 'jml_sesuai' => '0'],
+        ]]]))->assertSessionHasNoErrors();
+        $this->assertSame('sesuai', $rekomendasi->refresh()->status);
     }
 
     public function test_temuan_wajib_lengkap(): void
@@ -307,7 +415,7 @@ class LhpBpkRiTest extends TestCase
     public function test_tambah_lhp_sekaligus_menyimpan_matriks_temuan(): void
     {
         $matriks = [
-            ['lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '157.656.000', 'rekomendasi' => [
+            ['lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '157.656.000', 'paket_pekerjaan' => 'Peningkatan Jalan Long Melaham', 'rekomendasi' => [
                 ['uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '148.705.200,96', 'tindak_lanjut' => 'STS', 'status' => 'belum_sesuai',
                     'nilai_sesuai' => '5.492.550', 'nilai_belum_sesuai' => '143.212.650,96', 'nilai_belum_ditindaklanjuti' => '0', 'nilai_tddas' => '',
                     'kesimpulan' => 'Belum ada STS', 'nilai_penyetoran' => '5.492.550'],
@@ -322,6 +430,7 @@ class LhpBpkRiTest extends TestCase
         $temuan = $lhp->subObjeks()->firstOrFail()->temuans()->firstOrFail();
         $this->assertSame('Pajak MBLB', $temuan->judul_temuan);
         $this->assertSame('157656000.00', $temuan->nilai_temuan);
+        $this->assertSame('Peningkatan Jalan Long Melaham', $temuan->paket_pekerjaan);
 
         $rekomendasi = $temuan->rekomendasis()->firstOrFail();
         $this->assertSame('148705200.96', $rekomendasi->nilai_rekomendasi);
@@ -352,11 +461,19 @@ class LhpBpkRiTest extends TestCase
     public function test_form_tambah_dan_edit_sama_sama_menampilkan_matriks(): void
     {
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.create'))
-            ->assertOk()->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')->assertSee('data-matriks-form', false);
+            ->assertOk()
+            ->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')
+            ->assertSee('data-matriks-form', false)
+            ->assertSeeInOrder(['Uraian</th>', 'NAMA PAKET PEKERJAAN', 'Jml</th>'])
+            ->assertSee('NAMA PAKET PEKERJAAN')
+            ->assertSee('name="temuan[__T__][paket_pekerjaan]"', false);
 
         $st = $this->buatSt();
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
-            ->assertOk()->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')->assertSee('data-matriks-form', false)
+            ->assertOk()
+            ->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')
+            ->assertSee('data-matriks-form', false)
+            ->assertSee('name="temuan[__T__][paket_pekerjaan]"', false)
             ->assertDontSee('name="nomor_st"', false);
     }
 
@@ -475,7 +592,7 @@ class LhpBpkRiTest extends TestCase
     private function payloadMatriksDenganBerkas(): array
     {
         $matriks = [
-            '5' => ['lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '1.000', 'rekomendasi' => [
+            '5' => ['lhp' => '1', 'judul_temuan' => 'Pajak MBLB', 'nilai_temuan' => '1.000', 'paket_pekerjaan' => 'Paket Jalan', 'rekomendasi' => [
                 '2' => ['uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000'],
             ]],
         ];
@@ -515,6 +632,77 @@ class LhpBpkRiTest extends TestCase
             ->get(route('lhp-bpk-ri.berkas.unduh', $berkas[0]->id))
             ->assertOk()
             ->assertDownload('sts.pdf');
+    }
+
+    public function test_pratinjau_berkas_pdf_bpk_ditampilkan_inline_dan_memerlukan_login(): void
+    {
+        Storage::fake('local');
+        $lhp = $this->buatSt()->lhps()->firstOrFail();
+        $subObjek = $lhp->subObjeks()->create(['nama_sub_objek' => 'Subjek']);
+        $temuan = $subObjek->temuans()->create([
+            'judul_temuan' => 'Temuan',
+            'nilai_temuan' => 100,
+            'paket_pekerjaan' => 'Paket',
+        ]);
+        $rekomendasi = $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'Rekomendasi',
+            'nilai_rekomendasi' => 100,
+            'status' => 'belum_sesuai',
+        ]);
+        $path = 'bpk-tindak-lanjut/pratinjau.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.7 preview');
+        $berkas = $rekomendasi->documents()->create([
+            'document_type' => Document::JENIS_TL_BPK,
+            'file_name' => 'pratinjau.pdf',
+            'file_path' => $path,
+            'mime_type' => 'application/pdf',
+            'file_size' => 16,
+            'disk' => 'local',
+        ]);
+
+        auth()->logout();
+
+        $this->get(route('lhp-bpk-ri.berkas.pratinjau', $berkas->id))
+            ->assertRedirect(route('login'));
+
+        $respons = $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.berkas.pratinjau', $berkas->id))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertStreamedContent('%PDF-1.7 preview');
+
+        $this->assertStringStartsWith('inline;', $respons->headers->get('Content-Disposition'));
+    }
+
+    public function test_pratinjau_berkas_yang_tidak_didukung_tetap_diunduh(): void
+    {
+        Storage::fake('local');
+        $lhp = $this->buatSt()->lhps()->firstOrFail();
+        $subObjek = $lhp->subObjeks()->create(['nama_sub_objek' => 'Subjek']);
+        $temuan = $subObjek->temuans()->create([
+            'judul_temuan' => 'Temuan',
+            'nilai_temuan' => 100,
+            'paket_pekerjaan' => 'Paket',
+        ]);
+        $rekomendasi = $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'Rekomendasi',
+            'nilai_rekomendasi' => 100,
+            'status' => 'belum_sesuai',
+        ]);
+        $path = 'bpk-tindak-lanjut/bukti.docx';
+        Storage::disk('local')->put($path, 'document');
+        $berkas = $rekomendasi->documents()->create([
+            'document_type' => Document::JENIS_TL_BPK,
+            'file_name' => 'bukti.docx',
+            'file_path' => $path,
+            'mime_type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'file_size' => 8,
+            'disk' => 'local',
+        ]);
+
+        $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.berkas.pratinjau', $berkas->id))
+            ->assertDownload('bukti.docx');
     }
 
     public function test_kolom_19_menolak_jenis_berkas_yang_tidak_diizinkan(): void
@@ -571,6 +759,8 @@ class LhpBpkRiTest extends TestCase
             ->assertSee('Sudah setor')
             ->assertSee('name="temuan[0][id]" value="'.$rekomendasi->lhp_bpk_ri_sub_objek_temuan_id.'"', false)
             ->assertSee('name="temuan[0][rekomendasi][0][id]" value="'.$rekomendasi->id.'"', false)
+            ->assertSee('name="temuan[0][paket_pekerjaan]"', false)
+            ->assertSee('value="Paket Jalan"', false)
             ->assertSee('sts.pdf')
             ->assertSee('name="hapus_berkas_matriks[]"', false);
     }
@@ -587,11 +777,11 @@ class LhpBpkRiTest extends TestCase
         $berkasDihapus = $rekLama->berkasTindakLanjut()->firstOrFail();
 
         $matriks = [
-            '0' => ['id' => (string) $temuanId, 'lhp' => '0', 'judul_temuan' => 'Pajak MBLB (revisi)', 'nilai_temuan' => '2.000', 'rekomendasi' => [
+            '0' => ['id' => (string) $temuanId, 'lhp' => '0', 'judul_temuan' => 'Pajak MBLB (revisi)', 'nilai_temuan' => '2.000', 'paket_pekerjaan' => 'Paket Jalan Revisi', 'rekomendasi' => [
                 '0' => ['id' => (string) $rekLama->id, 'uraian_rekomendasi' => 'Setor kekurangan', 'nilai_rekomendasi' => '1.000', 'jml_sesuai' => '1', 'nilai_sesuai' => '1.000'],
                 '1' => ['uraian_rekomendasi' => 'Rekomendasi baru', 'nilai_rekomendasi' => '500'],
             ]],
-            '1' => ['lhp' => '1', 'judul_temuan' => 'Temuan baru di LHP kedua', 'nilai_temuan' => '0', 'rekomendasi' => [
+            '1' => ['lhp' => '1', 'judul_temuan' => 'Temuan baru di LHP kedua', 'nilai_temuan' => '0', 'paket_pekerjaan' => 'Paket Irigasi', 'rekomendasi' => [
                 '0' => ['uraian_rekomendasi' => 'Rek temuan baru', 'nilai_rekomendasi' => '0'],
             ]],
         ];
@@ -608,11 +798,13 @@ class LhpBpkRiTest extends TestCase
 
         $rekLama->refresh();
         $this->assertSame('Pajak MBLB (revisi)', $rekLama->temuan->judul_temuan);
+        $this->assertSame('Paket Jalan Revisi', $rekLama->temuan->paket_pekerjaan);
         $this->assertSame('sesuai', $rekLama->status);
         $this->assertSame(['Setor kekurangan', 'Rekomendasi baru'], $rekLama->temuan->rekomendasis()->orderBy('id')->pluck('uraian_rekomendasi')->all());
         $this->assertDatabaseMissing('lhp_bpk_ri_temuan_rekomendasis', ['id' => $rekDibuang->id]);
         $this->assertDatabaseMissing('lhp_bpk_ri_sub_objek_temuans', ['id' => $temuanDibuang->id]);
         $this->assertSame(1, $st->lhps[1]->subObjeks()->firstOrFail()->temuans()->where('judul_temuan', 'Temuan baru di LHP kedua')->count());
+        $this->assertSame('Paket Irigasi', $st->lhps[1]->subObjeks()->firstOrFail()->temuans()->where('judul_temuan', 'Temuan baru di LHP kedua')->value('paket_pekerjaan'));
 
         $this->assertSame(['foto.jpg', 'surat.docx'], $rekLama->berkasTindakLanjut()->pluck('file_name')->all());
         Storage::disk('local')->assertMissing($berkasDihapus->file_path);

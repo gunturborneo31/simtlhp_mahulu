@@ -24,6 +24,7 @@ class OpdController extends MasterResourceController
     protected array $dipakaiDi = [
         ['lhp_inspektorats', 'opd_id'],
         ['lhp_bpk_ri_lhps', 'opd_id'],
+        ['lhp_bpk_ri_temuan_rekomendasis', 'opd_id'],
     ];
 
     protected function fields(): array

@@ -19,7 +19,7 @@
 @php
     $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
     $bisaVerifikasi = auth()->user()->hasRole('Admin', 'Verifikator');
-    $angka = fn ($nilai) => number_format((float) $nilai, 0, ',', '.');
+    $angka = fn ($nilai) => \App\Services\Rupiah::format($nilai);
     $semuaSetoran = $lhp->temuans->flatMap->rekomendasis->flatMap->penanggungJawabs->flatMap->setorans;
     $jumlahMenunggu = $semuaSetoran->where('status_validasi', Setoran::STATUS_MENUNGGU_VALIDASI)->count();
     $jumlahDitolak = $semuaSetoran->where('status_validasi', Setoran::STATUS_TOLAK)->count();
@@ -193,7 +193,7 @@
                                                     @csrf
                                                     <div>
                                                         <label for="setoran-nilai-{{ $penanggungJawab->id }}" class="mb-1 block text-xs font-medium text-slate-600">{{ $sebutan }} Setoran {{ $administrasi ? '' : '(Rp)' }} <span class="text-red-500">*</span></label>
-                                                        <input id="setoran-nilai-{{ $penanggungJawab->id }}" class="{{ $kelasInput }}" name="nilai_selesai" type="text" inputmode="numeric" autocomplete="off"
+                                                        <input id="setoran-nilai-{{ $penanggungJawab->id }}" class="{{ $kelasInput }}" name="nilai_selesai" type="text" inputmode="decimal" autocomplete="off"
                                                             data-rupiah required placeholder="0" value="{{ $bag->any() ? old('nilai_selesai') : '' }}">
                                                         <p class="mt-1 text-[11px] text-slate-500">Maksimal {{ $satuan.$angka($sisaBisaDiajukan) }}</p>
                                                     </div>

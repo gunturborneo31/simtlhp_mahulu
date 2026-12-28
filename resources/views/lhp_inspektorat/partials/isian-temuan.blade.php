@@ -17,7 +17,7 @@
     $nilaiAwal = fn (string $kolom, $bawaan = null) => $pakaiOld ? old($kunciOld($kolom), $temuan?->{$kolom} ?? $bawaan) : ($temuan?->{$kolom} ?? $bawaan);
     $nilaiTemuan = $pakaiOld && old($kunciOld('nilai_temuan')) !== null
         ? old($kunciOld('nilai_temuan'))
-        : number_format((float) ($temuan?->nilai_temuan ?? 0), 0, ',', '.');
+        : \App\Services\Rupiah::format(($temuan?->nilai_temuan ?? 0));
 @endphp
 <div class="grid gap-4 md:grid-cols-[1fr_150px_180px_1fr]">
     <div>
@@ -35,7 +35,7 @@
     </div>
     <div>
         <label class="{{ $kelasLabel }}" for="nilai_temuan{{ $akhiran }}">Nilai Temuan <span class="text-red-500">*</span></label>
-        <input class="{{ $kelasInput }}" id="nilai_temuan{{ $akhiran }}" name="{{ $nama('nilai_temuan') }}" type="text" inputmode="numeric" autocomplete="off" data-rupiah required value="{{ $nilaiTemuan }}">
+        <input class="{{ $kelasInput }}" id="nilai_temuan{{ $akhiran }}" name="{{ $nama('nilai_temuan') }}" type="text" inputmode="decimal" autocomplete="off" data-rupiah required value="{{ $nilaiTemuan }}">
     </div>
     <div>
         <label class="{{ $kelasLabel }}" for="uraian_ringkas_penyebab{{ $akhiran }}">Uraian Ringkas Penyebab <span class="text-red-500">*</span></label>

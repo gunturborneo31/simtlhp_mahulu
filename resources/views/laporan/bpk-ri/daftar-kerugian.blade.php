@@ -50,9 +50,36 @@
                         @foreach ($baris['bukti'] as $berkas)
                             @if ($untukExcel)
                                 {{ $berkas->file_name }}{{ $berkas->keterangan ? ' — '.$berkas->keterangan : '' }}@unless ($loop->last)<br>@endunless
+                            @elseif (in_array($berkas->mime_type, ['image/jpeg', 'image/png'], true))
+                                <div @class(['mt-2 flex flex-col items-center gap-1' => ! $loop->first, 'flex flex-col items-center gap-1' => $loop->first])>
+                                    <div class="group relative w-28 max-w-full">
+                                        <img src="{{ route('lhp-bpk-ri.berkas.pratinjau', $berkas->id) }}"
+                                            alt="{{ $berkas->file_name }}"
+                                            loading="lazy"
+                                            class="h-20 w-full rounded border border-slate-200 bg-slate-50 object-contain">
+                                        <div class="absolute inset-0 flex items-center justify-center gap-2 rounded bg-slate-950/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                                            <a href="{{ route('lhp-bpk-ri.berkas.pratinjau', $berkas->id) }}" target="_blank" rel="noopener"
+                                                aria-label="Perbesar {{ $berkas->file_name }}" title="Perbesar gambar"
+                                                class="inline-flex size-8 items-center justify-center rounded-full bg-white text-slate-800 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600">
+                                                <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607ZM10.5 7.5v6m3-3h-6"/></svg>
+                                            </a>
+                                            <a href="{{ route('lhp-bpk-ri.berkas.unduh', $berkas->id) }}"
+                                                aria-label="Unduh {{ $berkas->file_name }}" title="Unduh gambar"
+                                                class="inline-flex size-8 items-center justify-center rounded-full bg-white text-slate-800 shadow hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600">
+                                                <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                                            </a>
+                                        </div>
+                                    </div>
+                                    <span class="max-w-full break-all text-center text-xs text-slate-700">{{ $berkas->file_name }}</span>
+                                    @if ($berkas->keterangan)
+                                        <span class="block text-center text-xs text-slate-500">{{ $berkas->keterangan }}</span>
+                                    @endif
+                                </div>
                             @else
                                 <div @class(['mt-1' => ! $loop->first])>
-                                    <a href="{{ route('lhp-bpk-ri.berkas.unduh', $berkas->id) }}" class="text-sky-700 underline hover:text-sky-900">{{ $berkas->file_name }}</a>
+                                    <a href="{{ route('lhp-bpk-ri.berkas.pratinjau', $berkas->id) }}" target="_blank" rel="noopener"
+                                        title="Klik untuk pratinjau; format yang tidak didukung akan diunduh"
+                                        class="text-sky-700 underline hover:text-sky-900">{{ $berkas->file_name }}</a>
                                     @if ($berkas->keterangan)
                                         <span class="block text-slate-500">{{ $berkas->keterangan }}</span>
                                     @endif

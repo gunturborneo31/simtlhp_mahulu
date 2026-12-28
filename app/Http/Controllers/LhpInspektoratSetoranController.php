@@ -7,6 +7,7 @@ use App\Models\LhpInspektorat;
 use App\Models\LhpInspektoratPenanggungJawab;
 use App\Models\LhpInspektoratPenanggungJawabSetoran;
 use App\Models\LhpInspektoratRekomendasi;
+use App\Services\Rupiah;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -65,14 +66,16 @@ class LhpInspektoratSetoranController extends Controller
             throw ValidationException::withMessages(['dokumen' => 'Unggah minimal satu dokumen bukti setoran.'])->errorBag($bag);
         }
 
-        $sisaSen = $this->sen($penanggungJawab->nilai_belum) - $this->sen($penanggungJawab->setorans()->menungguValidasi()->sum('nilai_selesai'));
-        if ($this->sen($data['nilai_selesai']) > $sisaSen) {
-            throw ValidationException::withMessages([
-                'nilai_selesai' => 'Nilai Setoran melebihi sisa yang belum disetor ('.$this->angka($sisaSen / 100).', sudah dikurangi setoran yang menunggu verifikasi).',
-            ])->errorBag($bag);
-        }
+        DB::transaction(function () use ($request, $penanggungJawab, $data, $bag): void {
+            // Dikunci agar dua pengajuan bersamaan tidak sama-sama lolos pemeriksaan sisa.
+            $penanggungJawab = LhpInspektoratPenanggungJawab::whereKey($penanggungJawab->id)->lockForUpdate()->firstOrFail();
+            $sisaSen = $this->sen($penanggungJawab->nilai_belum) - $this->sen($penanggungJawab->setorans()->menungguValidasi()->sum('nilai_selesai'));
+            if ($this->sen($data['nilai_selesai']) > $sisaSen) {
+                throw ValidationException::withMessages([
+                    'nilai_selesai' => 'Nilai Setoran melebihi sisa yang belum disetor ('.$this->angka($sisaSen / 100).', sudah dikurangi setoran yang menunggu verifikasi).',
+                ])->errorBag($bag);
+            }
 
-        DB::transaction(function () use ($request, $penanggungJawab, $data): void {
             $setoran = $penanggungJawab->setorans()->create([
                 'nilai_selesai' => $data['nilai_selesai'],
                 'status_validasi' => LhpInspektoratPenanggungJawabSetoran::STATUS_MENUNGGU_VALIDASI,
@@ -142,6 +145,9 @@ class LhpInspektoratSetoranController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $lhp, $setoran, $data): void {
+            $setoran = LhpInspektoratPenanggungJawabSetoran::whereKey($setoran->id)->lockForUpdate()->firstOrFail();
+            abort_unless($setoran->status_validasi === LhpInspektoratPenanggungJawabSetoran::STATUS_MENUNGGU_VALIDASI, 403);
+
             $setoran->update([
                 'status_validasi' => $data['status'],
                 'keterangan_validasi' => $data['keterangan_validasi'] ?? null,
@@ -193,6 +199,6 @@ class LhpInspektoratSetoranController extends Controller
 
     private function angka(float $angka): string
     {
-        return number_format($angka, 0, ',', '.');
+        return Rupiah::format($angka);
     }
 }

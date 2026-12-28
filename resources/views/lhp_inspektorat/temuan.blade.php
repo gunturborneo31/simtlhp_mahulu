@@ -74,7 +74,7 @@
                             <p class="font-semibold text-slate-800">{{ $temuan->judul_temuan }}</p>
                             <p class="mt-0.5 text-xs text-slate-500">
                                 Kode {{ $temuan->temuan?->kode_lengkap ?? '-' }}
-                                &middot; Nilai Rp {{ number_format((float) $temuan->nilai_temuan, 0, ',', '.') }}
+                                &middot; Nilai Rp {{ \App\Services\Rupiah::format($temuan->nilai_temuan) }}
                                 &middot; {{ $temuan->rekomendasis->count() }} rekomendasi
                             </p>
                         </div>
@@ -94,6 +94,7 @@
                             @csrf
                             @method('PUT')
                             <input type="hidden" name="_form" value="temuan-{{ $temuan->id }}">
+                            <input type="hidden" name="_versi" value="{{ $formAktif === 'temuan-'.$temuan->id ? old('_versi') : \App\Services\VersiData::baris($temuan) }}">
                             @include('lhp_inspektorat.partials.isian-temuan', ['temuan' => $temuan, 'kunci' => (string) $temuan->id, 'pakaiOld' => $formAktif === 'temuan-'.$temuan->id])
                             @include('lhp_inspektorat.partials.rekap-temuan', ['temuan' => $temuan, 'kunci' => 'ubah_'.$temuan->id, 'pakaiOld' => $formAktif === 'temuan-'.$temuan->id])
                             <button type="submit" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">Simpan Temuan</button>
@@ -123,6 +124,7 @@
                                 class="grid gap-3 rounded-lg border border-slate-200 p-4 md:grid-cols-[1fr_140px_140px_160px_180px_200px_auto]">
                                 @csrf
                                 @method('PUT')
+                                <input type="hidden" name="_versi" value="{{ \App\Services\VersiData::baris($rekomendasi) }}">
                                 <div>
                                     <label class="{{ $labelKecil }}">Uraian Rekomendasi {{ $loop->iteration }} <span class="text-red-500">*</span></label>
                                     <textarea class="{{ $input }}" name="uraian_rekomendasi" rows="2" required>{{ $rekomendasi->uraian_rekomendasi }}</textarea>
@@ -130,6 +132,9 @@
                                 <div>
                                     <label class="{{ $labelKecil }}">Kode Rekomendasi <span class="text-red-500">*</span></label>
                                     <select class="{{ $input }}" name="rekomendasi_id" required>
+                                        @if ($rekomendasi->rekomendasi_id === null)
+                                            <option value="">-- Pilih --</option>
+                                        @endif
                                         @foreach ($rekomendasiOptions as $id => $kode)
                                             <option value="{{ $id }}" @selected($rekomendasi->rekomendasi_id === $id)>{{ $kode }}</option>
                                         @endforeach
@@ -145,6 +150,9 @@
                                 <div>
                                     <label class="{{ $labelKecil }}">Kategori <span class="text-red-500">*</span></label>
                                     <select class="{{ $input }}" name="jenis_status_id" required>
+                                        @if ($rekomendasi->jenis_status_id === null)
+                                            <option value="">-- Pilih --</option>
+                                        @endif
                                         @foreach ($kategoriOptions as $id => $kode)
                                             <option value="{{ $id }}" @selected($rekomendasi->jenis_status_id === $id)>{{ $kode }}</option>
                                         @endforeach
@@ -153,6 +161,9 @@
                                 <div>
                                     <label class="{{ $labelKecil }}">Jenis Kerugian <span class="text-red-500">*</span></label>
                                     <select class="{{ $input }}" name="jenis_kerugian_id" required>
+                                        @if ($rekomendasi->jenis_kerugian_id === null)
+                                            <option value="">-- Pilih --</option>
+                                        @endif
                                         @foreach ($jenisKerugianOptions as $id => $nama)
                                             <option value="{{ $id }}" @selected($rekomendasi->jenis_kerugian_id === $id)>{{ $nama }}</option>
                                         @endforeach

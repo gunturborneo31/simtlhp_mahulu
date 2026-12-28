@@ -5,7 +5,7 @@
     $input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 disabled:bg-slate-50 disabled:text-slate-700';
     $lhp = $temuan->subObjek->lhp;
     // Sen ditampilkan hanya bila ada, agar nilai dari Matriks BPK (mis. 148.705.200,96) tidak terbulatkan saat disimpan ulang.
-    $rupiah = fn ($nilai): string => number_format((float) $nilai, fmod((float) $nilai, 1) == 0 ? 0 : 2, ',', '.');
+    $rupiah = \App\Services\Rupiah::format(...);
     $warnaStatus = [
         'sesuai' => 'bg-green-100 text-green-700',
         'belum_sesuai' => 'bg-yellow-100 text-yellow-700',
@@ -82,6 +82,7 @@
                     class="rounded-lg border border-slate-200 p-4">
                     @csrf
                     @method('PUT')
+                    <input type="hidden" name="_versi" value="{{ \App\Services\VersiData::baris($rekomendasi) }}">
                     <div class="mb-3 flex items-center justify-between gap-2">
                         <p class="text-sm font-semibold text-slate-700">Rekomendasi {{ $loop->iteration }}</p>
                         <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $warnaStatus[$rekomendasi->status] ?? '' }}">{{ $rekomendasi->statusLabel() }}</span>

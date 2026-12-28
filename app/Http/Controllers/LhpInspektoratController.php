@@ -16,6 +16,8 @@ use App\Models\LhpSubmission;
 use App\Models\Opd;
 use App\Models\Rekomendasi;
 use App\Models\Temuan;
+use App\Services\Rupiah;
+use App\Services\VersiData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -147,7 +149,7 @@ class LhpInspektoratController extends Controller
             'temuans.rekomendasis.penanggungJawabs.setorans.berkasDokumen',
         ]);
 
-        return view('lhp_inspektorat.form', ['lhp' => $lhp, ...$this->formOptions($lhp)]);
+        return view('lhp_inspektorat.form', ['lhp' => $lhp, 'versi' => VersiData::inspektorat($lhp), ...$this->formOptions($lhp)]);
     }
 
     /**
@@ -197,6 +199,9 @@ class LhpInspektoratController extends Controller
         }
 
         DB::transaction(function () use ($lhp, $data, $request, $kelolaTemuan): void {
+            LhpInspektorat::whereKey($lhp->id)->lockForUpdate()->first();
+            VersiData::pastikanSama($request, VersiData::inspektorat($lhp));
+
             $lhp->update([...$this->lhpAttributes($data), 'updated_by' => $request->user()->id]);
 
             if ($kelolaTemuan) {
@@ -240,6 +245,18 @@ class LhpInspektoratController extends Controller
         if ($tanpaRekomendasi->isNotEmpty()) {
             return redirect()->route('lhp-inspektorat.index')
                 ->with('error', 'Temuan berikut belum memiliki rekomendasi: '.$tanpaRekomendasi->map(fn (string $judul): string => '"'.Str::limit($judul, 60).'"')->join(', ').'. Tambahkan minimal satu rekomendasi pada setiap temuan sebelum diajukan.');
+        }
+
+        $tidakCocok = $lhp->temuans()->get()->filter(function (LhpInspektoratTemuan $temuan): bool {
+            $penanggungJawab = $temuan->penanggungJawabUang()->get();
+
+            return $penanggungJawab->isNotEmpty()
+                && $this->dalamSen($penanggungJawab->sum('nilai_temuan')) !== $this->dalamSen($temuan->nilai_temuan);
+        })->pluck('judul_temuan');
+
+        if ($tidakCocok->isNotEmpty()) {
+            return redirect()->route('lhp-inspektorat.index')
+                ->with('error', 'Total Nilai Temuan penanggung jawab rekomendasi Uang belum sama dengan Nilai Temuan pada: '.$tidakCocok->map(fn (string $judul): string => '"'.Str::limit($judul, 60).'"')->join(', ').'. Perbaiki lewat Edit LHP sebelum diajukan.');
         }
 
         $lhp->update([
@@ -347,6 +364,7 @@ class LhpInspektoratController extends Controller
 
         $this->normalisasiRupiah($request, ['nilai_temuan', 'nilai_selesai', 'nilai_dalam_proses', 'nilai_belum_ditindaklanjuti']);
         $data = $request->validate($this->temuanRules());
+        VersiData::pastikanSama($request, VersiData::baris($temuan));
 
         $penanggungJawabUang = $temuan->penanggungJawabUang();
         $totalPenanggungJawab = (float) $penanggungJawabUang->sum('nilai_temuan');
@@ -401,7 +419,11 @@ class LhpInspektoratController extends Controller
 
         $data = $request->validate($this->rekomendasiRules(), [], ['dokumen.*' => 'Dokumen']);
 
+        VersiData::pastikanSama($request, VersiData::baris($baris));
+
         $this->ubahRekomendasi($baris, $data, $request->file('dokumen'), $request->user()->id);
+        // Jenis Uang/Administrasi menentukan penanggung jawab mana yang dihitung ke nominal temuan.
+        $this->perbaruiNominalDariPenanggungJawab($baris->lhpInspektoratTemuan);
         $lhp->hitungUlangRekap();
 
         return redirect()->route('lhp-inspektorat.temuan', $lhp->id)
@@ -838,7 +860,7 @@ class LhpInspektoratController extends Controller
 
     private function rupiah(float|int $angka): string
     {
-        return number_format($angka, 0, ',', '.');
+        return Rupiah::format($angka);
     }
 
     /**

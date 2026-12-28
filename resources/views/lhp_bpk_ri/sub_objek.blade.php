@@ -4,17 +4,9 @@
     $bisaKelola = auth()->user()->hasRole('Admin', 'Pengelola Data');
     $input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 disabled:bg-slate-50 disabled:text-slate-700';
 
-    $barisSubObjek = old('sub_objek', $lhp->subObjeks->map(fn ($sub) => [
-        'id' => $sub->id,
-        'nama_sub_objek' => $sub->nama_sub_objek,
-        'temuan' => $sub->temuans->map(fn ($temuan) => [
-            'id' => $temuan->id,
-            'judul_temuan' => $temuan->judul_temuan,
-            'nilai_temuan' => number_format((float) $temuan->nilai_temuan, 0, ',', '.'),
-            'paket_pekerjaan' => $temuan->paket_pekerjaan,
-            'jumlah_rekomendasi' => $temuan->rekomendasis_count,
-        ])->all(),
-    ])->all());
+    // Temuan tersimpan hanya ditampilkan (diubah lewat Matriks di Edit LHP); isian halaman ini hanya temuan baru.
+    $temuanTersimpan = $lhp->subObjeks->mapWithKeys(fn ($sub) => [$sub->id => $sub->temuans]);
+    $barisSubObjek = old('sub_objek', $lhp->subObjeks->map(fn ($sub) => $sub->only(['id', 'nama_sub_objek']))->all());
 @endphp
 
 @section('title', 'Sub Objek Pemeriksaan')
@@ -50,6 +42,14 @@
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
+            </div>
+        @endif
+
+        @if ($bisaKelola)
+            <div class="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+                Temuan yang sudah tersimpan adalah data yang sama dengan <span class="font-semibold">Matriks</span> di form LHP, jadi di sini hanya ditampilkan.
+                Untuk mengubah atau menghapusnya, buka <a href="{{ route('lhp-bpk-ri.edit', $lhp->lhp_bpk_ri_id) }}" class="font-semibold underline">Edit LHP</a>.
+                Halaman ini dipakai untuk memberi nama kelompok (Sub Objek) dan menambah temuan baru.
             </div>
         @endif
 
@@ -94,7 +94,7 @@
                 @endif
             </div>
             @if ($bisaKelola)
-                <p class="mt-2 text-xs text-slate-500">Perubahan, termasuk baris yang dihapus, baru tersimpan setelah menekan Simpan. Menghapus temuan juga menghapus rekomendasinya. Tombol Rekomendasi muncul setelah temuan disimpan.</p>
+<p class="mt-2 text-xs text-slate-500">Perubahan baru tersimpan setelah menekan Simpan. Tombol Rekomendasi muncul setelah temuan disimpan.</p>
             @endif
         </form>
     </div>

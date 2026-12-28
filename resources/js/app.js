@@ -269,7 +269,7 @@ function hitungPenanggungJawab() {
             const nilaiTemuanBaris = parseRupiah(tr.querySelector('[data-pj-nilai="nilai_temuan"]').value);
             const inputSetoran = [...tr.querySelectorAll('[data-setoran-nilai]')];
             const nilaiSelesai = inputSetoran.reduce((jumlah, input) => jumlah + parseRupiah(input.value), 0);
-            const nilaiBelum = nilaiTemuanBaris - nilaiSelesai;
+            const nilaiBelum = bulatkanSen(nilaiTemuanBaris - nilaiSelesai);
             tr.querySelector('[data-pj-nilai="nilai_selesai"]').value = formatRupiah(nilaiSelesai);
             tr.querySelector('[data-pj-nilai="nilai_belum"]').value = formatRupiah(nilaiBelum);
             inputSetoran.forEach((input, index) => {
@@ -314,7 +314,7 @@ function hitungPenanggungJawab() {
         const totalTemuan = totalPerTemuan.get(blok) ?? { jumlahBaris: 0, jumlahBarisUang: 0, inputPertamaUang: null };
         const totalNilai = totalTemuan.nilai_temuan_uang ?? 0;
         const nilaiTemuan = parseRupiah(blok.querySelector('input[name$="[nilai_temuan]"]:not([data-pj-nilai])')?.value ?? '0');
-        const selisih = nilaiTemuan - totalNilai;
+        const selisih = bulatkanSen(nilaiTemuan - totalNilai);
         const adaBarisUang = totalTemuan.jumlahBarisUang > 0;
         const adaBaris = totalTemuan.jumlahBaris > 0;
 
@@ -388,23 +388,37 @@ document.addEventListener('change', (event) => {
     }
 });
 
-const formatRupiah = (angka) => (angka < 0 ? '-' : '') + Math.abs(angka).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+const bulatkanSen = (angka) => Math.round(angka * 100) / 100;
 
-const parseRupiah = (teks) => parseInt(String(teks).replace(/\D/g, ''), 10) || 0;
+// Sen ditulis hanya bila ada: 1500000 → "1.500.000", 1500000.5 → "1.500.000,50".
+const formatRupiah = (angka) => {
+    const nilai = bulatkanSen(angka);
+    return (nilai < 0 ? '-' : '') + Math.abs(nilai).toLocaleString('id-ID', { minimumFractionDigits: Number.isInteger(nilai) ? 0 : 2, maximumFractionDigits: 2 });
+};
+
+// Titik = pemisah ribuan, koma = sen: "1.500.000,50" → 1500000.5.
+const parseRupiah = (teks) => {
+    const [bulat, sen = ''] = String(teks).replace(/[^\d,]/g, '').split(',');
+    return Number(`${bulat || 0}.${sen.slice(0, 2) || 0}`);
+};
+
+// Nilai mentah dari server atau hasil tempel memakai titik desimal: "1500000.50" → "1500000,50".
+const titikDesimalKeKoma = (teks) => teks.trim().replace(/^(-?\d+)\.(\d{1,2})$/, '$1,$2');
 
 /**
- * Format ulang input rupiah menjadi "1.500.000" sambil menjaga posisi kursor
- * (dihitung dari jumlah digit di kiri kursor).
+ * Format ulang input rupiah menjadi "1.500.000" (atau "1.500.000,50") sambil menjaga posisi kursor
+ * (dihitung dari jumlah digit/koma di kiri kursor).
  */
 function formatInputRupiah(input) {
-    const digitSebelumKursor = input.value.slice(0, input.selectionStart ?? input.value.length).replace(/\D/g, '').length;
-    const digit = input.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    const sebelumKursor = input.value.slice(0, input.selectionStart ?? input.value.length).replace(/[^\d,]/g, '').length;
+    const [bulat, ...sen] = input.value.replace(/[^\d,]/g, '').split(',');
+    const teksSen = sen.length > 0 ? `,${sen.join('').slice(0, 2)}` : '';
 
-    input.value = digit === '' ? '' : formatRupiah(parseInt(digit, 10));
+    input.value = bulat === '' && teksSen === '' ? '' : formatRupiah(Number(bulat || 0)) + teksSen;
 
     let posisi = 0;
-    for (let dilewati = 0; posisi < input.value.length && dilewati < digitSebelumKursor; posisi++) {
-        if (/\d/.test(input.value[posisi])) {
+    for (let dilewati = 0; posisi < input.value.length && dilewati < sebelumKursor; posisi++) {
+        if (/[\d,]/.test(input.value[posisi])) {
             dilewati++;
         }
     }
@@ -420,7 +434,10 @@ function hitungSisaTpgr(row) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[data-rupiah]').forEach(formatInputRupiah);
+    document.querySelectorAll('[data-rupiah]').forEach((input) => {
+        input.value = titikDesimalKeKoma(input.value);
+        formatInputRupiah(input);
+    });
     document.querySelectorAll('[data-tpgr-row]').forEach(hitungSisaTpgr);
     document.querySelectorAll('[data-rekomendasi-kartu]').forEach(perbaruiLabelJenisRekomendasi);
     updateRepeaterCount();
@@ -431,6 +448,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 document.addEventListener('input', (event) => {
     if (event.target.matches('[data-rupiah]')) {
+        if (event.inputType === 'insertFromPaste') {
+            event.target.value = titikDesimalKeKoma(event.target.value);
+        }
         formatInputRupiah(event.target);
         if (event.target.closest('[data-blok-temuan]')) {
             hitungAkumulasiTemuan();
@@ -441,4 +461,25 @@ document.addEventListener('input', (event) => {
     if (tpgrRow && event.target.matches('[data-tpgr-nilai], [data-tpgr-ditarik]')) {
         hitungSisaTpgr(tpgrRow);
     }
+});
+
+// Klik ganda pada Simpan mengirim form dua kali (data ganda, atau kiriman kedua menimpa yang pertama).
+// Dipasang di fase capture agar kiriman kedua berhenti sebelum listener form lain berjalan.
+const JEDA_KIRIM_ULANG = 30000;
+
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (form.method !== 'post') {
+        return;
+    }
+    if (Date.now() - Number(form.dataset.dikirimPada || 0) < JEDA_KIRIM_ULANG) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+    }
+    form.dataset.dikirimPada = String(Date.now());
+}, true);
+
+window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-dikirim-pada]').forEach((form) => delete form.dataset.dikirimPada);
 });

@@ -25,7 +25,7 @@
                 'Tanggal LHP' => $lhp->tanggal_lhp->locale('id')->translatedFormat('d F Y'),
                 'Judul Laporan' => $lhp->judul_laporan,
                 'Tahun Pemeriksaan' => $lhp->tahun_pemeriksaan,
-                'Pagu Anggaran yang diawasi' => 'Rp ' . number_format((float) $lhp->pagu_anggaran, 0, ',', '.'),
+                'Pagu Anggaran yang diawasi' => 'Rp ' . \App\Services\Rupiah::format($lhp->pagu_anggaran),
                 'Tahun Anggaran yang diawasi' => $lhp->tahun_anggaran_diawasi,
                 'Bidang/Wilayah Kerja' => $lhp->bidangWilayahKerja?->name,
                 'Jenis Pengawasan/Objek Pemeriksaan' => $lhp->jenisPengawasan?->name,
@@ -33,7 +33,7 @@
                 'Nama Objek Pemeriksaan' => $lhp->opd?->kode_nama,
                 'Kecamatan' => $lhp->opd?->kecamatan ?: '-',
                 'Jumlah Temuan' => $lhp->temuans->count(),
-                'Total Nilai Temuan' => 'Rp ' . number_format($lhp->totalNilaiTemuan(), 0, ',', '.'),
+                'Total Nilai Temuan' => 'Rp ' . \App\Services\Rupiah::format($lhp->totalNilaiTemuan()),
                 'Total Jumlah Rekomendasi' => $lhp->jumlah_rekomendasi,
                 'Total Jumlah Selesai' => $lhp->jumlah_selesai,
                 'Total Jumlah Dalam Proses' => $lhp->jumlah_dalam_proses,
@@ -41,7 +41,7 @@
                 'Total Jumlah Tidak Dapat Ditindak Lanjuti dengan alasan yang Sah' => $lhp->jumlah_tidak_dapat_ditindaklanjuti,
                 'Total Jumlah Sisa yang belum ditindaklanjuti' => $lhp->jumlah_sisa,
                 ...collect(\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT)
-                    ->mapWithKeys(fn (string $teks, string $kolom) => ['Total '.$teks => 'Rp ' . number_format((float) $lhp->{$kolom}, 0, ',', '.')])
+                    ->mapWithKeys(fn (string $teks, string $kolom) => ['Total '.$teks => 'Rp ' . \App\Services\Rupiah::format($lhp->{$kolom})])
                     ->all(),
                 'Nomor ST' => $lhp->nomor_st,
                 'Tanggal ST' => $lhp->tanggal_st->locale('id')->translatedFormat('d F Y'),
@@ -99,7 +99,7 @@
                         <dt class="text-slate-600">Kode Temuan</dt>
                         <dd class="text-slate-800">{{ $temuan->temuan ? $temuan->temuan->kode_lengkap.' - '.$temuan->temuan->deskripsi_jenis : '-' }}</dd>
                         <dt class="text-slate-600">Nilai Temuan</dt>
-                        <dd class="text-slate-800">Rp {{ number_format((float) $temuan->nilai_temuan, 0, ',', '.') }}</dd>
+                        <dd class="text-slate-800">Rp {{ \App\Services\Rupiah::format($temuan->nilai_temuan) }}</dd>
                         <dt class="text-slate-600">Uraian Ringkas Penyebab</dt>
                         <dd class="text-slate-800">{{ $temuan->uraian_ringkas_penyebab ?: '-' }}</dd>
                     </dl>
@@ -114,8 +114,8 @@
                             $selisihPenanggungJawab = round((float) $temuan->nilai_temuan - (float) $totalPenanggungJawabUang, 2);
                         @endphp
                         <p class="mt-2 text-xs font-semibold {{ $selisihPenanggungJawab == 0 ? 'text-green-700' : 'text-red-600' }}">
-                            Total Nilai Temuan penanggung jawab rekomendasi Uang: Rp {{ number_format((float) $totalPenanggungJawabUang, 0, ',', '.') }}
-                            {{ $selisihPenanggungJawab == 0 ? '(sesuai dengan Nilai Temuan).' : '(tidak sesuai dengan Nilai Temuan, selisih Rp '.number_format(abs($selisihPenanggungJawab), 0, ',', '.').').' }}
+                            Total Nilai Temuan penanggung jawab rekomendasi Uang: Rp {{ \App\Services\Rupiah::format($totalPenanggungJawabUang) }}
+                            {{ $selisihPenanggungJawab == 0 ? '(sesuai dengan Nilai Temuan).' : '(tidak sesuai dengan Nilai Temuan, selisih Rp '.\App\Services\Rupiah::format(abs($selisihPenanggungJawab)).').' }}
                         </p>
                     @endif
                     <div class="mt-2">

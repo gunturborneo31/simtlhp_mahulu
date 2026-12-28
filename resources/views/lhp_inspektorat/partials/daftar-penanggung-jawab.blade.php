@@ -7,7 +7,7 @@
     $temuan ??= null;
     $daftarPenanggungJawab ??= $temuan->penanggungJawabs;
     $kolomNilai = \App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI;
-    $rupiah = fn ($angka) => 'Rp '.number_format((float) $angka, 0, ',', '.');
+    $rupiah = fn ($angka) => 'Rp '.\App\Services\Rupiah::format($angka);
     $selisihPenanggungJawab = $temuan ? round((float) $temuan->nilai_temuan - (float) $daftarPenanggungJawab->sum('nilai_temuan'), 2) : 0;
 @endphp
 <div>

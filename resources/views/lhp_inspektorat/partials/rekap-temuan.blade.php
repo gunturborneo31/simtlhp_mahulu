@@ -19,7 +19,7 @@
             return old($kunciOld($kolom));
         }
 
-        return number_format((float) ($temuan?->{$kolom} ?? 0), 0, ',', '.');
+        return \App\Services\Rupiah::format(($temuan?->{$kolom} ?? 0));
     };
     $kelasInput = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200';
     $kelasLabel = 'mb-1 block text-xs font-medium text-slate-700';
@@ -47,7 +47,7 @@
                 <div class="relative">
                     <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-500">Rp</span>
                     <input class="{{ $kelasInput }} pl-10 @if ($nominalDariPenanggungJawab) bg-slate-50 @endif" id="{{ $kolom }}{{ $akhiran }}" name="{{ $namaKolom($kolom) }}" type="text"
-                        inputmode="numeric" autocomplete="off" data-rupiah placeholder="0" value="{{ $nilaiRupiah($kolom) }}"
+                        inputmode="decimal" autocomplete="off" data-rupiah placeholder="0" value="{{ $nilaiRupiah($kolom) }}"
                         data-rekap-dari-pj="{{ $kolomDariPenanggungJawab[$kolom] }}" @if ($nominalDariPenanggungJawab) readonly tabindex="-1" @endif>
                 </div>
             </div>

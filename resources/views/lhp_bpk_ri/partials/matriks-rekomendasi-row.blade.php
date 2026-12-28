@@ -1,5 +1,5 @@
 {{--
-    Satu baris Matriks Pemantauan Tindak Lanjut (satu rekomendasi), kolom 5-18 file Excel, ditambah kolom 19 (berkas tindak lanjut).
+    Satu baris Matriks Pemantauan Tindak Lanjut (satu rekomendasi), ditambah kolom aplikasi Nama Paket Pekerjaan.
     Pada baris pertama sebuah temuan ($pertama), sel temuan (kolom 1-4) ikut dirender dengan rowspan.
     $t: kunci temuan, $r: kunci rekomendasi, $row: isian rekomendasi, $temuan: isian temuan,
     $pertama: baris pertama temuan, $jumlahBaris: rowspan sel temuan.
@@ -46,6 +46,12 @@
         @endif
         <textarea name="{{ $nama('uraian_rekomendasi') }}" rows="4" required class="{{ $sel }}" placeholder="Uraian rekomendasi">{{ $row['uraian_rekomendasi'] ?? '' }}</textarea>
     </td>
+    @if ($pertama)
+        <td data-sel-temuan rowspan="{{ $jumlahBaris }}" class="{{ $td }}">
+            <input name="temuan[{{ $t }}][paket_pekerjaan]" type="text" maxlength="255"
+                class="{{ $sel }}" placeholder="Nama Paket Pekerjaan" value="{{ $temuan['paket_pekerjaan'] ?? '' }}">
+        </td>
+    @endif
     <td class="{{ $td }}">
         <input name="{{ $nama('jumlah_rekomendasi') }}" type="number" min="0" step="1" data-matriks-jml="rekomendasi"
             class="{{ $inputJml }}" value="{{ $row['jumlah_rekomendasi'] ?? 1 }}">

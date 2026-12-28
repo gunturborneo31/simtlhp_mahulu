@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Document;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
+use App\Services\VersiData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -34,7 +36,7 @@ class LhpBpkRiRekomendasiController extends Controller
         $data = $this->validasi($request);
         $this->validasiBerkas($request);
 
-        $rekomendasi = $temuan->rekomendasis()->create($data);
+        $rekomendasi = $temuan->rekomendasis()->create([...$data, ...(new LhpBpkRiTemuanRekomendasi)->jmlUntukStatus($data['status'])]);
         $this->simpanBerkas($rekomendasi, $request);
 
         return redirect()->route('lhp-bpk-ri.rekomendasi.index', $temuan->id)
@@ -49,7 +51,12 @@ class LhpBpkRiRekomendasiController extends Controller
         $data = $this->validasi($request);
         $this->validasiBerkas($request);
 
-        $rekomendasi->update($data);
+        // Status & kolom Jml di Matriks adalah data yang sama, jadi diubah bersama.
+        DB::transaction(function () use ($request, $rekomendasi, $data): void {
+            $terkini = LhpBpkRiTemuanRekomendasi::whereKey($rekomendasi->id)->lockForUpdate()->firstOrFail();
+            VersiData::pastikanSama($request, VersiData::baris($terkini));
+            $terkini->update([...$data, ...$terkini->jmlUntukStatus($data['status'])]);
+        });
         $this->simpanBerkas($rekomendasi, $request);
 
         // Berkas lama yang dicentang "Hapus" (hanya milik rekomendasi ini).
@@ -84,6 +91,24 @@ class LhpBpkRiRekomendasiController extends Controller
         abort_unless(Storage::exists($berkas->file_path), 404);
 
         return Storage::download($berkas->file_path, $berkas->file_name);
+    }
+
+    public function pratinjauBerkas(int $dokumenId): StreamedResponse
+    {
+        $berkas = Document::where('document_type', Document::JENIS_TL_BPK)->findOrFail($dokumenId);
+
+        abort_unless(Storage::exists($berkas->file_path), 404);
+
+        $mimeType = $berkas->mime_type;
+        if (! in_array($mimeType, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            return Storage::download($berkas->file_path, $berkas->file_name);
+        }
+
+        return Storage::response($berkas->file_path, $berkas->file_name, [
+            'Content-Type' => $mimeType,
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
     }
 
     private function validasiBerkas(Request $request): void

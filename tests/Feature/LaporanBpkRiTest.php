@@ -228,6 +228,11 @@ class LaporanBpkRiTest extends TestCase
             'document_type' => Document::JENIS_TL_BPK, 'file_name' => 'bukti-setor.pdf', 'keterangan' => 'STS Maret',
             'file_path' => 'bpk-tindak-lanjut/bukti-setor.pdf', 'mime_type' => 'application/pdf', 'file_size' => 10, 'disk' => 'local',
         ]);
+        $foto = $rek1->documents()->create([
+            'document_type' => Document::JENIS_TL_BPK, 'file_name' => 'foto-bukti.jpg', 'keterangan' => 'Foto bukti setor',
+            'file_path' => 'bpk-tindak-lanjut/foto-bukti.jpg', 'mime_type' => 'image/jpeg', 'file_size' => 10, 'disk' => 'local',
+        ]);
+        Storage::disk('local')->put($foto->file_path, 'gambar');
         // Temuan kedua pada LHP yang sama → sel Nomor & Tgl LHP digabung.
         $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 50000]);
 
@@ -245,7 +250,20 @@ class LaporanBpkRiTest extends TestCase
             ->assertSee('15 Maret 2023')
             ->assertSee('Semester II 2023')
             ->assertSee('bukti-setor.pdf')
+            ->assertSee(route('lhp-bpk-ri.berkas.pratinjau', $rek1->documents()->firstOrFail()->id), false)
+            ->assertSee('target="_blank" rel="noopener"', false)
+            ->assertSee('<img src="'.route('lhp-bpk-ri.berkas.pratinjau', $foto->id).'"', false)
+            ->assertSee('aria-label="Perbesar foto-bukti.jpg"', false)
+            ->assertSee('aria-label="Unduh foto-bukti.jpg"', false)
+            ->assertSee('href="'.route('lhp-bpk-ri.berkas.unduh', $foto->id).'"', false)
             ->assertSee('STS Maret');
+
+        $pratinjauFoto = $this->actingAs($this->pengelola)
+            ->get(route('lhp-bpk-ri.berkas.pratinjau', $foto->id))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg')
+            ->assertStreamedContent('gambar');
+        $this->assertStringStartsWith('inline;', $pratinjauFoto->headers->get('Content-Disposition'));
 
         $respons = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', 'daftar-kerugian'))->assertOk();
         $lembar = IOFactory::load($respons->baseResponse->getFile()->getPathname())->getActiveSheet();

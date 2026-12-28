@@ -17,7 +17,7 @@
         <div>
             <span class="mb-1 block text-[11px] font-medium text-slate-500" data-pj-label data-pj-label-uang="Nilai Setoran (Rp)" data-pj-label-administrasi="Jumlah Setoran">Nilai Setoran (Rp)</span>
             <input class="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-200"
-                name="{{ $namaSetoran }}[nilai_selesai]" type="text" inputmode="numeric" autocomplete="off" data-rupiah data-setoran-nilai
+                name="{{ $namaSetoran }}[nilai_selesai]" type="text" inputmode="decimal" autocomplete="off" data-rupiah data-setoran-nilai
                 data-pj-input-label-uang="Nilai Selesai/Setoran Penanggung Jawab"
                 data-pj-input-label-administrasi="Jumlah Selesai/Setoran Penanggung Jawab"
                 aria-label="Nilai Selesai/Setoran Penanggung Jawab" placeholder="0" value="{{ $isianSetoran['nilai_selesai'] ?? '' }}">

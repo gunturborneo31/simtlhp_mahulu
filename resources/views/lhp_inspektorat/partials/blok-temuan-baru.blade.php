@@ -15,7 +15,7 @@
     $pesanPenanggungJawab = $errors->first("temuan.{$t}.penanggung_jawab");
     // Nominal tindak lanjut tersimpan, dipakai panel Akumulasi untuk temuan yang tidak memiliki penanggung jawab.
     $nominalTersimpan = collect(array_keys(\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT))
-        ->mapWithKeys(fn (string $kolom) => [$kolom => (int) round((float) ($temuanModel?->{$kolom} ?? 0))])->all();
+        ->mapWithKeys(fn (string $kolom) => [$kolom => round((float) ($temuanModel?->{$kolom} ?? 0), 2)])->all();
 @endphp
 <div data-repeater-row data-blok-temuan data-nominal-tersimpan='@json($nominalTersimpan)' class="rounded-lg border border-sky-200 bg-sky-50/40 p-4">
     @if (! empty($isian['id']))

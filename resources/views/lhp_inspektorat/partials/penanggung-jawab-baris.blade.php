@@ -25,7 +25,7 @@
         <input type="hidden" name="{{ $namaAwal }}[{{ $i }}][setoran_dikirim]" value="1">
     </td>
     <td class="px-3 py-3">
-        <input class="{{ $kelasInput }}" name="{{ $namaAwal }}[{{ $i }}][nilai_temuan]" type="text" inputmode="numeric" autocomplete="off"
+        <input class="{{ $kelasInput }}" name="{{ $namaAwal }}[{{ $i }}][nilai_temuan]" type="text" inputmode="decimal" autocomplete="off"
             data-rupiah data-pj-nilai="nilai_temuan" required placeholder="0"
             data-pj-input-label-uang="Nilai Temuan Penanggung Jawab"
             data-pj-input-label-administrasi="Jumlah Temuan Penanggung Jawab"

@@ -102,6 +102,38 @@ class LhpBpkRiTemuanRekomendasi extends Model
         return self::STATUS[$this->status] ?? $this->status;
     }
 
+    /**
+     * Status menurut kolom Jml pertama yang terisi; null bila semua Jml masih 0.
+     */
+    public function statusDariJml(): ?string
+    {
+        foreach (self::KOLOM_JML_STATUS as $status => $kolom) {
+            if ((int) $this->{$kolom} > 0) {
+                return $status;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Kolom Jml yang sesuai dengan status pilihan halaman Rekomendasi. Jml dari Matriks yang sudah
+     * sejalan dengan status itu (termasuk yang terbagi ke beberapa status) dibiarkan.
+     *
+     * @return array<string, int>
+     */
+    public function jmlUntukStatus(string $status): array
+    {
+        if ($this->statusDariJml() === $status) {
+            return [];
+        }
+
+        return [
+            ...array_fill_keys(array_values(self::KOLOM_JML_STATUS), 0),
+            self::KOLOM_JML_STATUS[$status] => max(1, (int) $this->jumlah_rekomendasi),
+        ];
+    }
+
     /** Batas ukuran per berkas tindak lanjut BPK (kolom 19), dalam KB: 20 MB. */
     public const BATAS_BERKAS_KB = 20480;
 

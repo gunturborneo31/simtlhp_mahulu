@@ -232,7 +232,7 @@ TPGR (Tuntutan Perbendaharaan / Ganti Rugi) dicatat **per rekomendasi**.
 4. Klik **Simpan**. Data TPGR bisa diubah atau dihapus kapan saja.
 
 > Verifikator hanya bisa melihat data TPGR.
-> Nilai rekomendasi pada Matrik Temuan (1.2) dan laporan 1.4–1.7 berasal dari data TPGR. Rincian Kerugian (1.3) memakai data **Penanggung Jawab** bila ada, dan TPGR bila belum ada penanggung jawab.
+> Nilai rekomendasi pada Matrik Temuan (1.2), Rincian Kerugian (1.3), dan laporan 1.4–1.7 berasal dari data **Penanggung Jawab** (Nilai Temuan dan setorannya). Data TPGR hanya dipakai untuk rekomendasi lama yang belum memiliki penanggung jawab.
 
 ### 5.8 Rencana Aksi (**Pengelola Data**, hanya untuk LHP berstatus **Setuju**)
 1. Di daftar LHP, klik tombol **Rencana Aksi** pada LHP yang sudah Setuju.
@@ -277,13 +277,21 @@ flowchart LR
 2. Isi data **Surat Tugas**: nomor, tanggal, tanggal mulai dan berakhir, perihal, dan **Objek Pemeriksaan** (mis. "LKPD TA 2026").
 3. Isi **Anggota tim**. Klik **+** untuk menambah anggota.
 4. Klik **+ Tambah LHP** untuk setiap LHP di bawah Surat Tugas ini, lalu isi nomor LHP, tanggal, OPD, dan judul laporan.
-5. Klik **Simpan**.
+5. Isi **Matriks Pemantauan Tindak Lanjut** (klik **+ Tambah Temuan** atau isi dari file Excel).
+6. Klik **Simpan**.
+
+**Mengisi nilai rupiah pada matriks:**
+- Nilai diisi **sampai sen**. Boleh diketik dengan atau tanpa titik; setelah selesai mengetik (klik di luar kolom atau tekan Enter) nilai otomatis dirapikan, mis. `148705200.96` → `148.705.200,96` dan `1500000` → `1.500.000,00`.
+- **Nilai Temuan** (kolom 4) dan **Nilai Rekomendasi** (kolom 7) diisi sendiri-sendiri dan boleh berbeda. Mengubah Nilai Rekomendasi tidak mengubah Nilai Temuan.
+- Penjumlahan tetap bisa diketik, mis. `1.000.000+500.000`; hasilnya dipakai setelah Enter.
 
 ### 6.2 Sub Objek dan Temuan
+Temuan di halaman Sub Objek adalah **data yang sama** dengan Matriks di form LHP. Temuan yang sudah tersimpan hanya ditampilkan di sini; untuk mengubah atau menghapusnya, buka **Edit LHP**.
+
 1. Pada baris LHP, klik **Kelola Sub Objek**.
-2. Klik **+ Tambah** untuk menambah Sub Objek (mis. "Pendapatan").
-3. Di setiap Sub Objek, tambahkan **Temuan** berisi judul temuan, **nilai temuan**, dan paket pekerjaan.
-4. Klik **Simpan**. Semua Sub Objek dan Temuan tersimpan sekaligus.
+2. Ubah nama Sub Objek (mis. "Pendapatan") atau klik **+ Tambah** untuk Sub Objek baru.
+3. Bila perlu, tambahkan **Temuan** baru berisi judul temuan, **nilai temuan**, dan paket pekerjaan.
+4. Klik **Simpan**. Sub Objek yang masih berisi temuan tidak bisa dihapus.
 
 ### 6.3 Rekomendasi BPK
 1. Pada temuan, klik tombol **Rekomendasi (n)**.
@@ -294,6 +302,9 @@ flowchart LR
    - Tidak Dapat Ditindaklanjuti dengan Alasan yang Sah
 3. Isi **Rencana Aksi** dan **Waktu Pelaksanaan** bila ada, lalu klik **Simpan**.
 4. Status diperbarui setiap kali ada perkembangan tindak lanjut.
+5. Status di halaman ini dan kolom **Jml** di Matriks saling mengikuti.
+
+> **"Data ini sudah berubah sejak halaman dibuka"** berarti data yang sama sudah disimpan dari tab, halaman, atau pengguna lain. Isian belum disimpan supaya perubahan itu tidak tertimpa. Buka ulang halamannya, lalu ulangi perubahannya.
 
 ---
 
@@ -315,6 +326,11 @@ Semua laporan hanya untuk dilihat. Setiap laporan punya **filter** dan tombol **
 
 Pilihan **Tahun** pada semua laporan (Inspektorat dan BPK RI) memiliki opsi **Semua Tahun**; judul laporan dan file Excel ikut bertuliskan "SEMUA TAHUN". Kolom **NAMA TPGR** pada Rincian Kerugian (1.3) berisi penanggung jawab rekomendasi **Uang**.
 
+**Matrik Temuan (1.2):**
+- **Nilai Rekomendasi** (kolom 8) = total Nilai Temuan penanggung jawab rekomendasi itu; **Nilai yang Sesuai** (kolom 11) = total setoran yang sudah dihitung (setoran pada LHP dan setoran susulan yang disetujui); **Nilai Belum Selesai** (kolom 12) = 8 − 11. Rekomendasi **Administrasi** bernilai 0.
+- **Tindak Lanjut Entitas yang Diperiksa** (kolom 9) terisi otomatis dari: keterangan **Rencana Aksi**, berkas **Upload TLHP** (LHP, temuan, rekomendasi), **setoran penanggung jawab** (mis. "Budi Santoso: setor Rp 5.000.000"), dan **dokumen penanggung jawab**. Setoran susulan yang belum disetujui tidak ditampilkan.
+- Berkas tampil sebagai gambar kecil (JPG/PNG) atau ikon PDF. Arahkan mouse ke gambar, lalu klik ikon **Pratinjau** (🔍, membuka di tab baru) atau **Unduh** (⬇). Di file Excel kolom ini berupa teks.
+
 Di halaman **Data LHP (1.1)** juga ada tombol **Download (1.3)**.
 
 **Format file Excel** mengikuti Excel acuan Inspektorat:
@@ -327,19 +343,21 @@ Di halaman **Data LHP (1.1)** juga ada tombol **Download (1.3)**.
 | 1.6 | Data Temuan |
 | 1.7 | Rekap Temuan Rekomendasi dan Rekap TL (dua lembar) |
 
-Nilai pada 1.4, 1.5, dan 1.6 mengikuti Excel acuan: **Selesai** = uang yang ditarik, **Belum** = seluruh sisa, **Dalam Proses** = 0. Pilih semester **Setahun** untuk rekap satu tahun penuh.
+Nilai pada 1.4, 1.5, dan 1.6 mengikuti Excel acuan: **Rekomendasi** = total Nilai Temuan penanggung jawab, **Selesai** = total setoran yang sudah dihitung, **Belum** = seluruh sisa, **Dalam Proses** = 0. Rekomendasi Administrasi bernilai 0; rekomendasi lama tanpa penanggung jawab memakai TPGR (nilai dan uang yang ditarik). Pilih semester **Setahun** untuk rekap satu tahun penuh.
 
 ### 7.2 Laporan LHP BPK RI
 
 | Laporan | Filter |
 |---|---|
 | Matrik Temuan (2.2) | Sub Objek, Tahun |
-| Daftar Kerugian Negara dan Daerah Per Laporan | Objek Pemeriksaan, Sub Objek |
+| Daftar Kerugian Negara dan Daerah Per Laporan | Objek Pemeriksaan, Sub Objek, OPD Penanggung Jawab |
 | DRTLHP | Tahun, Semester |
 | Rekapitulasi Hasil Pemantauan TLHP BPK | – |
 | Matriks Rencana Aksi | Sub Objek, Tahun |
 
 Di halaman **Data LHP (2.1)** juga ada tombol **Download (2.3)**.
+
+**Daftar Kerugian Negara dan Daerah Per Laporan:** satu baris per temuan. **Nilai Rekomendasi** = jumlah Nilai Rekomendasi seluruh rekomendasi temuan itu (bukan Nilai Temuan, karena keduanya boleh berbeda); **Setor** = jumlah Nilai Penyetoran; **Sisa** = Nilai Rekomendasi − Setor.
 
 ### 7.3 Menu Pemantauan Kerugian Negara
 Pintasan ke dua laporan kerugian:

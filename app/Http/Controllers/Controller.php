@@ -24,8 +24,8 @@ abstract class Controller
                 continue;
             }
 
-            if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$|^-?\d+,\d+$/', trim($value))) {
-                Arr::set($input, $key, str_replace(['.', ','], ['', '.'], trim($value)));
+            if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d*)?$|^-?\d+,\d*$/', trim($value))) {
+                Arr::set($input, $key, rtrim(str_replace(['.', ','], ['', '.'], trim($value)), '.'));
             }
         }
 

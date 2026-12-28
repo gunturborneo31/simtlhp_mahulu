@@ -6,6 +6,7 @@ use App\Models\BidangWilayahKerja;
 use App\Models\JenisKerugian;
 use App\Models\JenisPengawasan;
 use App\Models\JenisStatus;
+use App\Models\LhpBpkRi;
 use App\Models\Opd;
 use App\Models\Panduan;
 use App\Models\Penandatangan;
@@ -320,5 +321,28 @@ class MasterCrudTest extends TestCase
 
         $this->assertDatabaseHas('temuans', $payload);
         $this->assertSame(1, Temuan::count());
+    }
+
+    public function test_kode_status_yang_dipakai_rekap_tidak_bisa_diganti(): void
+    {
+        $status = JenisStatus::create(['kode_status' => 'S', 'jenis_status' => 'Selesai']);
+
+        $this->actingAs($this->admin)->put(route('master.jenis-status.update', $status->id), ['kode_status' => 'SLS', 'jenis_status' => 'Selesai'])
+            ->assertSessionHasErrors('kode_status');
+        $this->put(route('master.jenis-status.update', $status->id), ['kode_status' => 'S', 'jenis_status' => 'Sudah Selesai'])->assertSessionHasNoErrors();
+        $this->assertSame('Sudah Selesai', $status->refresh()->jenis_status);
+    }
+
+    public function test_opd_yang_dipakai_rekomendasi_bpk_tidak_bisa_dihapus(): void
+    {
+        $opd = Opd::create(['kode' => 'X.99', 'nama' => 'OPD Rekomendasi']);
+        $st = LhpBpkRi::create(['nomor_st' => '1', 'tanggal_st' => '2023-01-01', 'tanggal_mulai_st' => '2023-01-01', 'tanggal_berakhir_st' => '2023-01-02', 'perihal_surat_tugas' => 'X']);
+        $st->lhps()->create(['nomor_lhp' => '1', 'tanggal_lhp' => '2023-01-01', 'tahun_pemeriksaan' => 2023])
+            ->subObjeks()->create(['nama_sub_objek' => 'A'])
+            ->temuans()->create(['judul_temuan' => 'T', 'nilai_temuan' => 0])
+            ->rekomendasis()->create(['uraian_rekomendasi' => 'R', 'nilai_rekomendasi' => 0, 'status' => 'sesuai', 'opd_id' => $opd->id]);
+
+        $this->actingAs($this->admin)->delete(route('master.opd.destroy', $opd->id))->assertSessionHas('error');
+        $this->assertModelExists($opd);
     }
 }

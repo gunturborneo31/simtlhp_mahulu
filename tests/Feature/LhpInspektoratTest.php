@@ -2319,4 +2319,54 @@ class LhpInspektoratTest extends TestCase
             ])
             ->assertSessionHasErrors('nilai_dalam_proses');
     }
+
+    public function test_edit_dari_halaman_kedaluwarsa_ditolak_dan_temuan_baru_tidak_terhapus(): void
+    {
+        $lhp = $this->buatLhp();
+        $versi = $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.edit', $lhp->id))->assertSee('name="_versi"', false)->viewData('versi');
+        $isian = [...$this->isianFormEdit($lhp), '_versi' => $versi];
+
+        $this->post(route('lhp-inspektorat.temuan.store', $lhp->id), Arr::only($this->payload(['judul_temuan' => 'Dari tab lain']), ['judul_temuan', 'temuan_id', 'nilai_temuan', 'uraian_ringkas_penyebab', 'rekomendasi']))
+            ->assertSessionHasNoErrors();
+
+        $this->put(route('lhp-inspektorat.update', $lhp->id), $isian)->assertSessionHasErrors('_versi');
+        $this->assertSame(2, $lhp->temuans()->count());
+
+        $versi = $this->get(route('lhp-inspektorat.edit', $lhp->id))->viewData('versi');
+        $this->put(route('lhp-inspektorat.update', $lhp->id), [...$this->isianFormEdit($lhp->fresh()), '_versi' => $versi])->assertSessionHasNoErrors();
+    }
+
+    public function test_sen_tampil_utuh_di_form_edit_dan_kelola(): void
+    {
+        $lhp = $this->buatLhp();
+        $lhp->update(['pagu_anggaran' => 1500000.5]);
+        $lhp->temuans()->firstOrFail()->update(['nilai_temuan' => 148705200.96]);
+
+        $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.edit', $lhp->id))
+            ->assertSee('value="1.500.000,50"', false)
+            ->assertSee('value="148.705.200,96"', false);
+        $this->get(route('lhp-inspektorat.temuan', $lhp->id))->assertSee('value="148.705.200,96"', false);
+    }
+
+    public function test_ubah_jenis_rekomendasi_di_kelola_menghitung_ulang_nominal_dan_total_tak_cocok_tidak_bisa_diajukan(): void
+    {
+        $lhp = $this->buatLhp();
+        $temuan = $lhp->temuans()->firstOrFail();
+        [$pertama, $kedua] = $temuan->rekomendasis()->get();
+        foreach ([[$pertama, 400000], [$kedua, 200000]] as [$rekomendasi, $nilai]) {
+            $rekomendasi->penanggungJawabs()->create(['nama' => 'Budi', 'nilai_temuan' => $nilai, 'nilai_selesai' => 0, 'nilai_belum' => $nilai, 'lhp_inspektorat_temuan_id' => $temuan->id]);
+        }
+
+        $this->actingAs($this->pengelola)->put(route('lhp-inspektorat.rekomendasi.update', [$lhp->id, $kedua->id]), [
+            ...$kedua->only(['uraian_rekomendasi', 'rekomendasi_id', 'jenis_status_id', 'jenis_kerugian_id']), 'jenis_rekomendasi' => 'administrasi',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('400000.00', $temuan->refresh()->nilai_belum_ditindaklanjuti);
+        $this->assertSame('400000.00', $lhp->refresh()->nilai_belum_ditindaklanjuti);
+
+        $this->post(route('lhp-inspektorat.ajukan', $lhp->id))->assertSessionHas('error');
+        $this->assertSame('draft', $lhp->refresh()->status);
+
+        $temuan->update(['nilai_temuan' => 400000]);
+        $this->post(route('lhp-inspektorat.ajukan', $lhp->id))->assertSessionHas('success');
+    }
 }

@@ -12,7 +12,7 @@
     @foreach (\App\Models\LhpInspektorat::LABEL_NILAI_TINDAK_LANJUT as $kolom => $judulKolom)
         <div class="flex justify-between gap-3 border-b border-slate-200 py-1">
             <dt class="text-slate-600">{{ $judulKolom }}</dt>
-            <dd class="font-semibold text-slate-800">Rp {{ number_format((float) $temuan->{$kolom}, 0, ',', '.') }}</dd>
+            <dd class="font-semibold text-slate-800">Rp {{ \App\Services\Rupiah::format($temuan->{$kolom}) }}</dd>
         </div>
     @endforeach
 </dl>

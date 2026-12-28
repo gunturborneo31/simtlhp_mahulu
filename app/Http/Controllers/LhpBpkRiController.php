@@ -6,11 +6,12 @@ use App\Imports\MatriksPemantauanBpkImport;
 use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
-use App\Models\LhpBpkRiSubObjek;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
 use App\Services\LaporanBpkRi;
+use App\Services\Rupiah;
+use App\Services\VersiData;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -98,6 +100,7 @@ class LhpBpkRiController extends Controller
         return view('lhp_bpk_ri.form', [
             'st' => $st,
             'opdOptions' => $this->opdOptions([...$st->lhps->pluck('opd_id')->all(), ...$opdTerpakai->all()]),
+            'versi' => VersiData::bpk($st),
             'matriksTersimpan' => $this->matriksTersimpan($st),
             'berkasTersimpan' => $st->lhps->flatMap(fn (LhpBpkRiLhp $lhp) => $lhp->subObjeks->flatMap->temuans->flatMap->rekomendasis)
                 ->mapWithKeys(fn (LhpBpkRiTemuanRekomendasi $rekomendasi) => [$rekomendasi->id => $rekomendasi->berkasTindakLanjut]),
@@ -121,6 +124,9 @@ class LhpBpkRiController extends Controller
         $data['lhp'] = $this->opdLhpDariMatriks($data['lhp'], $data['temuan'] ?? []);
 
         DB::transaction(function () use ($st, $data, $request, $adaMatriks): void {
+            LhpBpkRi::whereKey($st->id)->lockForUpdate()->first();
+            VersiData::pastikanSama($request, VersiData::bpk($st));
+
             // Isian Surat Tugas tidak ada di form: hanya kolom yang dikirim yang diubah.
             $st->update(array_filter($this->stAttributes($data), fn ($nilai) => $nilai !== null));
 
@@ -133,6 +139,9 @@ class LhpBpkRiController extends Controller
                 $this->sinkronMatriks($st, $lhpPerBaris, $data['temuan'] ?? [], $request);
                 $this->hapusBerkasTerpilih($st, (array) ($data['hapus_berkas_matriks'] ?? []));
             }
+
+            // Setelah matriks, agar temuan yang dipindah dari LHP yang dibuang tidak ikut terhapus.
+            $st->lhps()->whereNotIn('id', collect($lhpPerBaris)->pluck('id'))->delete();
         });
 
         LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
@@ -162,21 +171,22 @@ class LhpBpkRiController extends Controller
     }
 
     /**
-     * Simpan seluruh isian halaman Sub Objek sekaligus (tombol "Simpan" di bawah):
-     * baris yang dihapus dari halaman ikut terhapus, baris baru dibuat.
+     * Simpan halaman Sub Objek: nama kelompok diubah, kelompok & temuan baru ditambahkan.
+     * Temuan yang sudah tersimpan juga tampil di Matriks form Edit LHP, jadi hanya diubah/dihapus di sana:
+     * halaman ini tidak pernah menimpa atau menghapusnya.
      */
     public function subObjekSimpan(Request $request, int $lhpId): RedirectResponse
     {
         $lhp = LhpBpkRiLhp::findOrFail($lhpId);
 
         $this->normalisasiRupiah($request, ['sub_objek.*.temuan.*.nilai_temuan']);
+        $request->merge(['sub_objek' => $this->hanyaTemuanBaru((array) $request->input('sub_objek', []))]);
 
         $data = $request->validate([
             'sub_objek' => ['nullable', 'array'],
             'sub_objek.*.id' => ['nullable', 'integer'],
             'sub_objek.*.nama_sub_objek' => ['required', 'string', 'max:255'],
             'sub_objek.*.temuan' => ['nullable', 'array'],
-            'sub_objek.*.temuan.*.id' => ['nullable', 'integer'],
             'sub_objek.*.temuan.*.judul_temuan' => ['required', 'string', 'max:255'],
             'sub_objek.*.temuan.*.nilai_temuan' => ['required', 'numeric', 'min:0'],
             'sub_objek.*.temuan.*.paket_pekerjaan' => ['required', 'string', 'max:255'],
@@ -194,16 +204,40 @@ class LhpBpkRiController extends Controller
                 $subObjek = $this->simpanBaris($lhp->subObjeks(), $baris['id'] ?? null, ['nama_sub_objek' => $baris['nama_sub_objek']]);
                 $dipertahankan[] = $subObjek->id;
 
-                $this->sinkronTemuan($subObjek, $baris['temuan'] ?? []);
+                foreach ($baris['temuan'] ?? [] as $temuan) {
+                    $subObjek->temuans()->create($temuan);
+                }
             }
 
-            $lhp->subObjeks()->whereNotIn('id', $dipertahankan)->delete();
+            $dibuang = $lhp->subObjeks()->whereNotIn('id', $dipertahankan)->withCount('temuans')->get();
+            $masihBerisi = $dibuang->where('temuans_count', '>', 0);
+            if ($masihBerisi->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'sub_objek' => 'Sub Objek "'.$masihBerisi->pluck('nama_sub_objek')->join('", "').'" masih memiliki temuan sehingga tidak dihapus. Hapus temuannya lebih dulu lewat Edit LHP, lalu buka ulang halaman ini.',
+                ]);
+            }
+            $dibuang->each->delete();
         });
-
-        LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
 
         return redirect()->route('lhp-bpk-ri.sub-objek', $lhp->id)
             ->with('success', 'Data Sub Objek Pemeriksaan berhasil disimpan!');
+    }
+
+    /**
+     * Buang baris temuan ber-id (temuan tersimpan) dari kiriman halaman Sub Objek.
+     *
+     * @param  array<int|string, mixed>  $barisSubObjek
+     * @return array<int|string, mixed>
+     */
+    private function hanyaTemuanBaru(array $barisSubObjek): array
+    {
+        foreach ($barisSubObjek as $kunci => $baris) {
+            if (is_array($baris) && is_array($baris['temuan'] ?? null)) {
+                $barisSubObjek[$kunci]['temuan'] = array_filter($baris['temuan'], fn ($temuan) => empty($temuan['id']));
+            }
+        }
+
+        return $barisSubObjek;
     }
 
     private function tahunAktif(Request $request): int
@@ -327,7 +361,9 @@ class LhpBpkRiController extends Controller
     {
         if ($request->filled('matriks')) {
             $temuan = json_decode((string) $request->input('matriks'), true);
-            $temuan = is_array($temuan) ? $temuan : [];
+            if (! is_array($temuan)) {
+                throw ValidationException::withMessages(['temuan' => 'Isi matriks tidak terbaca sehingga belum ada yang disimpan. Muat ulang halaman lalu coba lagi.']);
+            }
 
             // Sama seperti middleware ConvertEmptyStringsToNull untuk isian biasa.
             array_walk_recursive($temuan, function (&$nilai): void {
@@ -363,6 +399,7 @@ class LhpBpkRiController extends Controller
             'temuan.*.judul_temuan' => ['required', 'string', 'max:255'],
             'temuan.*.jumlah_temuan' => ['nullable', 'integer', 'min:0'],
             'temuan.*.nilai_temuan' => ['required', 'numeric', 'min:0'],
+            'temuan.*.paket_pekerjaan' => ['nullable', 'string', 'max:255'],
             'temuan.*.rekomendasi' => ['nullable', 'array'],
             'temuan.*.rekomendasi.*.uraian_rekomendasi' => ['required', 'string'],
             'temuan.*.rekomendasi.*.jumlah_rekomendasi' => ['nullable', 'integer', 'min:0'],
@@ -395,6 +432,7 @@ class LhpBpkRiController extends Controller
             'temuan.*.lhp' => 'LHP Temuan',
             'temuan.*.judul_temuan' => 'Judul Temuan',
             'temuan.*.nilai_temuan' => 'Nilai Temuan',
+            'temuan.*.paket_pekerjaan' => 'Nama Paket Pekerjaan',
             'temuan.*.rekomendasi.*.uraian_rekomendasi' => 'Uraian Rekomendasi',
             'temuan.*.rekomendasi.*.nilai_rekomendasi' => 'Nilai Rekomendasi',
             'temuan.*.rekomendasi.*.status' => 'Hasil Pemantauan',
@@ -434,7 +472,7 @@ class LhpBpkRiController extends Controller
      */
     private function matriksTersimpan(LhpBpkRi $st): array
     {
-        $rupiah = fn ($nilai): string => number_format((float) $nilai, fmod((float) $nilai, 1) == 0 ? 0 : 2, ',', '.');
+        $rupiah = Rupiah::format(...);
         $baris = [];
 
         foreach ($st->lhps->values() as $kunciLhp => $lhp) {
@@ -445,6 +483,7 @@ class LhpBpkRiController extends Controller
                     'judul_temuan' => $temuan->judul_temuan,
                     'jumlah_temuan' => $temuan->jumlah_temuan ?: 1,
                     'nilai_temuan' => $rupiah($temuan->nilai_temuan),
+                    'paket_pekerjaan' => $temuan->paket_pekerjaan,
                     'rekomendasi' => $temuan->rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): array => [
                         'id' => $rekomendasi->id,
                         'uraian_rekomendasi' => $rekomendasi->uraian_rekomendasi,
@@ -484,21 +523,26 @@ class LhpBpkRiController extends Controller
 
         foreach ($barisTemuan as $kunciTemuan => $baris) {
             $lhp = $lhpPerBaris[$baris['lhp']];
+            $temuan = $temuanLama->get($baris['id'] ?? null);
             $atributTemuan = [
                 'judul_temuan' => $baris['judul_temuan'],
                 'jumlah_temuan' => $baris['jumlah_temuan'] ?? 1,
                 'nilai_temuan' => $baris['nilai_temuan'],
             ];
+            if (array_key_exists('paket_pekerjaan', $baris)) {
+                $atributTemuan['paket_pekerjaan'] = $baris['paket_pekerjaan'];
+            }
 
-            $temuan = $temuanLama->get($baris['id'] ?? null);
             if ($temuan && $temuan->subObjek->lhp_bpk_ri_lhp_id === $lhp->id) {
                 $temuan->update($atributTemuan);
             } else {
                 // Temuan baru, atau dipindah ke LHP lain lewat pilihan LHP.
-                $subObjekMatriks[$lhp->id] ??= $lhp->subObjeks()->firstOrCreate(['nama_sub_objek' => 'Matriks Pemantauan Tindak Lanjut']);
+                // Temuan yang dipindah tetap berada di kelompok (Sub Objek) bernama sama.
+                $namaSubObjek = $temuan?->subObjek->nama_sub_objek ?? 'Matriks Pemantauan Tindak Lanjut';
+                $subObjek = $subObjekMatriks[$lhp->id][$namaSubObjek] ??= $lhp->subObjeks()->firstOrCreate(['nama_sub_objek' => $namaSubObjek]);
                 $temuan
-                    ? $temuan->update([...$atributTemuan, 'lhp_bpk_ri_sub_objek_id' => $subObjekMatriks[$lhp->id]->id])
-                    : $temuan = $subObjekMatriks[$lhp->id]->temuans()->create([...$atributTemuan, 'paket_pekerjaan' => '-']);
+                    ? $temuan->update([...$atributTemuan, 'lhp_bpk_ri_sub_objek_id' => $subObjek->id])
+                    : $temuan = $subObjek->temuans()->create([...$atributTemuan, 'paket_pekerjaan' => $baris['paket_pekerjaan'] ?? '-']);
             }
             $temuanDipertahankan[] = $temuan->id;
 
@@ -515,9 +559,13 @@ class LhpBpkRiController extends Controller
                     $kolom === 'tanggal_setor' => $nilai ?: null,
                     default => $nilai,
                 })->all();
+                $model = $rekomendasiLama->get($rekomendasi['id'] ?? null);
+                // Jml yang memang belum pernah diisi tidak mengubah status yang dipilih di halaman Rekomendasi.
+                if ($model && $model->statusDariJml() === null) {
+                    $rekomendasi['status'] ??= $model->status;
+                }
                 $atribut = [...$atribut, 'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1, 'status' => $this->statusDariJml($rekomendasi)];
 
-                $model = $rekomendasiLama->get($rekomendasi['id'] ?? null);
                 $model ? $model->update($atribut) : $model = $temuan->rekomendasis()->create($atribut);
                 $rekomendasiDipertahankan[] = $model->id;
 
@@ -573,7 +621,7 @@ class LhpBpkRiController extends Controller
 
     /**
      * Baris LHP lama diperbarui (berdasarkan id milik ST ini), baris baru dibuat,
-     * dan baris yang dihapus dari form ikut terhapus beserta sub objek & temuannya.
+     * baris yang dibuang dari form dihapus oleh update() setelah matriks disinkronkan.
      *
      * @param  array<int|string, array<string, mixed>>  $barisLhp
      * @return array<int|string, LhpBpkRiLhp> LHP tersimpan per kunci baris form.
@@ -586,24 +634,7 @@ class LhpBpkRiController extends Controller
             $lhpPerBaris[$kunci] = $this->simpanBaris($st->lhps(), $baris['id'] ?? null, collect($baris)->except('id')->all());
         }
 
-        $st->lhps()->whereNotIn('id', collect($lhpPerBaris)->pluck('id'))->delete();
-
         return $lhpPerBaris;
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $barisTemuan
-     */
-    private function sinkronTemuan(LhpBpkRiSubObjek $subObjek, array $barisTemuan): void
-    {
-        $dipertahankan = [];
-
-        foreach ($barisTemuan as $baris) {
-            $temuan = $this->simpanBaris($subObjek->temuans(), $baris['id'] ?? null, collect($baris)->except('id')->all());
-            $dipertahankan[] = $temuan->id;
-        }
-
-        $subObjek->temuans()->whereNotIn('id', $dipertahankan)->delete();
     }
 
     /**

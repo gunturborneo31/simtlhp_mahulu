@@ -211,8 +211,11 @@ async function imporFile(matriks) {
         tampilkan('Pilih file Excel terlebih dahulu.', true);
         return;
     }
+    const adaTersimpan = matriks.querySelector('[data-matriks-temuan] [data-matriks-tersimpan], [data-matriks-temuan] [name$="][id]"]');
     if (matriks.querySelector('[data-matriks-temuan]')
-        && !window.confirm('Temuan yang sudah ada di tabel akan diganti dengan isi file. Lanjutkan?')) {
+        && !window.confirm(adaTersimpan
+            ? 'Semua temuan yang sudah tersimpan akan diganti dengan isi file. Saat Simpan, rekomendasi lama beserta berkas, OPD, rencana aksi, dan keterangannya terhapus permanen. Lanjutkan?'
+            : 'Temuan yang sudah ada di tabel akan diganti dengan isi file. Lanjutkan?')) {
         return;
     }
 
@@ -248,6 +251,13 @@ async function imporFile(matriks) {
 
 // Ubah isian "temuan[..][..]" menjadi satu field JSON agar tidak terpotong max_input_vars.
 function kemasMatriks(form) {
+    // Sudah dikemas (dikirim ulang tanpa memuat halaman): isiannya nonaktif, mengemas lagi menghasilkan matriks
+    // kosong yang oleh server berarti semua temuan dihapus.
+    if (form.dataset.matriksDikemas) {
+        return;
+    }
+    form.dataset.matriksDikemas = '1';
+
     // Rumus yang belum dihitung (mis. langsung tekan Enter) dihitung dulu sebelum dikirim.
     form.querySelectorAll('[data-matriks-nilai]').forEach(hitungRumus);
 
@@ -374,6 +384,7 @@ export function pasangMatriksBpk() {
     form.addEventListener('submit', () => kemasMatriks(form));
     // Kembali ke halaman lewat tombol Back browser: aktifkan lagi isian yang dikemas.
     window.addEventListener('pageshow', () => {
+        delete form.dataset.matriksDikemas;
         form.querySelectorAll('[name^="temuan["]').forEach((input) => {
             input.disabled = false;
         });

@@ -63,6 +63,7 @@
             @csrf
             @if ($isEdit)
                 @method('PUT')
+                <input type="hidden" name="_versi" value="{{ old('_versi', $versi) }}">
             @endif
 
             {{-- Tambah & Edit memakai tampilan yang sama: data Surat Tugas diambil dari LHP pertama, tidak diisi di form. --}}
@@ -95,7 +96,7 @@
                     @include('lhp_bpk_ri.partials.lhp-row', ['index' => '__INDEX__', 'row' => []])
                 </template>
                 @if ($isEdit)
-                    <p class="px-3 pb-2 text-xs text-amber-600">Menghapus baris LHP atau temuan/rekomendasi yang sudah tersimpan akan menghapusnya permanen (beserta berkasnya) saat disimpan.</p>
+                    <p class="px-3 pb-2 text-xs text-amber-600">Menghapus temuan/rekomendasi yang sudah tersimpan akan menghapusnya permanen (beserta berkasnya) saat disimpan. Bila baris LHP dihapus, temuannya di matriks dipindah ke LHP lain yang tersisa.</p>
                 @endif
             </div>
 
@@ -127,7 +128,7 @@
                         <table data-matriks-tabel class="w-full min-w-[2300px] border-collapse text-xs">
                             <colgroup>
                                 <col class="w-10"><col class="w-56"><col class="w-10"><col class="w-32">
-                                <col class="w-80"><col class="w-10"><col class="w-32">
+                                <col class="w-80"><col class="w-72"><col class="w-10"><col class="w-32">
                                 <col class="w-52">
                                 <col class="w-80">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
@@ -138,7 +139,7 @@
                                 <tr>
                                     <th rowspan="3" class="{{ $th }}">No</th>
                                     <th rowspan="2" colspan="3" class="{{ $th }}">Temuan Pemeriksaan</th>
-                                    <th rowspan="2" colspan="3" class="{{ $th }}">Rekomendasi</th>
+                                    <th rowspan="2" colspan="4" class="{{ $th }}">Rekomendasi</th>
                                     <th rowspan="3" class="{{ $th }}">OPD Penanggung Jawab</th>
                                     <th rowspan="3" class="{{ $th }}">Tindak Lanjut Entitas yang Diperiksa</th>
                                     <th colspan="8" class="{{ $th }}">Hasil Pemantauan Tindak Lanjut</th>
@@ -155,7 +156,7 @@
                                 </tr>
                                 <tr>
                                     <th class="{{ $th }}">Judul</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
-                                    <th class="{{ $th }}">Uraian</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
+                                    <th class="{{ $th }}">Uraian</th><th class="{{ $th }}">NAMA PAKET PEKERJAAN</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
                                     @foreach (range(1, 4) as $_)
                                         <th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
                                     @endforeach
@@ -163,7 +164,7 @@
                                 <tr class="font-normal">
                                     @foreach (range(1, 19) as $nomorKolom)
                                         <th class="{{ $th }} font-normal italic text-slate-500">{{ $nomorKolom }}</th>
-                                        @if ($nomorKolom === 7)
+                                        @if (in_array($nomorKolom, [5, 7], true))
                                             {{-- Kolom tambahan (tidak ada di Lampiran 1), penomoran 1-18 tetap mengikuti Excel. --}}
                                             <th class="{{ $th }} font-normal italic text-slate-500">&ndash;</th>
                                         @endif
@@ -172,7 +173,7 @@
                             </thead>
                             <tbody data-matriks-kosong>
                                 <tr>
-                                    <td colspan="21" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
+                                    <td colspan="22" class="{{ $kosong }} py-4 text-center font-semibold text-slate-400">--- Belum Ada Temuan. Klik "+ Tambah Temuan" atau isi dari file Excel ----</td>
                                 </tr>
                             </tbody>
                             @foreach ($barisTemuan as $t => $row)
@@ -185,6 +186,7 @@
                                     <td data-jumlah="temuan_jml" class="{{ $kosong }} text-center"></td>
                                     <td data-jumlah="temuan" class="{{ $kosong }} text-right"></td>
                                     <td class="{{ $kosong }} text-center">Jumlah</td>
+                                    <td class="{{ $kosong }}"></td>
                                     <td data-jumlah="rekomendasi_jml" class="{{ $kosong }} text-center"></td>
                                     <td data-jumlah="rekomendasi" class="{{ $kosong }} text-right"></td>
                                     <td class="{{ $kosong }}"></td>

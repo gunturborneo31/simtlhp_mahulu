@@ -4,9 +4,10 @@
     $isEdit = $lhp !== null;
     $input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200';
     $label = 'mb-1 block text-sm font-medium text-slate-700';
-    $tahunOptions = range(now()->year, 2014);
+    // Tahun tersimpan di luar rentang tetap ditampilkan agar tidak berganti sendiri saat disimpan ulang.
+    $tahunOptions = collect(range(now()->year, 2014))->merge([$lhp?->tahun_pemeriksaan, $lhp?->tahun_anggaran_diawasi])->filter()->unique()->sortDesc();
     $old = fn (string $key, $default = null) => old($key, $lhp?->{$key} ?? $default);
-    $oldRupiah = fn (string $key, $default = null) => old($key) ?? (($nilai = $lhp?->{$key} ?? $default) === null ? '' : number_format((float) $nilai, 0, ',', '.'));
+    $oldRupiah = fn (string $key, $default = null) => old($key) ?? (($nilai = $lhp?->{$key} ?? $default) === null ? '' : \App\Services\Rupiah::format($nilai));
 @endphp
 
 @section('title', ($isEdit ? 'Edit' : 'Tambah') . ' LHP Inspektorat')
@@ -77,7 +78,7 @@
                 </div>
                 <div>
                     <label class="{{ $label }}" for="pagu_anggaran">Pagu Anggaran yang diawasi <span class="text-red-500">*</span></label>
-                    <input class="{{ $input }}" id="pagu_anggaran" name="pagu_anggaran" type="text" inputmode="numeric" autocomplete="off" data-rupiah required placeholder="Masukkan Pagu Anggaran yang diawasi" value="{{ $oldRupiah('pagu_anggaran') }}">
+                    <input class="{{ $input }}" id="pagu_anggaran" name="pagu_anggaran" type="text" inputmode="decimal" autocomplete="off" data-rupiah required placeholder="Masukkan Pagu Anggaran yang diawasi" value="{{ $oldRupiah('pagu_anggaran') }}">
                 </div>
                 <div>
                     <label class="{{ $label }}" for="tahun_anggaran_diawasi">Tahun Anggaran yang diawasi <span class="text-red-500">*</span></label>
@@ -141,11 +142,11 @@
                                     ->map(fn ($pj) => [
                                         'id' => $pj->id,
                                         'nama' => $pj->nama,
-                                        ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => number_format((float) $pj->{$kolom}, 0, ',', '.'))->all(),
+                                        ...collect(\App\Models\LhpInspektoratPenanggungJawab::LABEL_NILAI)->map(fn ($label, $kolom) => \App\Services\Rupiah::format($pj->{$kolom}))->all(),
                                         'setoran' => $pj->setorans
-                                            ->map(fn ($setoran) => ['id' => $setoran->id, 'nilai_selesai' => number_format((float) $setoran->nilai_selesai, 0, ',', '.')])
+                                            ->map(fn ($setoran) => ['id' => $setoran->id, 'nilai_selesai' => \App\Services\Rupiah::format($setoran->nilai_selesai)])
                                             ->values()->all()
-                                            ?: [['nilai_selesai' => number_format((float) $pj->nilai_selesai, 0, ',', '.')]],
+                                            ?: [['nilai_selesai' => \App\Services\Rupiah::format($pj->nilai_selesai)]],
                                     ])
                                     ->values()->all(),
                             ])
@@ -165,6 +166,7 @@
 
             @if ($isEdit)
                 <input type="hidden" name="_kelola_temuan" value="1">
+                <input type="hidden" name="_versi" value="{{ old('_versi', $versi) }}">
                 @if ($lhp->berkasTlhp->isNotEmpty())
                     <div class="space-y-2 rounded-lg border border-emerald-200 p-4">
                         <h3 class="font-semibold text-slate-800">File Upload LHP tersimpan ({{ $lhp->berkasTlhp->count() }})</h3>

@@ -1,7 +1,7 @@
 {{--
     Satu baris LHP pada form LHP BPK RI.
     $index: kunci array atau "__INDEX__"; $row: nilai baris (old() atau data tersimpan).
-    Menghapus baris LHP yang sudah tersimpan ikut menghapus Sub Objek & Temuannya saat disimpan.
+    Bila baris LHP dihapus, temuannya di matriks berpindah ke LHP lain (lihat segarkanPilihanLhp di matriks-bpk.js).
 --}}
 <tr data-repeater-row class="align-top">
     <td class="px-2 py-2">
@@ -19,13 +19,14 @@
     </td>
     <td class="px-2 py-2">
         <select class="{{ $input }}" name="lhp[{{ $index }}][tahun_pemeriksaan]" required>
-            @foreach ($tahunOptions as $tahun)
+            @foreach (collect($tahunOptions)->push((int) ($row['tahun_pemeriksaan'] ?? 0))->filter()->unique()->sortDesc() as $tahun)
                 <option value="{{ $tahun }}" @selected((string) ($row['tahun_pemeriksaan'] ?? $tahunAktif) === (string) $tahun)>{{ $tahun }}</option>
             @endforeach
         </select>
     </td>
     <td class="px-2 py-2">
         <button type="button" data-repeater-remove title="Hapus LHP"
+            @if (! empty($row['id'])) data-konfirmasi-hapus="LHP ini sudah tersimpan dan akan dihapus saat Simpan. Temuannya di matriks dipindah ke LHP lain yang tersisa; hapus juga temuannya bila tidak diperlukan. Lanjutkan?" @endif
             class="rounded border border-red-500 p-2 text-red-500 hover:bg-red-50">
             <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
         </button>
