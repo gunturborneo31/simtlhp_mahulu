@@ -132,6 +132,7 @@
                     @forelse ($temuan->rekomendasis as $rekomendasi)
                         <div class="rounded-lg border border-slate-200 p-3 text-sm">
                             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Rekomendasi {{ $loop->iteration }}</p>
+                            @include('lhp_inspektorat.partials.peringatan-kategori', ['pesan' => $rekomendasi->peringatanKategori()])
                             <dl class="mt-1 grid gap-1 md:grid-cols-[200px_1fr]">
                                 <dt class="text-slate-600">Uraian Rekomendasi</dt>
                                 <dd class="text-slate-800">{{ $rekomendasi->uraian_rekomendasi }}</dd>

@@ -4,7 +4,7 @@
 --}}
 @php
     $kepalaKerugian = [
-        'NO', 'NOMOR & TGL LHP', 'NAMA TEMUAN', 'RINCIAN TEMUAN (URAIAN RINGKAS)', 'OPD PENANGGUNG JAWAB', 'NAMA PAKET PEKERJAAN',
+        'NO', 'NOMOR & TGL LHP', 'NAMA TEMUAN', 'OPD PENANGGUNG JAWAB', 'NAMA PAKET PEKERJAAN', 'NAMA PENYEDIA', 'NILAI PAKET (Rp)',
         'NILAI REKOMENDASI (Rp)', 'NILAI TINDAK LANJUT SESUAI (Rp)', 'SETOR (Rp)', 'SISA (Rp)', 'TGL SETOR', 'SEMESTER', 'BUKTI (EVIDENCE & KETERANGAN)',
     ];
     $jumlahKolom = count($kepalaKerugian);
@@ -25,28 +25,25 @@
             <tr><td class="{{ $sel }}" colspan="{{ $jumlahKolom }}" style="{{ $gayaGrup }}">{{ $namaSubObjek }}</td></tr>
             @foreach ($grup['baris'] as $baris)
                 @php($lhp = $baris['lhp'])
+                @php($rentang = max(1, $baris['pakets']->count()))
+                @php($paketPertama = $baris['pakets']->first())
                 <tr>
-                    <td class="{{ $sel }}" style="{{ $tengah }}">{{ $loop->iteration }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}" style="{{ $tengah }}">{{ $loop->iteration }}</td>
                     @if ($baris['rentang_lhp'] > 0)
                         <td class="{{ $sel }}" rowspan="{{ $baris['rentang_lhp'] }}" style="vertical-align:top">{{ $lhp->nomor_lhp }}<br>{{ $tanggal($lhp->tanggal_lhp) }}</td>
                     @endif
-                    <td class="{{ $sel }}">{{ $baris['temuan']->judul_temuan }}</td>
-                    <td class="{{ $sel }}">
-                        @if ($baris['rincian']->count() > 1)
-                            {!! $baris['rincian']->map(fn ($teks, $i) => ($i + 1).'. '.e($teks))->implode('<br>') !!}
-                        @else
-                            {{ $baris['rincian']->first() }}
-                        @endif
-                    </td>
-                    <td class="{{ $sel }}">{!! $daftar($baris['opd']) !!}</td>
-                    <td class="{{ $sel }}">{{ $baris['temuan']->paket_pekerjaan }}</td>
-                    <td class="{{ $sel }}" style="{{ $kanan }}">{{ $angka($baris['nilai']) }}</td>
-                    <td class="{{ $sel }}" style="{{ $kanan }}">{{ $angka($baris['tindak_lanjut']) }}</td>
-                    <td class="{{ $sel }}" style="{{ $kanan }}">{{ $angka($baris['setor']) }}</td>
-                    <td class="{{ $sel }}" style="{{ $kanan }}">{{ $angka($baris['sisa']) }}</td>
-                    <td class="{{ $sel }}">{!! $daftar($baris['tanggal_setor']->map(fn ($tgl) => $tanggal($tgl))) !!}</td>
-                    <td class="{{ $sel }}">{!! $daftar($baris['semester']) !!}</td>
-                    <td class="{{ $sel }}">
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}">{{ $baris['temuan']->judul_temuan }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}">{!! $daftar($baris['opd']) !!}</td>
+                    <td class="{{ $sel }}">{{ $paketPertama?->nama_paket ?? $baris['temuan']->paket_pekerjaan }}</td>
+                    <td class="{{ $sel }}">{{ $paketPertama?->nama_penyedia }}</td>
+                    <td class="{{ $sel }}" style="{{ $kanan }}">{{ (float) $paketPertama?->nilai > 0 ? $angka($paketPertama->nilai) : '' }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}" style="{{ $kanan }}">{{ $angka($baris['nilai']) }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}" style="{{ $kanan }}">{{ $angka($baris['tindak_lanjut']) }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}" style="{{ $kanan }}">{{ $angka($baris['setor']) }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}" style="{{ $kanan }}">{{ $angka($baris['sisa']) }}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}">{!! $daftar($baris['tanggal_setor']->map(fn ($tgl) => $tanggal($tgl))) !!}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}">{!! $daftar($baris['semester']) !!}</td>
+                    <td class="{{ $sel }}" rowspan="{{ $rentang }}">
                         @foreach ($baris['bukti'] as $berkas)
                             @if ($untukExcel)
                                 {{ $berkas->file_name }}{{ $berkas->keterangan ? ' — '.$berkas->keterangan : '' }}@unless ($loop->last)<br>@endunless
@@ -88,9 +85,16 @@
                         @endforeach
                     </td>
                 </tr>
+                @foreach ($baris['pakets']->skip(1) as $paket)
+                    <tr>
+                        <td class="{{ $sel }}">{{ $paket->nama_paket }}</td>
+                        <td class="{{ $sel }}">{{ $paket->nama_penyedia }}</td>
+                        <td class="{{ $sel }}" style="{{ $kanan }}">{{ (float) $paket->nilai > 0 ? $angka($paket->nilai) : '' }}</td>
+                    </tr>
+                @endforeach
             @endforeach
             <tr>
-                <td class="{{ $sel }}" colspan="6" style="{{ $gayaJumlah }};text-align:center">Jumlah</td>
+                <td class="{{ $sel }}" colspan="7" style="{{ $gayaJumlah }};text-align:center">Jumlah</td>
                 @foreach (['nilai', 'tindak_lanjut', 'setor', 'sisa'] as $kunci)
                     <td class="{{ $sel }}" style="{{ $gayaJumlah }};{{ $kanan }}">{{ $angka($grup['jumlah'][$kunci]) }}</td>
                 @endforeach

@@ -77,6 +77,7 @@
                                     <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{{ $administrasi ? 'Administrasi' : 'Uang' }}</span>
                                 </p>
                                 <p class="text-xs text-slate-600">{{ $rekomendasi->uraian_rekomendasi }}</p>
+                                @include('lhp_inspektorat.partials.peringatan-kategori', ['pesan' => $rekomendasi->peringatanKategori()])
                             </div>
 
                             @forelse ($rekomendasi->penanggungJawabs as $penanggungJawab)

@@ -71,8 +71,12 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         $this->gaya('A1:S2', ['font' => 'Calibri', 'tebal' => true, 'h' => 'center', 'v' => 'bottom']);
         $this->gaya('R1', ['font' => 'Calibri', 'tebal' => true, 'v' => 'bottom']);
 
-        if ($opd = Opd::find($this->filter['opd_id'] ?? null)) {
-            $this->gabung('A3:S3', 'OPD Penanggung Jawab: '.$opd->nama);
+        $keterangan = array_filter([
+            ($opd = Opd::find($this->filter['opd_id'] ?? null)) ? 'OPD Penanggung Jawab: '.$opd->nama : null,
+            isset($this->filter['status_tl']) ? 'Status Tindak Lanjut: '.LaporanBpkRi::PILIHAN_STATUS[$this->filter['status_tl']] : null,
+        ]);
+        if ($keterangan !== []) {
+            $this->gabung('A3:S3', implode(' | ', $keterangan));
             $this->gaya('A3:S3', ['font' => 'Calibri', 'tebal' => true, 'h' => 'center', 'v' => 'bottom']);
         }
     }
@@ -194,8 +198,8 @@ class LembarMatriksPemantauanBpk extends LembarAcuan
         }
 
         $this->tulis("Q{$baris}", $rekomendasi->kesimpulan);
-        if ((float) $rekomendasi->nilai_penyetoran) {
-            $this->tulis("R{$baris}", (float) $rekomendasi->nilai_penyetoran);
+        if ($rekomendasi->nilaiSetoran()) {
+            $this->tulis("R{$baris}", $rekomendasi->nilaiSetoran());
         }
         $this->tulis("S{$baris}", $this->namaOpd($rekomendasi));
     }

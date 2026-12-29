@@ -154,7 +154,8 @@ class LaporanInspektoratTest extends TestCase
             ->assertSee('Temuan Tahun 2023')
             ->assertSee('Temuan Tahun 2024')
             ->assertSee('TAHUN PEMERIKSAAN : SEMUA')
-            ->assertSee(route('laporan-inspektorat.download', ['matrik-temuan', 'tahun' => 'semua']), false);
+            ->assertSee('form="filter-laporan" formaction="'.route('laporan-inspektorat.download', 'matrik-temuan').'"', false)
+            ->assertSee('<option value="semua" selected>', false);
 
         foreach (array_keys(LaporanInspektorat::DAFTAR) as $laporan) {
             $this->actingAs($this->user)->get(route('laporan-inspektorat.show', [$laporan, 'tahun' => 'semua']))->assertOk();
@@ -530,11 +531,47 @@ class LaporanInspektoratTest extends TestCase
             ->assertDontSee('Ujoh Bilang,');
     }
 
+    public function test_matrik_dan_rincian_kerugian_dapat_dicetak_per_status(): void
+    {
+        $lhp = $this->buatLhp();
+        // Penanggung jawab rekomendasi Dalam Proses pada temuan kedua hanya ikut pilihan Dalam Proses.
+        $temuan = $this->tambahTemuan($lhp, ['judul_temuan' => 'Temuan kedua']);
+        [$selesai, $proses] = $temuan->rekomendasis()->orderBy('id')->get()->all();
+        $temuan->penanggungJawabs()->create(['lhp_inspektorat_rekomendasi_id' => $selesai->id, 'nama' => 'PJ Selesai', 'nilai_temuan' => 700, 'nilai_selesai' => 700, 'nilai_belum' => 0]);
+        $temuan->penanggungJawabs()->create(['lhp_inspektorat_rekomendasi_id' => $proses->id, 'nama' => 'PJ Proses', 'nilai_temuan' => 900, 'nilai_selesai' => 0, 'nilai_belum' => 900]);
+
+        $harapan = [
+            'matrik-temuan' => ['' => ['Kembalikan kelebihan bayar', 'Perbaiki prosedur'], 'S' => ['Kembalikan kelebihan bayar'], 'DP' => ['Perbaiki prosedur'], 'B' => [], 'TDDAS' => []],
+            'rincian-kerugian' => ['' => ['Budi', 'Ani', 'PJ Selesai', 'PJ Proses'], 'S' => ['Budi', 'PJ Selesai'], 'DP' => ['Ani', 'PJ Proses'], 'B' => [], 'TDDAS' => []],
+        ];
+
+        foreach ($harapan as $laporan => $perStatus) {
+            foreach ($perStatus as $status => $tampil) {
+                $parameter = [$laporan, 'tahun' => 2023, 'status_tl' => $status];
+                $halaman = $this->actingAs($this->user)->get(route('laporan-inspektorat.show', $parameter))->assertOk();
+                $berkas = $this->actingAs($this->user)->get(route('laporan-inspektorat.download', $parameter))->assertOk();
+                $excel = collect(IOFactory::load($berkas->baseResponse->getFile()->getPathname())->getSheet(0)->toArray(null, false, false))->flatten()->filter()->implode('|');
+                foreach ($perStatus[''] as $teks) {
+                    $ada = in_array($teks, $tampil, true);
+                    $ada ? $halaman->assertSee($teks) : $halaman->assertDontSee($teks);
+                    $this->assertSame($ada, str_contains($excel, $teks), "{$laporan} {$status}: {$teks}");
+                }
+                $this->assertSame($status !== '', str_contains($excel, 'STATUS TINDAK LANJUT|'), "{$laporan} {$status}");
+            }
+        }
+
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'tahun' => 2023, 'status_tl' => 'DP']))
+            ->assertSee('STATUS TINDAK LANJUT : DALAM PROSES');
+        $this->actingAs($this->user)->get(route('laporan-inspektorat.show', ['matrik-temuan', 'status_tl' => 'belum_sesuai']))->assertSessionHasErrors('status_tl');
+    }
+
     public function test_tombol_download_13_di_daftar_lhp_mengarah_ke_rincian_kerugian(): void
     {
         $this->actingAs($this->user)
             ->get(route('lhp-inspektorat.index'))
-            ->assertSee(route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => 2023]), false);
+            ->assertSee('action="'.route('laporan-inspektorat.download', 'rincian-kerugian').'"', false)
+            ->assertSee('name="tahun" value="2023"', false)
+            ->assertSee('Sulit Ditindaklanjuti');
     }
 
     public function test_rekapitulasi_skpd_menghitung_satu_lhp_untuk_beberapa_temuan(): void

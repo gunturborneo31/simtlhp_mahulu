@@ -52,7 +52,7 @@
                             @if ($rekomendasi)
                                 @php($total['rek_jml'] += $rekomendasi->jumlah_rekomendasi ?: 1)
                                 @php($total['rek'] += $rekomendasi->nilai_rekomendasi)
-                                @php($total['setor'] += $rekomendasi->nilai_penyetoran)
+                                @php($total['setor'] += $rekomendasi->nilaiSetoran())
                                 <td class="{{ $sel }}">{{ $rekomendasi->uraian_rekomendasi }}</td>
                                 <td class="{{ $sel }}" style="{{ $tengah }}">{{ $rekomendasi->jumlah_rekomendasi ?: 1 }}</td>
                                 <td class="{{ $sel }}" style="{{ $kanan }}">{{ $angka($rekomendasi->nilai_rekomendasi) }}</td>
@@ -64,7 +64,7 @@
                                     <td class="{{ $sel }}" style="{{ $kanan }}">{{ $kosongkan($isian['nilai']) }}</td>
                                 @endforeach
                                 <td class="{{ $sel }}" style="white-space: pre-line">{{ $rekomendasi->kesimpulan }}</td>
-                                <td class="{{ $sel }}" style="{{ $kanan }}">{{ $kosongkan($rekomendasi->nilai_penyetoran) }}</td>
+                                <td class="{{ $sel }}" style="{{ $kanan }}">{{ $kosongkan($rekomendasi->nilaiSetoran()) }}</td>
                             @else
                                 <td class="{{ $sel }}" colspan="14" style="{{ $tengah }}">-</td>
                             @endif

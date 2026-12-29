@@ -5,7 +5,7 @@
     $row: isian rekomendasi dari old() atau data tersimpan (boleh kosong); $row['id'] diisi bila sudah tersimpan
     $bisaDihapus: tampilkan tombol hapus rekomendasi
     Variabel dari form: $dokumenRekomendasi, $tlhpRekomendasi (berkas tersimpan per id rekomendasi), $input,
-    $rekomendasiOptions, $kategoriOptions, $kategoriKode, $jenisKerugianOptions
+    $rekomendasiOptions, $kategoriOptions, $kategoriKode, $jenisKerugianOptions, $peringatanKategori (per id rekomendasi)
 --}}
 @php
     $namaAwal = "temuan[{$t}][rekomendasi][{$r}]";
@@ -25,6 +25,8 @@
                 class="rounded-lg border border-red-500 px-2.5 py-1 text-xs font-semibold text-red-500 hover:bg-red-50">Hapus Rekomendasi</button>
         @endif
     </div>
+
+    @include('lhp_inspektorat.partials.peringatan-kategori', ['pesan' => $idRekomendasi ? ($peringatanKategori[$idRekomendasi] ?? null) : null])
 
     <div class="mt-2 grid gap-3 md:grid-cols-2">
         <div>

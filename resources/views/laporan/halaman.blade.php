@@ -10,6 +10,7 @@
         'semester' => 'Semester',
         'objek_pemeriksaan' => 'Objek Pemeriksaan',
         'nama_sub_objek' => 'Nama Sub Objek Pemeriksaan',
+        'status_tl' => 'Status Tindak Lanjut',
     ];
     $labelFilter = [...$labelFilter, ...($konfigurasi['label_filter'] ?? [])];
     $tanpaPilihanSemua = ['tahun', 'semester'];
@@ -26,7 +27,7 @@
 
 @section('content')
     @if ($konfigurasi['filter'])
-        <form method="GET" class="mb-4 rounded-xl bg-white p-4 shadow-sm">
+        <form id="filter-laporan" method="GET" class="mb-4 rounded-xl bg-white p-4 shadow-sm">
             <p class="mb-2 text-sm font-semibold text-slate-700">Filter</p>
             @php
                 $kelasGrid = [2 => 'lg:grid-cols-2', 3 => 'lg:grid-cols-3', 4 => 'lg:grid-cols-4', 5 => 'lg:grid-cols-5'][min(count($konfigurasi['filter']) + 1, 5)];
@@ -72,11 +73,20 @@
         @endif
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <a href="{{ route($rute . '.download', [$laporan, ...$filter]) }}"
+            {{-- Dengan filter: unduhan memakai pilihan filter yang sedang terlihat, tanpa harus klik Tampilkan dulu. --}}
+            @if ($konfigurasi['filter'])
+                <button type="submit" form="filter-laporan" formaction="{{ route($rute . '.download', $laporan) }}"
                 class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
                 Download
-            </a>
+                </button>
+            @else
+                <a href="{{ route($rute . '.download', $laporan) }}"
+                class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
+                <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                Download
+                </a>
+            @endif
             @if ($catatan)
                 <p class="text-xs text-slate-500">{{ $catatan }}</p>
             @endif

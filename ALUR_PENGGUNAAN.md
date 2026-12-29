@@ -283,6 +283,8 @@ flowchart LR
 **Mengisi nilai rupiah pada matriks:**
 - Nilai diisi **sampai sen**. Boleh diketik dengan atau tanpa titik; setelah selesai mengetik (klik di luar kolom atau tekan Enter) nilai otomatis dirapikan, mis. `148705200.96` → `148.705.200,96` dan `1500000` → `1.500.000,00`.
 - **Nilai Temuan** (kolom 4) dan **Nilai Rekomendasi** (kolom 7) diisi sendiri-sendiri dan boleh berbeda. Mengubah Nilai Rekomendasi tidak mengubah Nilai Temuan.
+- **Paket pekerjaan:** satu rekomendasi bisa berisi banyak paket. Isi **Nama Paket Pekerjaan**, **Nama Penyedia**, dan **Nilai Paket**, lalu klik **+ Paket** untuk paket berikutnya. Bila nilai paket diisi, **Nilai Rekomendasi** dihitung otomatis dari jumlahnya; bila nilai paket kosong, Nilai Rekomendasi diisi manual.
+- **Tindak Lanjut Entitas** (kolom 8) bisa lebih dari satu. Isi **tanggal** dan uraiannya, lalu klik **+ Tindak Lanjut** untuk perkembangan berikutnya. Tanggal terisi hari ini dan bisa diubah. Semuanya tampil berurutan di laporan Matrik Temuan (2.2).
 - Penjumlahan tetap bisa diketik, mis. `1.000.000+500.000`; hasilnya dipakai setelah Enter.
 
 ### 6.2 Sub Objek dan Temuan
@@ -317,14 +319,16 @@ Semua laporan hanya untuk dilihat. Setiap laporan punya **filter** dan tombol **
 
 | Laporan | Filter |
 |---|---|
-| Matrik Temuan (1.2) | OPD, Jenis Pengawasan, Tahun |
-| Rincian Kerugian (1.3) | OPD, Jenis Pengawasan, Tahun |
+| Matrik Temuan (1.2) | OPD, Jenis Pengawasan, Tahun, Status Tindak Lanjut |
+| Rincian Kerugian (1.3) | OPD, Jenis Pengawasan, Tahun, Status Tindak Lanjut |
 | Data Rekapitulasi 1 (1.4) | Tahun, Semester |
 | Data Rekapitulasi 2 (1.5) | – |
 | Temuan Kerugian Negara & Daerah (1.6) | Tahun |
 | Rekapitulasi TLHP SKPD (1.7) | OPD, Jenis Pengawasan, Tahun |
 
 Pilihan **Tahun** pada semua laporan (Inspektorat dan BPK RI) memiliki opsi **Semua Tahun**; judul laporan dan file Excel ikut bertuliskan "SEMUA TAHUN". Kolom **NAMA TPGR** pada Rincian Kerugian (1.3) berisi penanggung jawab rekomendasi **Uang**.
+
+**Status Tindak Lanjut** pada laporan 1.2 dan 1.3 (juga di samping tombol **Download (1.3)** pada Data LHP): Selesai, Dalam Proses, Belum Ditindaklanjuti, Sulit Ditindaklanjuti (TDDAS), atau Semua. Pilihannya mengikuti **Kategori** pada rekomendasi. Laporan rekap 1.4–1.7 sudah merinci semua status, jadi tidak memakai pilihan ini.
 
 **Matrik Temuan (1.2):**
 - **Nilai Rekomendasi** (kolom 8) = total Nilai Temuan penanggung jawab rekomendasi itu; **Nilai yang Sesuai** (kolom 11) = total setoran yang sudah dihitung (setoran pada LHP dan setoran susulan yang disetujui); **Nilai Belum Selesai** (kolom 12) = 8 − 11. Rekomendasi **Administrasi** bernilai 0.
@@ -349,15 +353,23 @@ Nilai pada 1.4, 1.5, dan 1.6 mengikuti Excel acuan: **Rekomendasi** = total Nila
 
 | Laporan | Filter |
 |---|---|
-| Matrik Temuan (2.2) | Sub Objek, Tahun |
-| Daftar Kerugian Negara dan Daerah Per Laporan | Objek Pemeriksaan, Sub Objek, OPD Penanggung Jawab |
+| Matrik Temuan (2.2) | Sub Objek, Tahun, OPD Penanggung Jawab, Status Tindak Lanjut |
+| Daftar Kerugian Negara dan Daerah Per Laporan | Objek Pemeriksaan, Sub Objek, OPD Penanggung Jawab, Status Tindak Lanjut |
 | DRTLHP | Tahun, Semester |
 | Rekapitulasi Hasil Pemantauan TLHP BPK | – |
 | Matriks Rencana Aksi | Sub Objek, Tahun |
 
 Di halaman **Data LHP (2.1)** juga ada tombol **Download (2.3)**.
 
-**Daftar Kerugian Negara dan Daerah Per Laporan:** satu baris per temuan. **Nilai Rekomendasi** = jumlah Nilai Rekomendasi seluruh rekomendasi temuan itu (bukan Nilai Temuan, karena keduanya boleh berbeda); **Setor** = jumlah Nilai Penyetoran; **Sisa** = Nilai Rekomendasi − Setor.
+**Status Tindak Lanjut** saat mencetak: Selesai (Sesuai), Dalam Proses (Belum Sesuai), Belum Ditindaklanjuti, Sulit Ditindaklanjuti (Tidak Dapat Ditindaklanjuti), atau Semua. Pilihannya mengikuti kolom **Jml** pada Matriks. Tombol **Download** langsung memakai pilihan filter yang sedang terlihat.
+
+**Daftar Kerugian Negara dan Daerah Per Laporan:** satu baris per temuan; temuan dengan banyak paket dirinci satu baris per paket (Nama Paket Pekerjaan, Nama Penyedia, Nilai Paket). **Nilai Rekomendasi** = jumlah Nilai Rekomendasi seluruh rekomendasi temuan itu (bukan Nilai Temuan, karena keduanya boleh berbeda); **Nilai Tindak Lanjut Sesuai** = jumlah Nilai Sesuai (kolom 10); **Setor** = jumlah Nilai Penyetoran (kolom 18), atau Nilai Sesuai bila kolom 18 belum diisi; **Sisa** = Nilai Rekomendasi − Setor.
+
+**DRTLHP dan Rekapitulasi BPK:** jumlah dan nilai per status dibaca dari kolom **Jml** dan **Nilai** pada Matriks, sama dengan Matrik Temuan (2.2). Kolom 18 (penyetoran) di Matrik Temuan memakai angka yang sama dengan **Setor** di Daftar Kerugian.
+
+**Peringatan kuning (BPK):** muncul di Matriks (di bawah Kesimpulan) dan halaman Rekomendasi bila total Jml/Nilai per status tidak sama dengan rekomendasinya, atau Jml ada di status yang nilainya 0. Data tetap bisa disimpan.
+
+**Peringatan kuning (Inspektorat):** muncul pada rekomendasi Uang bila Kategori tidak sejalan dengan setoran, misalnya sudah lunas tetapi masih Dalam Proses. Kategori tidak diubah otomatis.
 
 ### 7.3 Menu Pemantauan Kerugian Negara
 Pintasan ke dua laporan kerugian:

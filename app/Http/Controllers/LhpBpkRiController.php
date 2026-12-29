@@ -6,6 +6,7 @@ use App\Imports\MatriksPemantauanBpkImport;
 use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
+use App\Models\LhpBpkRiRekomendasiPaket;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
@@ -53,7 +54,7 @@ class LhpBpkRiController extends Controller
     {
         $this->bukaMatriks($request);
 
-        $data = $this->lengkapiSuratTugas($request->validate($this->rulesFormMatriks($request), [], $this->atributMatriks()));
+        $data = $this->lengkapiSuratTugas($request->validate($this->rulesFormMatriks($request), LhpBpkRiTemuanRekomendasi::pesanTanggal(), $this->atributMatriks()));
         $data['lhp'] = $this->opdLhpDariMatriks($data['lhp'], $data['temuan'] ?? []);
 
         DB::transaction(function () use ($data, $request): void {
@@ -91,7 +92,7 @@ class LhpBpkRiController extends Controller
     {
         $st = LhpBpkRi::with(['anggotas', 'lhps' => fn ($query) => $query->orderBy('id')->with([
             'subObjeks' => fn ($q) => $q->orderBy('id')->with(['temuans' => fn ($t) => $t->orderBy('id')->with([
-                'rekomendasis' => fn ($r) => $r->orderBy('id')->with('berkasTindakLanjut'),
+                'rekomendasis' => fn ($r) => $r->orderBy('id')->with(['berkasTindakLanjut', 'pakets', 'tindakLanjuts']),
             ])]),
         ])])->findOrFail($id);
 
@@ -115,7 +116,7 @@ class LhpBpkRiController extends Controller
         $adaMatriks = $request->filled('matriks');
         $this->bukaMatriks($request);
 
-        $data = $request->validate($this->rulesFormMatriks($request), [], $this->atributMatriks());
+        $data = $request->validate($this->rulesFormMatriks($request), LhpBpkRiTemuanRekomendasi::pesanTanggal(), $this->atributMatriks());
 
         // OPD LHP tidak ditampilkan di form: LHP lama tetap memakai OPD-nya, LHP baru mengambil OPD dari matriks.
         foreach ($data['lhp'] as $kunci => $baris) {
@@ -383,7 +384,61 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.nilai_belum_ditindaklanjuti',
             'temuan.*.rekomendasi.*.nilai_tddas',
             'temuan.*.rekomendasi.*.nilai_penyetoran',
+            'temuan.*.rekomendasi.*.paket.*.nilai',
         ]);
+
+        if (is_array($request->input('temuan'))) {
+            $request->merge(['temuan' => $this->rapikanTindakLanjut($this->rapikanPaket($request->input('temuan')))]);
+        }
+    }
+
+    /**
+     * Buang baris paket yang kosong, lalu isi Nilai Rekomendasi dari jumlah nilai paketnya (bila ada).
+     *
+     * @param  array<int|string, mixed>  $barisTemuan
+     * @return array<int|string, mixed>
+     */
+    private function rapikanPaket(array $barisTemuan): array
+    {
+        foreach ($barisTemuan as $t => $temuan) {
+            foreach ((array) ($temuan['rekomendasi'] ?? []) as $r => $rekomendasi) {
+                if (! is_array($rekomendasi) || ! (isset($rekomendasi['paket_dikirim']) || is_array($rekomendasi['paket'] ?? null))) {
+                    continue;
+                }
+
+                $paket = array_values(array_filter(
+                    (array) ($rekomendasi['paket'] ?? []),
+                    fn ($baris): bool => is_array($baris) && (filled($baris['nama_paket'] ?? null) || filled($baris['nama_penyedia'] ?? null) || ! in_array($baris['nilai'] ?? null, [null, '', '0', '0.00', 0], true)),
+                ));
+                $barisTemuan[$t]['rekomendasi'][$r]['paket'] = $paket;
+
+                $angkaSah = collect($paket)->every(fn (array $baris): bool => blank($baris['nilai'] ?? null) || is_numeric($baris['nilai']));
+                if ($angkaSah && ($nilai = LhpBpkRiTemuanRekomendasi::nilaiDariPaket($paket)) !== null) {
+                    $barisTemuan[$t]['rekomendasi'][$r]['nilai_rekomendasi'] = number_format($nilai, 2, '.', '');
+                }
+            }
+        }
+
+        return $barisTemuan;
+    }
+
+    /**
+     * Isian "riwayat_tl" selalu ada bila form mengirim penandanya, agar baris terakhir yang dihapus ikut terhapus.
+     *
+     * @param  array<int|string, mixed>  $barisTemuan
+     * @return array<int|string, mixed>
+     */
+    private function rapikanTindakLanjut(array $barisTemuan): array
+    {
+        foreach ($barisTemuan as $t => $temuan) {
+            foreach ((array) ($temuan['rekomendasi'] ?? []) as $r => $rekomendasi) {
+                if (is_array($rekomendasi) && (isset($rekomendasi['riwayat_tl_dikirim']) || is_array($rekomendasi['riwayat_tl'] ?? null))) {
+                    $barisTemuan[$t]['rekomendasi'][$r]['riwayat_tl'] = LhpBpkRiTemuanRekomendasi::rapikanTindakLanjut((array) ($rekomendasi['riwayat_tl'] ?? []));
+                }
+            }
+        }
+
+        return $barisTemuan;
     }
 
     /**
@@ -409,7 +464,14 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.status' => ['nullable', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
             'temuan.*.rekomendasi.*.kesimpulan' => ['nullable', 'string'],
             'temuan.*.rekomendasi.*.nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
-            'temuan.*.rekomendasi.*.tanggal_setor' => ['nullable', 'date'],
+            'temuan.*.rekomendasi.*.tanggal_setor' => LhpBpkRiTemuanRekomendasi::aturanTanggal(),
+            'temuan.*.rekomendasi.*.riwayat_tl' => ['nullable', 'array'],
+            'temuan.*.rekomendasi.*.riwayat_tl.*.tanggal' => LhpBpkRiTemuanRekomendasi::aturanTanggal(),
+            'temuan.*.rekomendasi.*.riwayat_tl.*.uraian' => ['required', 'string'],
+            'temuan.*.rekomendasi.*.paket' => ['nullable', 'array'],
+            'temuan.*.rekomendasi.*.paket.*.nama_paket' => ['required', 'string', 'max:500'],
+            'temuan.*.rekomendasi.*.paket.*.nama_penyedia' => ['nullable', 'string', 'max:255'],
+            'temuan.*.rekomendasi.*.paket.*.nilai' => ['nullable', 'numeric', 'min:0'],
         ];
 
         foreach (LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $kolom) {
@@ -434,6 +496,12 @@ class LhpBpkRiController extends Controller
             'temuan.*.nilai_temuan' => 'Nilai Temuan',
             'temuan.*.paket_pekerjaan' => 'Nama Paket Pekerjaan',
             'temuan.*.rekomendasi.*.uraian_rekomendasi' => 'Uraian Rekomendasi',
+            'temuan.*.rekomendasi.*.tanggal_setor' => 'Tanggal Setor',
+            'temuan.*.rekomendasi.*.riwayat_tl.*.tanggal' => 'Tanggal Tindak Lanjut',
+            'temuan.*.rekomendasi.*.riwayat_tl.*.uraian' => 'Tindak Lanjut Entitas',
+            'temuan.*.rekomendasi.*.paket.*.nama_paket' => 'Nama Paket Pekerjaan',
+            'temuan.*.rekomendasi.*.paket.*.nama_penyedia' => 'Nama Penyedia',
+            'temuan.*.rekomendasi.*.paket.*.nilai' => 'Nilai Paket',
             'temuan.*.rekomendasi.*.nilai_rekomendasi' => 'Nilai Rekomendasi',
             'temuan.*.rekomendasi.*.status' => 'Hasil Pemantauan',
             'temuan.*.rekomendasi.*.opd_id' => 'OPD Penanggung Jawab',
@@ -483,17 +551,23 @@ class LhpBpkRiController extends Controller
                     'judul_temuan' => $temuan->judul_temuan,
                     'jumlah_temuan' => $temuan->jumlah_temuan ?: 1,
                     'nilai_temuan' => $rupiah($temuan->nilai_temuan),
-                    'paket_pekerjaan' => $temuan->paket_pekerjaan,
+                    // Nama paket lama (satu per temuan) tampil sebagai paket pertama selama belum ada rincian paket.
+                    'paket_pekerjaan' => $temuan->paket_pekerjaan === '-' || $temuan->rekomendasis->flatMap->pakets->isNotEmpty() ? null : $temuan->paket_pekerjaan,
                     'rekomendasi' => $temuan->rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): array => [
                         'id' => $rekomendasi->id,
                         'uraian_rekomendasi' => $rekomendasi->uraian_rekomendasi,
                         'jumlah_rekomendasi' => $rekomendasi->jumlah_rekomendasi ?: 1,
                         'nilai_rekomendasi' => $rupiah($rekomendasi->nilai_rekomendasi),
                         'opd_id' => $rekomendasi->opd_id,
-                        'tindak_lanjut' => $rekomendasi->tindak_lanjut,
+                        'riwayat_tl' => $rekomendasi->isianTindakLanjut(),
                         'kesimpulan' => $rekomendasi->kesimpulan,
                         'nilai_penyetoran' => $rupiah($rekomendasi->nilai_penyetoran),
                         'tanggal_setor' => $rekomendasi->tanggal_setor?->format('Y-m-d'),
+                        'paket' => $rekomendasi->pakets->map(fn (LhpBpkRiRekomendasiPaket $paket): array => [
+                            'nama_paket' => $paket->nama_paket,
+                            'nama_penyedia' => $paket->nama_penyedia,
+                            'nilai' => (float) $paket->nilai > 0 ? $rupiah($paket->nilai) : '',
+                        ])->all(),
                         ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => (int) $rekomendasi->{$kolom}])->all(),
                         ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
                     ])->values()->all(),
@@ -548,6 +622,7 @@ class LhpBpkRiController extends Controller
 
             $rekomendasiLama = $temuan->rekomendasis()->get()->keyBy('id');
             $rekomendasiDipertahankan = [];
+            $adaRincianPaket = false;
 
             foreach ($baris['rekomendasi'] ?? [] as $kunciRekomendasi => $rekomendasi) {
                 $atribut = collect($rekomendasi)->only([
@@ -569,6 +644,14 @@ class LhpBpkRiController extends Controller
                 $model ? $model->update($atribut) : $model = $temuan->rekomendasis()->create($atribut);
                 $rekomendasiDipertahankan[] = $model->id;
 
+                if (array_key_exists('riwayat_tl', $rekomendasi)) {
+                    $model->sinkronTindakLanjut($rekomendasi['riwayat_tl'] ?? []);
+                }
+                if (array_key_exists('paket', $rekomendasi)) {
+                    $model->sinkronPaket($rekomendasi['paket'] ?? []);
+                    $adaRincianPaket = true;
+                }
+
                 // Kolom 19: berkas tindak lanjut beserta keterangannya.
                 $model->simpanBerkas(
                     (array) $request->file("berkas_matriks.{$kunciTemuan}.{$kunciRekomendasi}", []),
@@ -578,6 +661,10 @@ class LhpBpkRiController extends Controller
             }
 
             $temuan->rekomendasis()->whereNotIn('id', $rekomendasiDipertahankan)->delete();
+
+            if ($adaRincianPaket) {
+                $temuan->ringkasPaket();
+            }
         }
 
         LhpBpkRiSubObjekTemuan::whereIn('id', $temuanLama->keys()->diff($temuanDipertahankan))->delete();

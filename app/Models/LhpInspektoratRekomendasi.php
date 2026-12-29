@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Rupiah;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -105,6 +106,28 @@ class LhpInspektoratRekomendasi extends Model
     public function penanggungJawabs(): HasMany
     {
         return $this->hasMany(LhpInspektoratPenanggungJawab::class, 'lhp_inspektorat_rekomendasi_id')->orderBy('id');
+    }
+
+    /**
+     * Peringatan bila Kategori (dipilih manual) tidak sejalan dengan setoran penanggung jawabnya; null bila sejalan.
+     */
+    public function peringatanKategori(): ?string
+    {
+        $kode = $this->jenisStatus?->kode_status;
+        $total = round((float) $this->penanggungJawabs->sum('nilai_temuan'), 2);
+        if ($this->jenis_rekomendasi !== self::JENIS_UANG || $total <= 0) {
+            return null;
+        }
+
+        $setor = round((float) $this->penanggungJawabs->sum('nilai_selesai'), 2);
+        $sisa = round($total - $setor, 2);
+
+        return match (true) {
+            $sisa <= 0 && in_array($kode, ['DP', 'B'], true) => "Setoran sudah lunas, tetapi Kategori masih {$kode}. Seharusnya S (Selesai)?",
+            $sisa > 0 && $kode === 'S' => 'Kategori S (Selesai), tetapi masih ada sisa Rp '.Rupiah::format($sisa).' yang belum disetor.',
+            $setor > 0 && $kode === 'B' => 'Sudah ada setoran Rp '.Rupiah::format($setor).', tetapi Kategori masih B. Seharusnya DP (Dalam Proses)?',
+            default => null,
+        };
     }
 
     public function lhpInspektorat(): BelongsTo

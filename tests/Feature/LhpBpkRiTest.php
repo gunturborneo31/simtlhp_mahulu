@@ -466,14 +466,14 @@ class LhpBpkRiTest extends TestCase
             ->assertSee('data-matriks-form', false)
             ->assertSeeInOrder(['Uraian</th>', 'NAMA PAKET PEKERJAAN', 'Jml</th>'])
             ->assertSee('NAMA PAKET PEKERJAAN')
-            ->assertSee('name="temuan[__T__][paket_pekerjaan]"', false);
+            ->assertSee('name="temuan[__T__][rekomendasi][__R__][paket][0][nama_penyedia]"', false);
 
         $st = $this->buatSt();
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
             ->assertOk()
             ->assertSee('MATRIKS PEMANTAUAN TINDAK LANJUT')
             ->assertSee('data-matriks-form', false)
-            ->assertSee('name="temuan[__T__][paket_pekerjaan]"', false)
+            ->assertSee('name="temuan[__T__][rekomendasi][__R__][paket][0][nama_penyedia]"', false)
             ->assertDontSee('name="nomor_st"', false);
     }
 
@@ -759,8 +759,8 @@ class LhpBpkRiTest extends TestCase
             ->assertSee('Sudah setor')
             ->assertSee('name="temuan[0][id]" value="'.$rekomendasi->lhp_bpk_ri_sub_objek_temuan_id.'"', false)
             ->assertSee('name="temuan[0][rekomendasi][0][id]" value="'.$rekomendasi->id.'"', false)
-            ->assertSee('name="temuan[0][paket_pekerjaan]"', false)
-            ->assertSee('value="Paket Jalan"', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][paket][0][nama_paket]"', false)
+            ->assertSee('Paket Jalan</textarea>', false)
             ->assertSee('sts.pdf')
             ->assertSee('name="hapus_berkas_matriks[]"', false);
     }
@@ -809,6 +809,123 @@ class LhpBpkRiTest extends TestCase
         $this->assertSame(['foto.jpg', 'surat.docx'], $rekLama->berkasTindakLanjut()->pluck('file_name')->all());
         Storage::disk('local')->assertMissing($berkasDihapus->file_path);
         $this->assertSame('Berkas rek baru', LhpBpkRiTemuanRekomendasi::where('uraian_rekomendasi', 'Rekomendasi baru')->firstOrFail()->berkasTindakLanjut()->value('keterangan'));
+    }
+
+    public function test_satu_rekomendasi_menyimpan_banyak_paket_dengan_penyedia_dan_nilai(): void
+    {
+        $paket = collect(range(1, 10))->mapWithKeys(fn (int $i): array => [$i => ['nama_paket' => "Paket {$i}", 'nama_penyedia' => "CV Penyedia {$i}", 'nilai' => '1.000.000,25']])->all();
+        $isian = fn (array $rekomendasi, array $temuan = []): string => json_encode([[
+            'lhp' => '0', 'judul_temuan' => 'Kekurangan volume', 'nilai_temuan' => '0', ...$temuan,
+            'rekomendasi' => [['uraian_rekomendasi' => 'Setor', 'nilai_rekomendasi' => '5', 'paket_dikirim' => '1', ...$rekomendasi]],
+        ]]);
+
+        // Baris paket kosong diabaikan; Nilai Rekomendasi mengikuti jumlah nilai paket sampai sen.
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => $isian(['paket' => [...$paket, ['nama_paket' => '', 'nama_penyedia' => '', 'nilai' => '0,00']]])]))
+            ->assertSessionHasNoErrors();
+
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $this->assertSame(array_column($paket, 'nama_penyedia'), $rekomendasi->pakets()->pluck('nama_penyedia')->all());
+        $this->assertSame('10000002.50', $rekomendasi->nilai_rekomendasi);
+        $this->assertStringStartsWith('Paket 1; Paket 2;', $rekomendasi->temuan->paket_pekerjaan);
+
+        $st = LhpBpkRi::with('lhps')->firstOrFail();
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
+            ->assertOk()
+            ->assertSee('name="temuan[0][rekomendasi][0][paket][9][nama_paket]"', false)
+            ->assertSee('CV Penyedia 10</textarea>', false)
+            ->assertSee('value="1.000.000,25"', false);
+
+        // Halaman Rekomendasi tidak bisa membuat Nilai Rekomendasi berbeda dari jumlah paket.
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.rekomendasi.update', [$rekomendasi->lhp_bpk_ri_sub_objek_temuan_id, $rekomendasi->id]), ['uraian_rekomendasi' => 'Setor', 'nilai_rekomendasi' => '7', 'status' => 'sesuai'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('10000002.50', $rekomendasi->refresh()->nilai_rekomendasi);
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.rekomendasi.index', $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id))
+            ->assertSee('CV Penyedia 10')
+            ->assertSee('Dihitung dari jumlah nilai paket');
+
+        $simpan = fn (array $isiRekomendasi) => $this->actingAs($this->pengelola)->put(route('lhp-bpk-ri.update', $st->id), [
+            'lhp' => $st->lhps->map(fn ($lhp) => ['id' => $lhp->id, ...$lhp->only(['nomor_lhp', 'tahun_pemeriksaan']), 'tanggal_lhp' => $lhp->tanggal_lhp->format('Y-m-d')])->all(),
+            'matriks' => $isian(['id' => (string) $rekomendasi->id, ...$isiRekomendasi], ['id' => (string) $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id]),
+        ]);
+
+        // Paket dikurangi menjadi satu, lalu semuanya dihapus: Nilai Rekomendasi kembali manual.
+        $simpan(['paket' => [3 => ['nama_paket' => 'Paket 4', 'nama_penyedia' => 'CV X', 'nilai' => '500']]])->assertSessionHasNoErrors();
+        $this->assertSame(['Paket 4'], $rekomendasi->pakets()->pluck('nama_paket')->all());
+        $this->assertSame('500.00', $rekomendasi->refresh()->nilai_rekomendasi);
+        $simpan([])->assertSessionHasNoErrors();
+        $this->assertSame(0, $rekomendasi->pakets()->count());
+        $this->assertSame('5.00', $rekomendasi->refresh()->nilai_rekomendasi);
+        $this->assertSame('-', $rekomendasi->temuan()->value('paket_pekerjaan'));
+    }
+
+    public function test_satu_rekomendasi_menyimpan_banyak_tindak_lanjut_bertanggal(): void
+    {
+        $matriks = fn (array $rekomendasi, array $temuan = []): string => json_encode([[
+            'lhp' => '0', 'judul_temuan' => 'A', 'nilai_temuan' => '0', ...$temuan,
+            'rekomendasi' => [['uraian_rekomendasi' => 'B', 'nilai_rekomendasi' => '0', 'jml_belum_sesuai' => '1', ...$rekomendasi]],
+        ]]);
+        // Teks lama tanpa riwayat tetap tersimpan dan tampil sebagai baris pertama tanpa tanggal.
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => $matriks(['tindak_lanjut' => 'Telah ada setoran 20 juta'])]))
+            ->assertSessionHasNoErrors();
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $this->assertSame([['tanggal' => null, 'uraian' => 'Telah ada setoran 20 juta']], $rekomendasi->isianTindakLanjut());
+
+        $st = LhpBpkRi::with('lhps')->firstOrFail();
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))
+            ->assertOk()
+            ->assertSee('Telah ada setoran 20 juta</textarea>', false)
+            ->assertSee('name="temuan[0][rekomendasi][0][riwayat_tl][0][tanggal]" type="date" value=""', false);
+
+        $simpan = fn (array $isi) => $this->actingAs($this->pengelola)->put(route('lhp-bpk-ri.update', $st->id), [
+            'lhp' => $st->lhps->map(fn ($lhp) => ['id' => $lhp->id, ...$lhp->only(['nomor_lhp', 'tahun_pemeriksaan']), 'tanggal_lhp' => $lhp->tanggal_lhp->format('Y-m-d')])->all(),
+            'matriks' => $matriks(['id' => (string) $rekomendasi->id, 'riwayat_tl_dikirim' => '1', ...$isi], ['id' => (string) $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id]),
+        ]);
+        $simpan(['riwayat_tl' => [
+            0 => ['tanggal' => '', 'uraian' => 'Telah ada setoran 20 juta'],
+            4 => ['tanggal' => '2026-12-29', 'uraian' => 'Setoran kedua'],
+            5 => ['tanggal' => '2026-12-29', 'uraian' => ''],
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame("Telah ada setoran 20 juta\n29-12-2026: Setoran kedua", $rekomendasi->refresh()->tindak_lanjut);
+        $this->assertSame(2, $rekomendasi->tindakLanjuts()->count());
+
+        // Halaman Rekomendasi memakai riwayat yang sama; teks lama tidak menimpanya.
+        $urlRekomendasi = [$rekomendasi->lhp_bpk_ri_sub_objek_temuan_id, $rekomendasi->id];
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.rekomendasi.index', $urlRekomendasi[0]))
+            ->assertSee('name="riwayat_tl[1][tanggal]" type="date" value="2026-12-29"', false);
+        $isian = ['uraian_rekomendasi' => 'B', 'nilai_rekomendasi' => '0', 'status' => 'belum_sesuai'];
+        $this->actingAs($this->pengelola)->put(route('lhp-bpk-ri.rekomendasi.update', $urlRekomendasi), [...$isian, 'tindak_lanjut' => 'Tertimpa'])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('Setoran kedua', $rekomendasi->refresh()->tindak_lanjut);
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.rekomendasi.update', $urlRekomendasi), [...$isian, 'riwayat_tl' => [['tanggal' => 'bukan tanggal', 'uraian' => 'X']]])
+            ->assertSessionHasErrors('riwayat_tl.0.tanggal');
+        $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.rekomendasi.update', $urlRekomendasi), [...$isian, 'riwayat_tl_dikirim' => '1', 'riwayat_tl' => [['tanggal' => '2026-12-30', 'uraian' => 'Lunas']]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('30-12-2026: Lunas', $rekomendasi->refresh()->tindak_lanjut);
+
+        // Semua baris dihapus di Matriks.
+        $simpan([])->assertSessionHasNoErrors();
+        $this->assertNull($rekomendasi->refresh()->tindak_lanjut);
+        $this->assertSame(0, $rekomendasi->tindakLanjuts()->count());
+    }
+
+    public function test_paket_bernilai_wajib_punya_nama_dan_perubahannya_terdeteksi(): void
+    {
+        $matriks = [['lhp' => '0', 'judul_temuan' => 'A', 'nilai_temuan' => '0', 'rekomendasi' => [['uraian_rekomendasi' => 'B', 'nilai_rekomendasi' => '0',
+            'paket' => [['nama_paket' => '', 'nama_penyedia' => 'CV X', 'nilai' => '1.000']]]]]];
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasErrors('temuan.0.rekomendasi.0.paket.0.nama_paket');
+
+        $matriks[0]['rekomendasi'][0]['paket'][0]['nama_paket'] = 'Paket';
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))->assertSessionHasNoErrors();
+
+        $st = LhpBpkRi::firstOrFail();
+        $versi = VersiData::bpk($st);
+        LhpBpkRiTemuanRekomendasi::firstOrFail()->pakets()->firstOrFail()->update(['nama_penyedia' => 'CV Y']);
+        $this->assertNotSame($versi, VersiData::bpk($st));
     }
 
     public function test_edit_tanpa_kiriman_matriks_tidak_menghapus_temuan(): void

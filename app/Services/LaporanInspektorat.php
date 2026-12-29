@@ -46,11 +46,23 @@ class LaporanInspektorat implements PenyusunLaporan
     ];
 
     /**
+     * Pilihan status saat menampilkan/mencetak laporan (tanpa pilihan = semua status).
+     *
+     * @var array<string, string>
+     */
+    public const PILIHAN_STATUS = [
+        'S' => 'Selesai',
+        'DP' => 'Dalam Proses',
+        'B' => 'Belum Ditindaklanjuti',
+        'TDDAS' => 'Sulit Ditindaklanjuti',
+    ];
+
+    /**
      * @var array<string, array{menu: string, filter: array<int, string>}>
      */
     public const DAFTAR = [
-        'matrik-temuan' => ['menu' => 'Matrik Temuan (1.2)', 'filter' => ['opd_id', 'jenis_pengawasan_id', 'tahun']],
-        'rincian-kerugian' => ['menu' => 'Rincian Kerugian (1.3)', 'filter' => ['opd_id', 'jenis_pengawasan_id', 'tahun']],
+        'matrik-temuan' => ['menu' => 'Matrik Temuan (1.2)', 'filter' => ['opd_id', 'jenis_pengawasan_id', 'tahun', 'status_tl']],
+        'rincian-kerugian' => ['menu' => 'Rincian Kerugian (1.3)', 'filter' => ['opd_id', 'jenis_pengawasan_id', 'tahun', 'status_tl']],
         'rekapitulasi-1' => ['menu' => 'Data Rekapitulasi 1 (1.4)', 'filter' => ['tahun', 'semester']],
         'rekapitulasi-2' => ['menu' => 'Data Rekapitulasi 2 (1.5)', 'filter' => []],
         'kerugian-negara-daerah' => ['menu' => 'Temuan Kerugian Negara & Daerah (1.6)', 'filter' => ['tahun']],
@@ -169,6 +181,7 @@ class LaporanInspektorat implements PenyusunLaporan
             'jenis_pengawasan_id' => JenisPengawasan::orderBy('id')->pluck('name', 'id'),
             'tahun' => collect(range(now()->year, 2014))->mapWithKeys(fn (int $tahun): array => [$tahun => $tahun]),
             'semester' => collect([1 => 'Semester I', 2 => 'Semester II', 0 => 'Setahun']),
+            'status_tl' => collect(self::PILIHAN_STATUS),
         ];
     }
 
@@ -587,11 +600,32 @@ class LaporanInspektorat implements PenyusunLaporan
             ->orderBy('lhp_inspektorat_temuans.id')
             ->get();
 
+        if ($status = $filter['status_tl'] ?? null) {
+            $temuans = $this->saringStatus($temuans, $status);
+        }
+
         $semester = $filter['semester'] ?? null;
 
         return $semester
             ? $temuans->filter(fn (LhpInspektoratTemuan $temuan): bool => $semester == 1 ? $temuan->lhp->tanggal_lhp->month <= 6 : $temuan->lhp->tanggal_lhp->month > 6)->values()
             : $temuans;
+    }
+
+    /**
+     * Hanya rekomendasi berstatus tersebut beserta penanggung jawabnya; temuan tanpa rekomendasi yang cocok tidak ditampilkan.
+     *
+     * @param  Collection<int, LhpInspektoratTemuan>  $temuans
+     * @return Collection<int, LhpInspektoratTemuan>
+     */
+    private function saringStatus(Collection $temuans, string $status): Collection
+    {
+        return $temuans->each(function (LhpInspektoratTemuan $temuan) use ($status): void {
+            $rekomendasis = $temuan->rekomendasis->filter(fn (LhpInspektoratRekomendasi $rekomendasi): bool => $rekomendasi->jenisStatus?->kode_status === $status)->values();
+            $temuan->setRelation('rekomendasis', $rekomendasis);
+            // Penanggung jawab data lama yang belum terhubung ke rekomendasi mengikuti temuannya.
+            $temuan->setRelation('penanggungJawabs', $temuan->penanggungJawabs->filter(fn (LhpInspektoratPenanggungJawab $penanggungJawab): bool => $penanggungJawab->lhp_inspektorat_rekomendasi_id === null
+                || $rekomendasis->contains('id', $penanggungJawab->lhp_inspektorat_rekomendasi_id))->values());
+        })->filter(fn (LhpInspektoratTemuan $temuan): bool => $temuan->rekomendasis->isNotEmpty())->values();
     }
 
     /**
@@ -757,9 +791,14 @@ class LaporanInspektorat implements PenyusunLaporan
             'tahun' => ['TAHUN PEMERIKSAAN', fn ($nilai) => $nilai],
             'jenis_pengawasan_id' => ['JENIS PENGAWASAN', fn ($nilai) => JenisPengawasan::find($nilai)?->name],
             'opd_id' => ['OBYEK PEMERIKSAAN', fn ($nilai) => Opd::find($nilai)?->nama],
+            'status_tl' => ['STATUS TINDAK LANJUT', fn ($nilai) => self::PILIHAN_STATUS[$nilai]],
             'nomor_st' => ['NOMOR ST', fn ($nilai) => $nilai],
             'nomor_lhp' => ['NOMOR LHP', fn ($nilai) => $nilai],
         ];
+
+        if (isset($filter['status_tl'])) {
+            $kunci[] = 'status_tl';
+        }
 
         return collect($kunci)->map(function (string $key) use ($filter, $label): string {
             [$judul, $tampil] = $label[$key];

@@ -8,6 +8,7 @@ use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Services\VersiData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,7 @@ class LhpBpkRiRekomendasiController extends Controller
 {
     public function index(int $temuanId): View
     {
-        $temuan = LhpBpkRiSubObjekTemuan::with(['subObjek.lhp.opd', 'rekomendasis' => fn ($query) => $query->orderBy('id')->with('berkasTindakLanjut')])
+        $temuan = LhpBpkRiSubObjekTemuan::with(['subObjek.lhp.opd', 'rekomendasis' => fn ($query) => $query->orderBy('id')->with(['berkasTindakLanjut', 'pakets', 'tindakLanjuts'])])
             ->findOrFail($temuanId);
 
         return view('lhp_bpk_ri.rekomendasi', ['temuan' => $temuan]);
@@ -36,7 +37,14 @@ class LhpBpkRiRekomendasiController extends Controller
         $data = $this->validasi($request);
         $this->validasiBerkas($request);
 
-        $rekomendasi = $temuan->rekomendasis()->create([...$data, ...(new LhpBpkRiTemuanRekomendasi)->jmlUntukStatus($data['status'])]);
+        $rekomendasi = DB::transaction(function () use ($temuan, $data): LhpBpkRiTemuanRekomendasi {
+            $baru = $temuan->rekomendasis()->create([...Arr::except($data, 'riwayat_tl'), ...(new LhpBpkRiTemuanRekomendasi)->jmlUntukStatus($data['status'])]);
+            if (isset($data['riwayat_tl'])) {
+                $baru->sinkronTindakLanjut($data['riwayat_tl']);
+            }
+
+            return $baru;
+        });
         $this->simpanBerkas($rekomendasi, $request);
 
         return redirect()->route('lhp-bpk-ri.rekomendasi.index', $temuan->id)
@@ -55,7 +63,14 @@ class LhpBpkRiRekomendasiController extends Controller
         DB::transaction(function () use ($request, $rekomendasi, $data): void {
             $terkini = LhpBpkRiTemuanRekomendasi::whereKey($rekomendasi->id)->lockForUpdate()->firstOrFail();
             VersiData::pastikanSama($request, VersiData::baris($terkini));
-            $terkini->update([...$data, ...$terkini->jmlUntukStatus($data['status'])]);
+            // Bila rincian paket bernilai, Nilai Rekomendasi = jumlah nilai paket (diubah lewat Matriks).
+            $data['nilai_rekomendasi'] = LhpBpkRiTemuanRekomendasi::nilaiDariPaket($terkini->pakets) ?? $data['nilai_rekomendasi'];
+            // Teks tindak lanjut adalah ringkasan riwayatnya, jadi tidak ditimpa langsung bila riwayat sudah ada.
+            $tanpa = $terkini->tindakLanjuts()->exists() ? ['riwayat_tl', 'tindak_lanjut'] : ['riwayat_tl'];
+            $terkini->update([...Arr::except($data, $tanpa), ...$terkini->jmlUntukStatus($data['status'])]);
+            if (isset($data['riwayat_tl'])) {
+                $terkini->sinkronTindakLanjut($data['riwayat_tl']);
+            }
         });
         $this->simpanBerkas($rekomendasi, $request);
 
@@ -74,7 +89,12 @@ class LhpBpkRiRekomendasiController extends Controller
     {
         $temuan = LhpBpkRiSubObjekTemuan::findOrFail($temuanId);
 
-        $temuan->rekomendasis()->findOrFail($rekomendasiId)->delete();
+        $rekomendasi = $temuan->rekomendasis()->findOrFail($rekomendasiId);
+        $adaPaket = $rekomendasi->pakets()->exists();
+        $rekomendasi->delete();
+        if ($adaPaket) {
+            $temuan->ringkasPaket();
+        }
         LhpBpkRiTemuanRekomendasi::hapusBerkasYatim();
 
         return redirect()->route('lhp-bpk-ri.rekomendasi.index', $temuan->id)
@@ -132,22 +152,29 @@ class LhpBpkRiRekomendasiController extends Controller
     {
         $this->normalisasiRupiah($request, ['nilai_rekomendasi', 'nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran']);
 
+        if ($request->has('riwayat_tl_dikirim') || $request->has('riwayat_tl')) {
+            $request->merge(['riwayat_tl' => LhpBpkRiTemuanRekomendasi::rapikanTindakLanjut((array) $request->input('riwayat_tl', []))]);
+        }
+
         $data = $request->validate([
             'uraian_rekomendasi' => ['required', 'string'],
             'nilai_rekomendasi' => ['required', 'numeric', 'min:0'],
             'status' => ['required', Rule::in(array_keys(LhpBpkRiTemuanRekomendasi::STATUS))],
             'tindak_lanjut' => ['nullable', 'string'],
+            'riwayat_tl' => ['sometimes', 'array'],
+            'riwayat_tl.*.tanggal' => LhpBpkRiTemuanRekomendasi::aturanTanggal(),
+            'riwayat_tl.*.uraian' => ['required', 'string'],
             'nilai_sesuai' => ['nullable', 'numeric', 'min:0'],
             'nilai_belum_sesuai' => ['nullable', 'numeric', 'min:0'],
             'nilai_belum_ditindaklanjuti' => ['nullable', 'numeric', 'min:0'],
             'nilai_tddas' => ['nullable', 'numeric', 'min:0'],
             'kesimpulan' => ['nullable', 'string'],
             'nilai_penyetoran' => ['nullable', 'numeric', 'min:0'],
-            'tanggal_setor' => ['nullable', 'date'],
+            'tanggal_setor' => LhpBpkRiTemuanRekomendasi::aturanTanggal(),
             'rencana_aksi' => ['nullable', 'string'],
             'waktu_pelaksanaan' => ['nullable', 'string', 'max:255'],
             'keterangan' => ['nullable', 'string'],
-        ]);
+        ], LhpBpkRiTemuanRekomendasi::pesanTanggal(), ['tanggal_setor' => 'Tanggal Setor', 'riwayat_tl.*.tanggal' => 'Tanggal Tindak Lanjut', 'riwayat_tl.*.uraian' => 'Tindak Lanjut Entitas']);
 
         // Kolom nilai hasil pemantauan tidak boleh NULL di database: kosong berarti 0.
         foreach (['nilai_sesuai', 'nilai_belum_sesuai', 'nilai_belum_ditindaklanjuti', 'nilai_tddas', 'nilai_penyetoran'] as $kolom) {

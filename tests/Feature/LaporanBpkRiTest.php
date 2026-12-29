@@ -241,7 +241,6 @@ class LaporanBpkRiTest extends TestCase
         $this->assertSame(300000.0, $baris[0]['setor']);
         $this->assertSame(400000.0, $baris[0]['sisa']);
         $this->assertSame(['Semester I 2023', 'Semester II 2023'], $baris[0]['semester']->all());
-        $this->assertSame(['uraian 1', 'uraian 2'], $baris[0]['rincian']->all());
 
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
             ->assertOk()
@@ -275,11 +274,68 @@ class LaporanBpkRiTest extends TestCase
             }
         }
         $this->assertNotNull($kepala);
-        $this->assertSame('BUKTI (EVIDENCE & KETERANGAN)', $lembar->getCell("M{$kepala}")->getValue());
+        $this->assertSame('BUKTI (EVIDENCE & KETERANGAN)', $lembar->getCell("N{$kepala}")->getValue());
         $data = $kepala + 2;
         $this->assertContains('B'.$data.':B'.($data + 1), array_keys($lembar->getMergeCells()));
-        $this->assertSame(300000, (int) $lembar->getCell("I{$data}")->getValue());
-        $this->assertStringContainsString('bukti-setor.pdf — STS Maret', (string) $lembar->getCell("M{$data}")->getValue());
+        $this->assertSame(300000, (int) $lembar->getCell("J{$data}")->getValue());
+        $this->assertStringContainsString('bukti-setor.pdf — STS Maret', (string) $lembar->getCell("N{$data}")->getValue());
+    }
+
+    public function test_daftar_kerugian_membaca_setoran_dari_nilai_sesuai_bila_penyetoran_kosong(): void
+    {
+        $temuan = $this->buatTemuan();
+        $temuan->rekomendasis()->delete();
+        $rekomendasi = $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'uraian panjang rekomendasi', 'nilai_rekomendasi' => 27951399.97, 'status' => 'belum_ditindaklanjuti',
+            'jml_belum_ditindaklanjuti' => 1, 'nilai_sesuai' => 20000000, 'nilai_belum_sesuai' => 7951399.97,
+        ]);
+        $jumlah = fn (): array => app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan']['jumlah'];
+
+        $this->assertSame(['nilai' => 27951399.97, 'tindak_lanjut' => 20000000.0, 'setor' => 20000000.0, 'sisa' => 7951399.97], $jumlah());
+
+        // Nilai Penyetoran yang diisi tetap diutamakan.
+        $rekomendasi->update(['nilai_penyetoran' => 5000000]);
+        $this->assertSame(5000000.0, $jumlah()['setor']);
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
+            ->assertDontSee('RINCIAN TEMUAN')
+            ->assertDontSee('uraian panjang rekomendasi');
+    }
+
+    public function test_tanggal_setor_dengan_tahun_salah_ditolak(): void
+    {
+        $temuan = $this->buatTemuan();
+
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.rekomendasi.store', $temuan->id), [
+                'uraian_rekomendasi' => 'x', 'nilai_rekomendasi' => '0', 'status' => 'sesuai', 'tanggal_setor' => '0001-12-18',
+            ])
+            ->assertSessionHasErrors(['tanggal_setor' => 'Tanggal Setor tidak benar. Periksa tahunnya (harus 4 angka, mis. 2026).']);
+    }
+
+    public function test_daftar_kerugian_satu_baris_per_paket_dengan_penyedia(): void
+    {
+        $temuan = $this->buatTemuan();
+        $temuan->rekomendasis()->orderBy('id')->firstOrFail()->sinkronPaket([
+            ['nama_paket' => 'Semenisasi Gang Manggis', 'nama_penyedia' => 'CV Maju', 'nilai' => 150000],
+            ['nama_paket' => 'Jembatan Ujoh Bilang', 'nama_penyedia' => 'PT Jaya', 'nilai' => 50000],
+        ]);
+        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 0, 'paket_pekerjaan' => 'Paket lama']);
+
+        $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan'];
+        $this->assertSame([3, 0], $grup['baris']->pluck('rentang_lhp')->all());
+        $this->assertSame(700000.0, $grup['jumlah']['nilai']);
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
+            ->assertOk()
+            ->assertSeeInOrder(['NAMA PENYEDIA', 'Semenisasi Gang Manggis', 'CV Maju', '150.000', 'Jembatan Ujoh Bilang', 'PT Jaya', '50.000', 'Paket lama']);
+
+        $respons = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', 'daftar-kerugian'))->assertOk();
+        $baris = collect(IOFactory::load($respons->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, false, false));
+        $paketKedua = $baris->first(fn (array $sel): bool => $sel[4] === 'Jembatan Ujoh Bilang');
+        $this->assertSame(['PT Jaya', 50000], [$paketKedua[5], (int) $paketKedua[6]]);
+        $jumlah = $baris->first(fn (array $sel): bool => $sel[0] === 'Jumlah');
+        $this->assertSame(700000, (int) $jumlah[7]);
     }
 
     public function test_drtlhp_per_objek_pemeriksaan_dan_semester(): void
@@ -307,6 +363,55 @@ class LaporanBpkRiTest extends TestCase
         $baris = app(LaporanBpkRi::class)->susun('rekapitulasi', [])['data']['baris'];
 
         $this->assertSame([2023, 2014], $baris->keys()->all());
+    }
+
+    public function test_drtlhp_rekapitulasi_dan_matrik_memakai_jml_nilai_dan_setoran_yang_sama(): void
+    {
+        $temuan = $this->buatTemuan();
+        $temuan->rekomendasis()->delete();
+        $temuan->update(['jumlah_temuan' => 2]);
+        $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'uraian', 'nilai_rekomendasi' => 27951399.97, 'status' => 'sesuai', 'jumlah_rekomendasi' => 3,
+            'jml_sesuai' => 2, 'jml_belum_sesuai' => 1, 'nilai_sesuai' => 20000000, 'nilai_belum_sesuai' => 7951399.97,
+        ]);
+        $laporan = app(LaporanBpkRi::class);
+
+        foreach ([$laporan->susun('drtlhp', ['tahun' => 2023, 'semester' => 2])['data'], $laporan->susun('rekapitulasi', [])['data']] as $data) {
+            $this->assertSame(2, $data['total']['temuan_jumlah']);
+            $this->assertSame(3, $data['total']['rekomendasi_jumlah']);
+            $this->assertSame(['jumlah' => 2, 'nilai' => 20000000.0], $data['total']['status']['sesuai']);
+            $this->assertSame(['jumlah' => 1, 'nilai' => 7951399.97], $data['total']['status']['belum_sesuai']);
+            $this->assertSame(66.67, $data['persentase']['sesuai']);
+        }
+
+        // Kolom 18 kosong: Matrik Temuan (web & Excel) memakai Nilai Sesuai, sama dengan Setor di Daftar Kerugian.
+        $html = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['matrik-temuan', 'tahun' => 2023]))->assertOk()->getContent();
+        $this->assertSame(4, substr_count($html, '20.000.000'));
+        $berkas = $this->get(route('laporan-bpk-ri.download', ['matrik-temuan', 'tahun' => 2023]))->baseResponse->getFile()->getPathname();
+        $kolomSetor = collect(IOFactory::load($berkas)->getActiveSheet()->rangeToArray('R1:R40', null, false, false))->flatten();
+        $this->assertTrue($kolomSetor->contains(fn ($nilai): bool => is_numeric($nilai) && (float) $nilai === 20000000.0));
+    }
+
+    public function test_peringatan_jml_dan_nilai_per_status_tidak_cocok(): void
+    {
+        $temuan = $this->buatTemuan();
+        $temuan->rekomendasis()->delete();
+        $rekomendasi = $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'uraian', 'nilai_rekomendasi' => 27951399.97, 'status' => 'belum_ditindaklanjuti', 'jumlah_rekomendasi' => 1,
+            'jml_belum_ditindaklanjuti' => 1, 'nilai_sesuai' => 20000000, 'nilai_belum_sesuai' => 7951399.97,
+        ]);
+        $halaman = fn () => $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.rekomendasi.index', $temuan->id))->assertOk();
+
+        $this->assertCount(1, $rekomendasi->peringatanPemantauan());
+        $halaman()->assertSee('Jml "Belum Ditindaklanjuti" terisi, tetapi nilainya 0');
+
+        // Sudah disetor sebagian dan berstatus Belum Sesuai: isian yang wajar, tanpa peringatan.
+        $rekomendasi->update(['jml_belum_ditindaklanjuti' => 0, 'jml_belum_sesuai' => 1]);
+        $this->assertSame([], $rekomendasi->peringatanPemantauan());
+        $halaman()->assertDontSee('Periksa hasil pemantauan');
+
+        $rekomendasi->update(['jml_sesuai' => 1, 'nilai_sesuai' => 1]);
+        $this->assertCount(2, $rekomendasi->peringatanPemantauan());
     }
 
     public function test_download_laporan_bpk_menghasilkan_excel(): void
@@ -385,6 +490,40 @@ class LaporanBpkRiTest extends TestCase
             ->assertOk()->assertSee('OPD Penanggung Jawab')->assertSee('uraian 2')->assertDontSee('uraian 1');
     }
 
+    public function test_laporan_dapat_dicetak_per_status_tindak_lanjut(): void
+    {
+        $temuan = $this->buatTemuan();
+        // Terbagi ke dua status (Jml): ikut tampil di kedua pilihan.
+        $temuan->rekomendasis()->create(['uraian_rekomendasi' => 'uraian terbagi', 'nilai_rekomendasi' => 100, 'status' => 'sesuai', 'jumlah_rekomendasi' => 2, 'jml_sesuai' => 1, 'jml_belum_sesuai' => 1]);
+        $harapan = [
+            '' => ['uraian 1', 'uraian 2', 'uraian terbagi'],
+            'sesuai' => ['uraian 1', 'uraian terbagi'],
+            'belum_sesuai' => ['uraian terbagi'],
+            'belum_ditindaklanjuti' => ['uraian 2'],
+            'tddas' => [],
+        ];
+
+        foreach ($harapan as $status => $uraian) {
+            $parameter = ['matrik-temuan', 'tahun' => 2023, 'status_tl' => $status];
+            $halaman = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', $parameter))->assertOk();
+            $berkas = $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', $parameter))->assertOk();
+            $excel = collect(IOFactory::load($berkas->baseResponse->getFile()->getPathname())->getSheet(0)->toArray(null, false, false))->flatten()->filter()->implode('|');
+            foreach ($harapan[''] as $teks) {
+                in_array($teks, $uraian, true) ? $halaman->assertSee($teks) : $halaman->assertDontSee($teks);
+                $this->assertSame(in_array($teks, $uraian, true), str_contains($excel, $teks), "{$status}: {$teks}");
+            }
+        }
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['daftar-kerugian', 'status_tl' => 'belum_ditindaklanjuti']))
+            ->assertOk()
+            ->assertSee('STATUS TINDAK LANJUT: BELUM DITINDAKLANJUTI')
+            ->assertSee('Sulit Ditindaklanjuti')
+            ->assertSee('500.000')
+            ->assertDontSee('200.000');
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['matrik-temuan', 'status_tl' => 'x']))->assertSessionHasErrors('status_tl');
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.index'))->assertSee('name="status_tl"', false);
+    }
+
     public function test_daftar_kerugian_dapat_difilter_per_opd(): void
     {
         $temuan = $this->buatTemuan();
@@ -392,13 +531,13 @@ class LaporanBpkRiTest extends TestCase
         $temuan->rekomendasis()->orderByDesc('id')->first()->update(['opd_id' => $opdLain->id, 'nilai_penyetoran' => 75000]);
 
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
-            ->assertOk()->assertSee('OPD Penanggung Jawab')->assertSee('DINAS UJI OPD LAIN')->assertSee('uraian 1')->assertSee('uraian 2');
+            ->assertOk()->assertSee('OPD Penanggung Jawab')->assertSee('DINAS UJI OPD LAIN')->assertSee('700.000');
 
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', ['daftar-kerugian', 'opd_id' => $opdLain->id]))
             ->assertOk()
             ->assertSee('OPD PENANGGUNG JAWAB: DINAS UJI OPD LAIN')
-            ->assertSee('uraian 2')
-            ->assertDontSee('uraian 1')
+            ->assertSee('500.000')
+            ->assertDontSee('700.000')
             ->assertSee('75.000');
 
         $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', ['opd_id' => $opdLain->id])['data']['grup'];

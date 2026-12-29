@@ -21,7 +21,8 @@ use Illuminate\Support\Collection;
  * Aturan yang dipakai seluruh laporan:
  * - Kelompok baris ("kategori") = nama Sub Objek Pemeriksaan.
  * - Nilai Temuan = nilai_temuan; Nilai Rekomendasi = nilai_rekomendasi.
- * - Status tindak lanjut = status rekomendasi (Sesuai / Belum Sesuai / Belum Ditindaklanjuti / TDDAS).
+ * - Status tindak lanjut = kolom Jml & Nilai per status pada Matriks (Sesuai / Belum Sesuai / Belum Ditindaklanjuti / TDDAS).
+ * - Setoran = nilaiSetoran() rekomendasi di semua laporan.
  * - Tahun & semester mengikuti Tahun Pemeriksaan dan Tanggal LHP.
  */
 class LaporanBpkRi implements PenyusunLaporan
@@ -30,11 +31,23 @@ class LaporanBpkRi implements PenyusunLaporan
      * @var array<string, array{menu: string, filter: array<int, string>, lebar_kolom?: array<string, int>}>
      */
     public const DAFTAR = [
-        'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun', 'opd_id'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
-        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek', 'opd_id'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 34, 'D' => 40, 'E' => 26, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 14, 'M' => 40]],
+        'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun', 'opd_id', 'status_tl'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
+        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek', 'opd_id', 'status_tl'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 40, 'D' => 26, 'E' => 34, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 18, 'M' => 14, 'N' => 40]],
         'drtlhp' => ['menu' => 'DRTLHP', 'filter' => ['tahun', 'semester']],
         'rekapitulasi' => ['menu' => 'Rekapitulasi Hasil Pemantauan TLHP BPK', 'filter' => []],
         'matriks-rencana-aksi' => ['menu' => 'Matriks Rencana Aksi', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 42, 'D' => 42, 'E' => 18, 'F' => 24]],
+    ];
+
+    /**
+     * Pilihan status saat menampilkan/mencetak laporan (tanpa pilihan = semua status).
+     *
+     * @var array<string, string>
+     */
+    public const PILIHAN_STATUS = [
+        'sesuai' => 'Selesai',
+        'belum_sesuai' => 'Dalam Proses',
+        'belum_ditindaklanjuti' => 'Belum Ditindaklanjuti',
+        'tddas' => 'Sulit Ditindaklanjuti',
     ];
 
     private const PEMDA = 'PEMERINTAH KABUPATEN MAHAKAM ULU';
@@ -90,6 +103,7 @@ class LaporanBpkRi implements PenyusunLaporan
                 ->distinct()
                 ->pluck('nama_sub_objek', 'nama_sub_objek'),
             'opd_id' => self::pilihanOpd($tahun),
+            'status_tl' => collect(self::PILIHAN_STATUS),
         ];
     }
 
@@ -127,10 +141,20 @@ class LaporanBpkRi implements PenyusunLaporan
             'judul' => [
                 'MATRIKS PEMANTAUAN TINDAK LANJUT',
                 'LAPORAN HASIL PEMERIKSAAN BPK RI ATAS LAPORAN KEUANGAN '.self::PEMDA.(isset($filter['tahun']) ? ' TAHUN '.$filter['tahun'] : ' SEMUA TAHUN'),
+                ...self::judulStatus($filter),
             ],
             'ringkasan' => [],
             'data' => ['grup' => $grup = $this->grupSubObjek($filter), 'lhp' => $this->grupLhp($grup)],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filter
+     * @return array<int, string>
+     */
+    private static function judulStatus(array $filter): array
+    {
+        return isset($filter['status_tl']) ? ['STATUS TINDAK LANJUT: '.strtoupper(self::PILIHAN_STATUS[$filter['status_tl']])] : [];
     }
 
     /**
@@ -206,7 +230,7 @@ class LaporanBpkRi implements PenyusunLaporan
 
     /**
      * Per Sub Objek → per temuan: nilai kerugian (= Σ Nilai Rekomendasi, bukan Nilai Temuan, karena keduanya boleh berbeda),
-     * nilai yang sudah ditindaklanjuti (rekomendasi berstatus Sesuai), setoran, dan sisanya (Nilai Rekomendasi − Setor).
+     * nilai yang sudah ditindaklanjuti (Nilai Sesuai, kolom 10 Matriks), setoran, dan sisanya (Nilai Rekomendasi − Setor).
      *
      * @param  array<string, mixed>  $filter
      */
@@ -224,13 +248,13 @@ class LaporanBpkRi implements PenyusunLaporan
                     return [
                         'temuan' => $temuan,
                         'lhp' => $temuan->subObjek->lhp,
-                        'rincian' => $rekomendasis->pluck('uraian_rekomendasi')->filter()->values(),
                         'opd' => $rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): ?string => $rekomendasi->opd?->nama ?? $temuan->subObjek->lhp->opd?->nama)
                             ->whenEmpty(fn (Collection $kosong) => $kosong->push($temuan->subObjek->lhp->opd?->nama))
                             ->filter()->unique()->values(),
+                        'pakets' => $rekomendasis->flatMap->pakets->values(),
                         'nilai' => $nilaiKerugian = round((float) $rekomendasis->sum('nilai_rekomendasi'), 2),
-                        'tindak_lanjut' => (float) $rekomendasis->where('status', 'sesuai')->sum('nilai_rekomendasi'),
-                        'setor' => $setor = (float) $rekomendasis->sum('nilai_penyetoran'),
+                        'tindak_lanjut' => round((float) $rekomendasis->sum(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): float => self::hasilPemantauan($rekomendasi)['sesuai']['nilai']), 2),
+                        'setor' => $setor = round((float) $rekomendasis->sum(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): float => $rekomendasi->nilaiSetoran()), 2),
                         'sisa' => max(0, round($nilaiKerugian - $setor, 2)),
                         'tanggal_setor' => $tanggalSetor,
                         'semester' => $tanggalSetor->map(fn ($tanggal): string => 'Semester '.($tanggal->month <= 6 ? 'I' : 'II').' '.$tanggal->year)->unique()->values(),
@@ -238,12 +262,13 @@ class LaporanBpkRi implements PenyusunLaporan
                     ];
                 });
 
-            // Banyak baris berurutan dengan LHP yang sama (untuk rowspan); 0 = sudah tergabung dengan baris di atasnya.
+            // Banyak baris tabel berurutan dengan LHP yang sama (untuk rowspan; satu baris per paket); 0 = sudah tergabung dengan baris di atasnya.
             $baris = $baris->map(function (array $isi, int $i) use ($baris): array {
                 $sebelumnya = $baris[$i - 1] ?? null;
                 $isi['rentang_lhp'] = $sebelumnya && $sebelumnya['lhp']->is($isi['lhp'])
                     ? 0
-                    : $baris->slice($i)->takeWhile(fn (array $lain): bool => $lain['lhp']->is($isi['lhp']))->count();
+                    : $baris->slice($i)->takeWhile(fn (array $lain): bool => $lain['lhp']->is($isi['lhp']))
+                        ->sum(fn (array $lain): int => max(1, $lain['pakets']->count()));
 
                 return $isi;
             });
@@ -266,6 +291,7 @@ class LaporanBpkRi implements PenyusunLaporan
                 'PADA PEMERINTAHAN KABUPATEN MAHAKAM ULU',
                 strtoupper($filter['objek_pemeriksaan'] ?? 'SEMUA OBJEK PEMERIKSAAN'),
                 ...(($opd = Opd::find($filter['opd_id'] ?? null)) ? ['OPD PENANGGUNG JAWAB: '.strtoupper($opd->nama)] : []),
+                ...self::judulStatus($filter),
             ],
             'ringkasan' => [],
             'data' => ['grup' => $grup],
@@ -350,7 +376,7 @@ class LaporanBpkRi implements PenyusunLaporan
                     ->when($filter['objek_pemeriksaan'] ?? null, fn (Builder $q, $objek) => $q->whereHas('lhpBpkRi', fn (Builder $st) => $st->where('objek_pemeriksaan', $objek)));
             })
             ->when($filter['nama_sub_objek'] ?? null, fn (Builder $query, $nama) => $query->where('nama_sub_objek', $nama))
-            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with(['opd', 'berkasTindakLanjut'])])])
+            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with(['opd', 'berkasTindakLanjut', 'pakets'])])])
             ->orderBy('id')
             ->get();
 
@@ -361,12 +387,15 @@ class LaporanBpkRi implements PenyusunLaporan
                 : $sub->lhp->tanggal_lhp->month > 6);
         }
 
-        // Filter OPD: hanya rekomendasi milik OPD itu; temuan tanpa rekomendasi OPD tersebut tidak ditampilkan.
-        if ($opd = $filter['opd_id'] ?? null) {
-            $subObjeks->each(function (LhpBpkRiSubObjek $sub) use ($opd): void {
+        // Filter OPD & status: hanya rekomendasi yang cocok; temuan tanpa rekomendasi yang cocok tidak ditampilkan.
+        $opd = $filter['opd_id'] ?? null;
+        $status = $filter['status_tl'] ?? null;
+        if ($opd || $status) {
+            $subObjeks->each(function (LhpBpkRiSubObjek $sub) use ($opd, $status): void {
                 $sub->setRelation('temuans', $sub->temuans
                     ->each(fn (LhpBpkRiSubObjekTemuan $temuan) => $temuan->setRelation('rekomendasis', $temuan->rekomendasis
-                        ->filter(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): bool => self::opdRekomendasi($rekomendasi, $sub) === $opd)
+                        ->filter(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): bool => (! $opd || self::opdRekomendasi($rekomendasi, $sub) === $opd)
+                            && (! $status || self::hasilPemantauan($rekomendasi)[$status]['jml'] > 0))
                         ->values()))
                     ->filter(fn (LhpBpkRiSubObjekTemuan $temuan): bool => $temuan->rekomendasis->isNotEmpty())
                     ->values());
@@ -398,23 +427,25 @@ class LaporanBpkRi implements PenyusunLaporan
     }
 
     /**
+     * Jumlah & nilai dibaca dari kolom Jml/Nilai Matriks (lihat hasilPemantauan) agar sama dengan Matrik Temuan (2.2).
+     *
      * @param  Collection<int, LhpBpkRiSubObjekTemuan>  $temuans
      * @return array{temuan_jumlah: int, temuan_nilai: float, rekomendasi_jumlah: int, rekomendasi_nilai: float, status: array<string, array{jumlah: int, nilai: float}>}
      */
     private function ringkasStatus(Collection $temuans): array
     {
-        $rekomendasi = $temuans->flatMap->rekomendasis;
+        $rekomendasi = $temuans->flatMap->rekomendasis->toBase();
+        $hasil = $rekomendasi->map(fn (LhpBpkRiTemuanRekomendasi $baris): array => self::hasilPemantauan($baris));
 
         return [
-            'temuan_jumlah' => $temuans->count(),
+            'temuan_jumlah' => (int) $temuans->sum(fn (LhpBpkRiSubObjekTemuan $temuan): int => $temuan->jumlah_temuan ?: 1),
             'temuan_nilai' => (float) $temuans->sum('nilai_temuan'),
-            'rekomendasi_jumlah' => $rekomendasi->count(),
+            'rekomendasi_jumlah' => (int) $rekomendasi->sum(fn (LhpBpkRiTemuanRekomendasi $baris): int => $baris->jumlah_rekomendasi ?: 1),
             'rekomendasi_nilai' => (float) $rekomendasi->sum('nilai_rekomendasi'),
-            'status' => collect(LhpBpkRiTemuanRekomendasi::STATUS)->map(function (string $label, string $kode) use ($rekomendasi): array {
-                $baris = $rekomendasi->where('status', $kode);
-
-                return ['jumlah' => $baris->count(), 'nilai' => (float) $baris->sum('nilai_rekomendasi')];
-            })->all(),
+            'status' => collect(LhpBpkRiTemuanRekomendasi::STATUS)->map(fn (string $label, string $kode): array => [
+                'jumlah' => (int) $hasil->sum("{$kode}.jml"),
+                'nilai' => round((float) $hasil->sum("{$kode}.nilai"), 2),
+            ])->all(),
         ];
     }
 

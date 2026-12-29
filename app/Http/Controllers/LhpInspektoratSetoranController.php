@@ -27,6 +27,7 @@ class LhpInspektoratSetoranController extends Controller
         $lhp = $this->lhpDisetujui($id);
         $lhp->load([
             'opd',
+            'temuans.rekomendasis.jenisStatus',
             'temuans.rekomendasis.penanggungJawabs.setorans.berkasDokumen',
             'temuans.rekomendasis.penanggungJawabs.setorans.pengaju',
             'temuans.rekomendasis.penanggungJawabs.setorans.validator',

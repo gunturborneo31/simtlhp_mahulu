@@ -125,6 +125,7 @@
                                 @csrf
                                 @method('PUT')
                                 <input type="hidden" name="_versi" value="{{ \App\Services\VersiData::baris($rekomendasi) }}">
+                                <div class="empty:hidden md:col-span-full">@include('lhp_inspektorat.partials.peringatan-kategori', ['pesan' => $rekomendasi->peringatanKategori()])</div>
                                 <div>
                                     <label class="{{ $labelKecil }}">Uraian Rekomendasi {{ $loop->iteration }} <span class="text-red-500">*</span></label>
                                     <textarea class="{{ $input }}" name="uraian_rekomendasi" rows="2" required>{{ $rekomendasi->uraian_rekomendasi }}</textarea>

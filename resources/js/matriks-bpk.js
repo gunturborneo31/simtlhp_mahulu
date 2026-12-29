@@ -3,6 +3,7 @@
 // Menangani tambah/hapus baris, pilihan LHP, isi dari file Excel, baris Jumlah, dan pengiriman JSON.
 
 const STATUS = ['sesuai', 'belum_sesuai', 'belum_ditindaklanjuti', 'tddas'];
+const LABEL_STATUS = { sesuai: 'Sesuai', belum_sesuai: 'Belum Sesuai', belum_ditindaklanjuti: 'Belum Ditindaklanjuti', tddas: 'Tidak Dapat Ditindaklanjuti' };
 
 // Form Edit: baris yang sudah tersimpan akan dihapus permanen (beserta berkasnya) saat Simpan.
 const KONFIRMASI_HAPUS = 'Data ini sudah tersimpan dan akan dihapus permanen beserta berkasnya saat Simpan. Lanjutkan?';
@@ -114,8 +115,40 @@ function rapikan(matriks) {
     hitungJumlah(matriks);
 }
 
+// Peringatan (tidak menghalangi Simpan) bila Jml/Nilai per status tidak cocok dengan rekomendasinya.
+// Aturannya sama dengan LhpBpkRiTemuanRekomendasi::peringatanPemantauan().
+function periksaBaris(baris) {
+    const kotak = baris.querySelector('[data-matriks-peringatan]');
+    if (!kotak) {
+        return;
+    }
+    const sen = (kunci) => Math.round(bacaAngka(baris.querySelector(`[data-matriks-nilai="${kunci}"]`)?.value) * 100);
+    const jml = (kunci) => parseInt(baris.querySelector(`[data-matriks-jml="${kunci}"]`)?.value, 10) || 0;
+    const totalJml = STATUS.reduce((total, status) => total + jml(status), 0);
+    const totalNilai = STATUS.reduce((total, status) => total + sen(status), 0);
+    const jumlahRekomendasi = jml('rekomendasi') || 1;
+    const pesan = [];
+
+    if (totalJml > 0 && totalJml !== jumlahRekomendasi) {
+        pesan.push(`Total Jml per status (${totalJml}) tidak sama dengan Jml Rekomendasi (${jumlahRekomendasi}).`);
+    }
+    if (totalNilai > 0) {
+        if (totalNilai !== sen('rekomendasi')) {
+            pesan.push(`Total Nilai per status (${formatAngka(totalNilai / 100)}) tidak sama dengan Nilai Rekomendasi (${formatAngka(sen('rekomendasi') / 100)}).`);
+        }
+        STATUS.filter((status) => jml(status) > 0 && sen(status) === 0).forEach((status) => {
+            pesan.push(`Jml "${LABEL_STATUS[status]}" terisi, tetapi nilainya 0 dan nilai rekomendasi ada di status lain.`);
+        });
+    }
+
+    kotak.textContent = pesan.map((teks) => `⚠ ${teks}`).join('\n');
+    kotak.classList.toggle('hidden', pesan.length === 0);
+}
+
 function hitungJumlah(matriks) {
-    const jumlah = { temuan: 0, rekomendasi: 0, penyetoran: 0, temuan_jml: 0, rekomendasi_jml: 0 };
+    matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach(periksaBaris);
+
+    const jumlah = { temuan: 0, rekomendasi: 0, paket: 0, penyetoran: 0, temuan_jml: 0, rekomendasi_jml: 0 };
     STATUS.forEach((status) => {
         jumlah[status] = 0;
         jumlah[`${status}_jml`] = 0;
@@ -153,6 +186,44 @@ function tambahRekomendasi(matriks, blok) {
     return blok.lastElementChild;
 }
 
+function tambahPaket(matriks, daftar) {
+    const p = parseInt(daftar.dataset.nextP, 10) || 0;
+    daftar.dataset.nextP = String(p + 1);
+    const html = matriks.querySelector('template[data-matriks-template-paket]').innerHTML
+        .replaceAll('__NAMA__', daftar.dataset.nama)
+        .replaceAll('__P__', String(p));
+    const tombol = daftar.querySelector('[data-matriks-tambah-paket]');
+    tombol.insertAdjacentHTML('beforebegin', html);
+    return tombol.previousElementSibling;
+}
+
+// Nilai Rekomendasi (kolom 7) = jumlah nilai paket. Selama belum ada paket yang bernilai, kolom 7 diisi manual.
+function hitungNilaiPaket(baris) {
+    const nilai = baris?.querySelector('[name$="[nilai_rekomendasi]"]');
+    if (!nilai) {
+        return;
+    }
+    const total = [...baris.querySelectorAll('[data-matriks-nilai="paket"]')].reduce((jumlah, input) => jumlah + bacaAngka(input.value), 0);
+    nilai.readOnly = total > 0;
+    nilai.title = total > 0 ? 'Dihitung otomatis dari jumlah nilai paket' : '';
+    if (total > 0 && nilai.value !== formatAngka(total)) {
+        delete nilai.dataset.rumus;
+        nilai.value = formatAngka(total);
+        nilai.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+}
+
+// Sebelum paket kedua ditambahkan: Nilai Rekomendasi yang sudah diisi manual dipakai sebagai nilai paket pertama,
+// supaya tidak hilang saat kolom 7 mulai dihitung dari jumlah paket.
+function pindahkanNilaiKePaketPertama(baris) {
+    const daftarNilai = [...baris.querySelectorAll('[data-matriks-nilai="paket"]')];
+    const total = bacaAngka(baris.querySelector('[name$="[nilai_rekomendasi]"]')?.value);
+    if (daftarNilai.length === 1 && bacaAngka(daftarNilai[0].value) === 0 && total > 0
+        && baris.querySelector('[name$="[nama_paket]"]').value.trim() !== '') {
+        daftarNilai[0].value = formatAngka(total);
+    }
+}
+
 function isi(elemen, akhiranNama, nilai) {
     const input = elemen.querySelector(`[name$="${akhiranNama}"]`);
     if (input) {
@@ -163,7 +234,9 @@ function isi(elemen, akhiranNama, nilai) {
 function isiRekomendasi(baris, rekomendasi) {
     isi(baris, '[uraian_rekomendasi]', rekomendasi.uraian_rekomendasi);
     isi(baris, '[nilai_rekomendasi]', formatAngka(rekomendasi.nilai_rekomendasi));
-    isi(baris, '[tindak_lanjut]', rekomendasi.tindak_lanjut);
+    isi(baris, '[riwayat_tl][0][uraian]', rekomendasi.tindak_lanjut);
+    // File Excel tidak memuat tanggal tindak lanjut: dikosongkan, bukan diisi tanggal hari ini.
+    isi(baris, '[riwayat_tl][0][tanggal]', '');
     isi(baris, '[kesimpulan]', rekomendasi.kesimpulan);
     isi(baris, '[nilai_penyetoran]', formatAngka(rekomendasi.nilai_penyetoran));
     isi(baris, '[jumlah_rekomendasi]', rekomendasi.jumlah_rekomendasi ?? 1);
@@ -214,7 +287,7 @@ async function imporFile(matriks) {
     const adaTersimpan = matriks.querySelector('[data-matriks-temuan] [data-matriks-tersimpan], [data-matriks-temuan] [name$="][id]"]');
     if (matriks.querySelector('[data-matriks-temuan]')
         && !window.confirm(adaTersimpan
-            ? 'Semua temuan yang sudah tersimpan akan diganti dengan isi file. Saat Simpan, rekomendasi lama beserta berkas, OPD, rencana aksi, dan keterangannya terhapus permanen. Lanjutkan?'
+            ? 'Semua temuan yang sudah tersimpan akan diganti dengan isi file. Saat Simpan, rekomendasi lama beserta berkas, paket pekerjaan, OPD, rencana aksi, dan keterangannya terhapus permanen. Lanjutkan?'
             : 'Temuan yang sudah ada di tabel akan diganti dengan isi file. Lanjutkan?')) {
         return;
     }
@@ -309,6 +382,7 @@ export function pasangMatriksBpk() {
     }
 
     matriks.querySelectorAll('[data-matriks-nilai]').forEach(rapikanRupiah);
+    matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach(hitungNilaiPaket);
     segarkanPilihanLhp(matriks);
     rapikan(matriks);
 
@@ -321,6 +395,9 @@ export function pasangMatriksBpk() {
         }
         if (event.target.matches('[data-matriks-nilai]')) {
             pratinjauRumus(event.target);
+        }
+        if (event.target.matches('[data-matriks-nilai="paket"]')) {
+            hitungNilaiPaket(event.target.closest('[data-matriks-rekomendasi]'));
         }
         if (event.target.matches('[data-matriks-nilai], [data-matriks-jml]')) {
             hitungJumlah(matriks);
@@ -362,6 +439,17 @@ export function pasangMatriksBpk() {
             baru.querySelector('textarea')?.focus();
         } else if (tombol.matches('[data-matriks-tambah-rekomendasi]')) {
             tambahRekomendasi(matriks, blok).querySelector('textarea')?.focus();
+            rapikan(matriks);
+        } else if (tombol.matches('[data-matriks-tambah-paket]')) {
+            const baris = tombol.closest('[data-matriks-rekomendasi]');
+            pindahkanNilaiKePaketPertama(baris);
+            tambahPaket(matriks, tombol.closest('[data-matriks-daftar-paket]')).querySelector('textarea').focus();
+            hitungNilaiPaket(baris);
+            rapikan(matriks);
+        } else if (tombol.matches('[data-matriks-hapus-paket]')) {
+            const baris = tombol.closest('[data-matriks-rekomendasi]');
+            tombol.closest('[data-matriks-paket]').remove();
+            hitungNilaiPaket(baris);
             rapikan(matriks);
         } else if (tombol.matches('[data-matriks-hapus-rekomendasi]')) {
             const baris = tombol.closest('[data-matriks-rekomendasi]');

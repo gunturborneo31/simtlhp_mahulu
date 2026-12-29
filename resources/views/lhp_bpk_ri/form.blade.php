@@ -125,12 +125,12 @@
                     </div>
 
                     <div class="overflow-x-auto p-3">
-                        <table data-matriks-tabel class="w-full min-w-[2300px] border-collapse text-xs">
+                        <table data-matriks-tabel class="w-full min-w-[2760px] border-collapse text-xs">
                             <colgroup>
                                 <col class="w-10"><col class="w-56"><col class="w-10"><col class="w-32">
-                                <col class="w-80"><col class="w-72"><col class="w-10"><col class="w-32">
+                                <col class="w-80"><col class="w-[39rem]"><col class="w-10"><col class="w-32">
                                 <col class="w-52">
-                                <col class="w-80">
+                                <col class="w-[27rem]">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
                                 <col class="w-10"><col class="w-28"><col class="w-10"><col class="w-28">
                                 <col class="w-64"><col class="w-32"><col class="w-72"><col class="w-14">
@@ -141,7 +141,7 @@
                                     <th rowspan="2" colspan="3" class="{{ $th }}">Temuan Pemeriksaan</th>
                                     <th rowspan="2" colspan="4" class="{{ $th }}">Rekomendasi</th>
                                     <th rowspan="3" class="{{ $th }}">OPD Penanggung Jawab</th>
-                                    <th rowspan="3" class="{{ $th }}">Tindak Lanjut Entitas yang Diperiksa</th>
+                                    <th rowspan="3" class="{{ $th }}">Tindak Lanjut Entitas yang Diperiksa<br><span class="font-normal">(Tanggal &amp; Uraian)</span></th>
                                     <th colspan="8" class="{{ $th }}">Hasil Pemantauan Tindak Lanjut</th>
                                     <th rowspan="3" class="{{ $th }}">Kesimpulan</th>
                                     <th rowspan="3" class="{{ $th }}">Nilai Penyerahan aset atau penyetoran uang ke kas negara/daerah</th>
@@ -156,7 +156,11 @@
                                 </tr>
                                 <tr>
                                     <th class="{{ $th }}">Judul</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
-                                    <th class="{{ $th }}">Uraian</th><th class="{{ $th }}">NAMA PAKET PEKERJAAN</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
+                                    <th class="{{ $th }}">Uraian</th><th class="{{ $th }}">
+                                        <div class="grid min-w-[38rem] grid-cols-[minmax(0,1fr)_11rem_8rem_1.5rem] gap-1 px-1">
+                                            <span>NAMA PAKET PEKERJAAN</span><span>NAMA PENYEDIA</span><span>NILAI PAKET (Rp)</span><span></span>
+                                        </div>
+                                    </th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
                                     @foreach (range(1, 4) as $_)
                                         <th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
                                     @endforeach
@@ -206,6 +210,9 @@
 
                     <template data-matriks-template-temuan>
                         @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => '__T__', 'row' => []])
+                    </template>
+                    <template data-matriks-template-paket>
+                        @include('lhp_bpk_ri.partials.matriks-paket-baris', ['nama' => '__NAMA__', 'p' => '__P__', 'paket' => []])
                     </template>
                     <template data-matriks-template-rekomendasi>
                         @include('lhp_bpk_ri.partials.matriks-rekomendasi-row', ['t' => '__T__', 'r' => '__R__', 'row' => [], 'temuan' => [], 'pertama' => false, 'jumlahBaris' => 1])

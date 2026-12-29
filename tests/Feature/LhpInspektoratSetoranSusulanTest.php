@@ -183,6 +183,33 @@ class LhpInspektoratSetoranSusulanTest extends TestCase
         $this->assertSame(650000.0, (float) $lhp->refresh()->nilai_dalam_proses);
     }
 
+    public function test_peringatan_bila_kategori_tidak_sejalan_dengan_setoran(): void
+    {
+        $lhp = $this->buatLhpDenganPenanggungJawab();
+        $penanggungJawab = $this->penanggungJawab($lhp);
+        $rekomendasi = $lhp->rekomendasis()->firstOrFail();
+        $kategori = fn (string $kode) => $rekomendasi->update(['jenis_status_id' => JenisStatus::where('kode_status', $kode)->value('id')]);
+
+        $this->assertNull($rekomendasi->fresh()->peringatanKategori());
+        $kategori('S');
+        $this->assertStringContainsString('masih ada sisa Rp 600.000', $rekomendasi->fresh()->peringatanKategori());
+        $kategori('B');
+        $this->assertStringContainsString('Sudah ada setoran Rp 400.000', $rekomendasi->fresh()->peringatanKategori());
+        $kategori('DP');
+
+        $this->ajukanSetoran($lhp, $penanggungJawab, '600.000');
+        $setoran = $penanggungJawab->setorans()->reorder('id', 'desc')->firstOrFail();
+        $this->actingAs($this->verifikator)->post(route('lhp-inspektorat.setoran.validasi', [$lhp->id, $setoran->id]), ['status' => 'setuju']);
+
+        $pesan = 'Setoran sudah lunas, tetapi Kategori masih DP';
+        $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.setoran.index', $lhp->id))->assertSee($pesan);
+        $this->get(route('lhp-inspektorat.show', $lhp->id))->assertSee($pesan);
+
+        $lhp->update(['status' => LhpInspektorat::STATUS_DRAFT]);
+        $this->get(route('lhp-inspektorat.edit', $lhp->id))->assertOk()->assertSee($pesan);
+        $this->get(route('lhp-inspektorat.temuan', $lhp->id))->assertOk()->assertSee($pesan);
+    }
+
     public function test_verifikator_menolak_setoran_wajib_keterangan_dan_nilai_tidak_berubah(): void
     {
         $lhp = $this->buatLhpDenganPenanggungJawab();

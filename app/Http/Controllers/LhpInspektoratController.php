@@ -143,13 +143,20 @@ class LhpInspektoratController extends Controller
         $lhp->load([
             'berkasTlhp',
             'temuans.berkasTlhp',
+            'temuans.rekomendasis.jenisStatus',
             'temuans.rekomendasis.berkasDokumen',
             'temuans.rekomendasis.berkasTlhp',
             'temuans.rekomendasis.penanggungJawabs.berkasDokumenTanpaSetoran',
             'temuans.rekomendasis.penanggungJawabs.setorans.berkasDokumen',
         ]);
 
-        return view('lhp_inspektorat.form', ['lhp' => $lhp, 'versi' => VersiData::inspektorat($lhp), ...$this->formOptions($lhp)]);
+        return view('lhp_inspektorat.form', [
+            'lhp' => $lhp,
+            'versi' => VersiData::inspektorat($lhp),
+            'peringatanKategori' => $lhp->temuans->flatMap->rekomendasis
+                ->mapWithKeys(fn (LhpInspektoratRekomendasi $rekomendasi): array => [$rekomendasi->id => $rekomendasi->peringatanKategori()]),
+            ...$this->formOptions($lhp),
+        ]);
     }
 
     /**

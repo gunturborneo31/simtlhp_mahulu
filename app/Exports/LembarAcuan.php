@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Penandatangan;
+use App\Services\LaporanInspektorat;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithPreCalculateFormulas;
@@ -242,6 +243,7 @@ abstract class LembarAcuan implements FromArray, WithEvents, WithPreCalculateFor
             'APARAT PENGAWASAN FUNGSIONAL' => 'INSPEKTORAT KABUPATEN MAHAKAM ULU',
             'PROVINSI' => 'KALIMANTAN TIMUR',
             'TAHUN PEMERIKSAAN' => (string) ($this->filter['tahun'] ?? 'SEMUA'),
+            ...(isset($this->filter['status_tl']) ? ['STATUS TINDAK LANJUT' => mb_strtoupper(LaporanInspektorat::PILIHAN_STATUS[$this->filter['status_tl']])] : []),
         ];
 
         $akhirLabel = $this->kolom(Coordinate::columnIndexFromString($kolom[1]) - 1);

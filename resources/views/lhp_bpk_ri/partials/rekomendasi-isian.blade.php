@@ -8,7 +8,10 @@
     <div>
         <label class="{{ $label }}">Nilai Rekomendasi (Rp) <span class="text-red-500">*</span></label>
         <input name="nilai_rekomendasi" type="text" inputmode="decimal" autocomplete="off" required class="{{ $input }}"
-            value="{{ $nilai['nilai_rekomendasi'] ?? '0' }}" @disabled(! $bisaKelola)>
+            value="{{ $nilai['nilai_rekomendasi'] ?? '0' }}" @readonly($nilaiDariPaket ?? false) @disabled(! $bisaKelola)>
+        @if ($nilaiDariPaket ?? false)
+            <p class="mt-1 text-xs text-slate-500">Dihitung dari jumlah nilai paket. Ubah lewat Edit LHP.</p>
+        @endif
     </div>
     <div>
         <label class="{{ $label }}">Status Tindak Lanjut <span class="text-red-500">*</span></label>
@@ -20,7 +23,7 @@
     </div>
     <div class="md:col-span-2">
         <label class="{{ $label }}">Tindak Lanjut Entitas</label>
-        <textarea name="tindak_lanjut" rows="2" class="{{ $input }}" placeholder="Tindak lanjut yang sudah dilakukan entitas" @disabled(! $bisaKelola)>{{ $nilai['tindak_lanjut'] ?? '' }}</textarea>
+        @include('lhp_bpk_ri.partials.tindak-lanjut', ['nama' => 'riwayat_tl', 'penanda' => 'riwayat_tl_dikirim', 'daftar' => $nilai['riwayat_tl'] ?? []])
     </div>
     @foreach (['nilai_sesuai' => 'Nilai Sesuai', 'nilai_belum_sesuai' => 'Nilai Belum Sesuai', 'nilai_belum_ditindaklanjuti' => 'Nilai Belum Ditindaklanjuti', 'nilai_tddas' => 'Nilai Tidak Dapat Ditindaklanjuti'] as $kolom => $teks)
         <div>
@@ -38,7 +41,7 @@
     </div>
     <div>
         <label class="{{ $label }}">Tanggal Setor</label>
-        <input name="tanggal_setor" type="date" class="{{ $input }}" value="{{ $nilai['tanggal_setor'] ?? '' }}" @disabled(! $bisaKelola)>
+        <input name="tanggal_setor" type="date" min="2000-01-01" max="2099-12-31" class="{{ $input }}" value="{{ $nilai['tanggal_setor'] ?? '' }}" @disabled(! $bisaKelola)>
     </div>
     <div class="md:col-span-2">
         <label class="{{ $label }}">Rencana Aksi</label>

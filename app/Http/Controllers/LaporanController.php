@@ -6,7 +6,9 @@ use App\Exports\LaporanExport;
 use App\Models\Penandatangan;
 use App\Services\PenyusunLaporan;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -72,7 +74,17 @@ abstract class LaporanController extends Controller
             $this->tandaTangan(),
         );
 
-        return Excel::download($export, Str::slug($this->bagian().' '.$menu.' '.($filter['tahun'] ?? 'semua tahun')).'.xlsx');
+        return Excel::download($export, Str::slug($this->bagian().' '.$menu.' '.($filter['tahun'] ?? 'semua tahun').' '.$this->pilihanStatus()->get($filter['status_tl'] ?? '')).'.xlsx');
+    }
+
+    /**
+     * Pilihan filter Status Tindak Lanjut: kode status => label.
+     *
+     * @return Collection<string, string>
+     */
+    private function pilihanStatus(): Collection
+    {
+        return collect($this->penyusun()::PILIHAN_STATUS);
     }
 
     /**
@@ -101,6 +113,7 @@ abstract class LaporanController extends Controller
             'tahun' => ['nullable', 'regex:/^(semua|20\d{2}|2100)$/'],
             'semester' => ['nullable', 'in:0,1,2'],
             'opd_id' => ['nullable', 'integer'],
+            'status_tl' => ['nullable', Rule::in($this->pilihanStatus()->keys())],
             'jenis_pengawasan_id' => ['nullable', 'integer'],
             'nomor_lhp' => ['nullable', 'string', 'max:255'],
             'nomor_st' => ['nullable', 'string', 'max:255'],

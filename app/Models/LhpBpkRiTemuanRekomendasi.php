@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\Rupiah;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -95,6 +97,170 @@ class LhpBpkRiTemuanRekomendasi extends Model
     public function opd(): BelongsTo
     {
         return $this->belongsTo(Opd::class);
+    }
+
+    /**
+     * Rincian paket pekerjaan: satu rekomendasi bisa berisi banyak paket dengan penyedia & nilai berbeda.
+     */
+    public function pakets(): HasMany
+    {
+        return $this->hasMany(LhpBpkRiRekomendasiPaket::class, 'lhp_bpk_ri_temuan_rekomendasi_id')->orderBy('id');
+    }
+
+    /**
+     * Nilai Rekomendasi menurut rincian paket; null bila belum ada paket yang diberi nilai (nilai diisi manual).
+     *
+     * @param  iterable<int|string, array{nilai?: mixed}|LhpBpkRiRekomendasiPaket>  $pakets
+     */
+    public static function nilaiDariPaket(iterable $pakets): ?float
+    {
+        $total = round((float) collect($pakets)->sum(fn ($paket): float => (float) ($paket['nilai'] ?? 0)), 2);
+
+        return $total > 0 ? $total : null;
+    }
+
+    /**
+     * Samakan rincian paket dengan isian form.
+     *
+     * @param  array<int|string, array{nama_paket: string, nama_penyedia?: ?string, nilai?: mixed}>  $barisPaket
+     */
+    public function sinkronPaket(array $barisPaket): void
+    {
+        $this->sinkronRincian($this->pakets(), array_map(fn (array $baris): array => [
+            'nama_paket' => $baris['nama_paket'],
+            'nama_penyedia' => $baris['nama_penyedia'] ?? null,
+            'nilai' => $baris['nilai'] ?? 0,
+        ], $barisPaket));
+    }
+
+    /**
+     * Riwayat tindak lanjut entitas: bisa lebih dari satu, masing-masing dengan tanggal.
+     */
+    public function tindakLanjuts(): HasMany
+    {
+        return $this->hasMany(LhpBpkRiTindakLanjut::class, 'lhp_bpk_ri_temuan_rekomendasi_id')->orderBy('id');
+    }
+
+    /**
+     * Baris isian tindak lanjut untuk form. Teks lama (sebelum ada riwayat) tampil sebagai baris pertama tanpa tanggal.
+     *
+     * @return array<int, array{tanggal: ?string, uraian: string}>
+     */
+    public function isianTindakLanjut(): array
+    {
+        if ($this->tindakLanjuts->isEmpty()) {
+            return filled($this->tindak_lanjut) ? [['tanggal' => null, 'uraian' => $this->tindak_lanjut]] : [];
+        }
+
+        return $this->tindakLanjuts
+            ->map(fn (LhpBpkRiTindakLanjut $baris): array => ['tanggal' => $baris->tanggal?->format('Y-m-d'), 'uraian' => $baris->uraian])
+            ->all();
+    }
+
+    /**
+     * Buang baris tindak lanjut yang uraiannya kosong (tanggalnya terisi otomatis).
+     *
+     * @param  array<int|string, mixed>  $baris
+     * @return array<int, array<string, mixed>>
+     */
+    public static function rapikanTindakLanjut(array $baris): array
+    {
+        return array_values(array_filter($baris, fn ($isi): bool => is_array($isi) && filled($isi['uraian'] ?? null)));
+    }
+
+    /**
+     * Samakan riwayat tindak lanjut dengan isian form. Kolom tindak_lanjut (dipakai laporan) menjadi
+     * ringkasannya: satu baris per tindak lanjut, diawali tanggal bila ada.
+     *
+     * @param  array<int|string, array{tanggal?: ?string, uraian: string}>  $barisTindakLanjut
+     */
+    public function sinkronTindakLanjut(array $barisTindakLanjut): void
+    {
+        $this->sinkronRincian($this->tindakLanjuts(), array_map(fn (array $baris): array => [
+            'tanggal' => ($baris['tanggal'] ?? null) ?: null,
+            'uraian' => $baris['uraian'],
+        ], $barisTindakLanjut));
+
+        $this->update(['tindak_lanjut' => $this->tindakLanjuts()->get()
+            ->map(fn (LhpBpkRiTindakLanjut $baris): string => ($baris->tanggal ? $baris->tanggal->format('d-m-Y').': ' : '').$baris->uraian)
+            ->implode("\n") ?: null]);
+    }
+
+    /**
+     * Samakan baris relasi dengan isian form menurut urutan. Baris yang tidak berubah tidak ditulis ulang.
+     *
+     * @param  HasMany<Model, Model>  $relasi
+     * @param  array<int|string, array<string, mixed>>  $barisIsian
+     */
+    private function sinkronRincian(HasMany $relasi, array $barisIsian): void
+    {
+        $lama = (clone $relasi)->get()->values();
+
+        foreach (array_values($barisIsian) as $urutan => $atribut) {
+            $lama->has($urutan) ? $lama[$urutan]->update($atribut) : $relasi->create($atribut);
+        }
+
+        $lama->slice(count($barisIsian))->each(fn (Model $baris) => $baris->delete());
+    }
+
+    /**
+     * Setoran rekomendasi: Nilai Penyetoran (kolom 18), atau Nilai Sesuai (kolom 10) bila kolom 18 belum diisi.
+     */
+    public function nilaiSetoran(): float
+    {
+        return (float) $this->nilai_penyetoran > 0 ? (float) $this->nilai_penyetoran : (float) $this->nilai_sesuai;
+    }
+
+    /**
+     * Ketidakcocokan kolom Jml & Nilai per status (kolom 9–16) dengan rekomendasinya. Hanya peringatan: isian tetap
+     * bisa disimpan. Aturan yang sama dipakai saat mengetik di Matriks (periksaBaris() pada matriks-bpk.js).
+     *
+     * @return array<int, string>
+     */
+    public function peringatanPemantauan(): array
+    {
+        $sen = fn (mixed $nilai): int => (int) round((float) $nilai * 100);
+        $jml = array_map(fn (string $kolom): int => (int) $this->{$kolom}, self::KOLOM_JML_STATUS);
+        $nilai = array_map(fn (string $kolom): int => $sen($this->{$kolom}), self::KOLOM_NILAI_STATUS);
+        $jumlahRekomendasi = $this->jumlah_rekomendasi ?: 1;
+        $peringatan = [];
+
+        if (array_sum($jml) > 0 && array_sum($jml) !== $jumlahRekomendasi) {
+            $peringatan[] = 'Total Jml per status ('.array_sum($jml).') tidak sama dengan Jml Rekomendasi ('.$jumlahRekomendasi.').';
+        }
+        if (array_sum($nilai) > 0) {
+            if (array_sum($nilai) !== $sen($this->nilai_rekomendasi)) {
+                $peringatan[] = 'Total Nilai per status (Rp '.Rupiah::format(array_sum($nilai) / 100).') tidak sama dengan Nilai Rekomendasi (Rp '.Rupiah::format($this->nilai_rekomendasi).').';
+            }
+            foreach (self::STATUS as $status => $label) {
+                if ($jml[$status] > 0 && $nilai[$status] === 0) {
+                    $peringatan[] = "Jml \"{$label}\" terisi, tetapi nilainya 0 dan nilai rekomendasi ada di status lain.";
+                }
+            }
+        }
+
+        return $peringatan;
+    }
+
+    /**
+     * Aturan tanggal isian: tahun yang belum selesai diketik (mis. 0001) ditolak.
+     *
+     * @return array<int, string>
+     */
+    public static function aturanTanggal(): array
+    {
+        return ['nullable', 'date', 'after_or_equal:2000-01-01', 'before:2100-01-01'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function pesanTanggal(): array
+    {
+        return [
+            'after_or_equal' => ':attribute tidak benar. Periksa tahunnya (harus 4 angka, mis. 2026).',
+            'before' => ':attribute tidak benar. Periksa tahunnya (harus 4 angka, mis. 2026).',
+        ];
     }
 
     public function statusLabel(): string

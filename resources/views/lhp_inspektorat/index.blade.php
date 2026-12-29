@@ -45,13 +45,24 @@
         </p>
 
         @if ($tahunTerpilih !== 'semua')
-            <div class="mt-4">
-                <a href="{{ route('laporan-inspektorat.download', ['rincian-kerugian', 'tahun' => $tahunTerpilih]) }}"
-                    title="Unduh Rincian Kerugian (1.3) tahun {{ $tahunTerpilih }}" class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
+            <form method="GET" action="{{ route('laporan-inspektorat.download', 'rincian-kerugian') }}" class="mt-4 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="tahun" value="{{ $tahunTerpilih }}">
+                <div class="w-full sm:w-56">
+                    <label for="unduh_status" class="mb-1 block text-xs font-medium text-slate-600">Status Tindak Lanjut</label>
+                    <select id="unduh_status" name="status_tl"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200">
+                        <option value="">-- Semua Status --</option>
+                        @foreach (\App\Services\LaporanInspektorat::PILIHAN_STATUS as $kode => $teks)
+                            <option value="{{ $kode }}">{{ $teks }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="submit" title="Unduh Rincian Kerugian (1.3) tahun {{ $tahunTerpilih }}"
+                    class="inline-flex items-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600">
                     <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
                     Download (1.3)
-                </a>
-            </div>
+                </button>
+            </form>
         @endif
 
         <div class="mt-4 overflow-x-auto">
