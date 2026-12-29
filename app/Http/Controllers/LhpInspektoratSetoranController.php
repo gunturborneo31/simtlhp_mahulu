@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Document;
+use App\Models\JenisStatus;
 use App\Models\LhpInspektorat;
 use App\Models\LhpInspektoratPenanggungJawab;
 use App\Models\LhpInspektoratPenanggungJawabSetoran;
@@ -141,11 +142,12 @@ class LhpInspektoratSetoranController extends Controller
         $data = $request->validateWithBag('validasi_'.$setoran->id, [
             'status' => ['required', 'in:setuju,tolak'],
             'keterangan_validasi' => ['nullable', 'required_if:status,tolak', 'string', 'max:1000'],
+            'ubah_kategori' => ['nullable', 'boolean'],
         ], [
             'keterangan_validasi.required_if' => 'Isi keterangan alasan penolakan setoran.',
         ]);
 
-        DB::transaction(function () use ($request, $lhp, $setoran, $data): void {
+        $kategoriBaru = DB::transaction(function () use ($request, $lhp, $setoran, $data): ?string {
             $setoran = LhpInspektoratPenanggungJawabSetoran::whereKey($setoran->id)->lockForUpdate()->firstOrFail();
             abort_unless($setoran->status_validasi === LhpInspektoratPenanggungJawabSetoran::STATUS_MENUNGGU_VALIDASI, 403);
 
@@ -160,14 +162,54 @@ class LhpInspektoratSetoranController extends Controller
                 $penanggungJawab = $setoran->penanggungJawab;
                 $penanggungJawab->hitungUlangSetoran();
                 $penanggungJawab->temuan->perbaruiNominalDariPenanggungJawab();
+                $kategoriBaru = $request->boolean('ubah_kategori') ? $this->sesuaikanKategori($penanggungJawab->rekomendasi()->first()) : null;
                 $lhp->hitungUlangRekap();
             }
+
+            return $kategoriBaru ?? null;
         });
 
         return redirect()->to(route('lhp-inspektorat.setoran.index', $lhp->id).'#pj-'.$setoran->lhp_inspektorat_penanggung_jawab_id)
             ->with('success', $data['status'] === LhpInspektoratPenanggungJawabSetoran::STATUS_SETUJU
-                ? 'Setoran disetujui dan sudah dihitung ke Nilai Selesai/Setoran.'
+                ? 'Setoran disetujui dan sudah dihitung ke Nilai Selesai/Setoran.'.($kategoriBaru ? " Kategori rekomendasi diubah menjadi {$kategoriBaru}." : '')
                 : 'Setoran ditolak. Pengelola dapat membatalkan lalu mengajukan setoran yang benar.');
+    }
+
+    /**
+     * Verifikator menyesuaikan Kategori rekomendasi yang tertinggal dari setorannya. LHP yang sudah Setuju tidak bisa
+     * diedit, jadi hanya Kategori ini yang berubah dan hanya ke kategori yang sejalan dengan setoran.
+     */
+    public function kategori(int $id, int $rekomendasiId): RedirectResponse
+    {
+        $lhp = $this->lhpDisetujui($id);
+        $rekomendasi = $lhp->rekomendasis()->findOrFail($rekomendasiId);
+
+        $kategoriBaru = DB::transaction(function () use ($lhp, $rekomendasi): ?string {
+            $kategoriBaru = $this->sesuaikanKategori($rekomendasi);
+            $lhp->hitungUlangRekap();
+
+            return $kategoriBaru;
+        });
+
+        return redirect()->route('lhp-inspektorat.setoran.index', $lhp->id)
+            ->with('success', $kategoriBaru
+                ? "Kategori rekomendasi diubah menjadi {$kategoriBaru}."
+                : 'Kategori rekomendasi sudah sejalan dengan setorannya.');
+    }
+
+    /**
+     * @return string|null kode Kategori baru, atau null bila tidak berubah
+     */
+    private function sesuaikanKategori(?LhpInspektoratRekomendasi $rekomendasi): ?string
+    {
+        $kode = $rekomendasi?->kategoriSeharusnya();
+        if ($kode === null) {
+            return null;
+        }
+
+        $rekomendasi->update(['jenis_status_id' => JenisStatus::where('kode_status', $kode)->firstOrFail()->id]);
+
+        return $kode;
     }
 
     private function lhpDisetujui(int $id): LhpInspektorat

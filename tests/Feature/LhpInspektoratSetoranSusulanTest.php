@@ -210,6 +210,57 @@ class LhpInspektoratSetoranSusulanTest extends TestCase
         $this->get(route('lhp-inspektorat.temuan', $lhp->id))->assertOk()->assertSee($pesan);
     }
 
+    public function test_kategori_menjadi_selesai_saat_verifikator_menyetujui_setoran_yang_melunasi(): void
+    {
+        $lhp = $this->buatLhpDenganPenanggungJawab();
+        $this->ajukanSetoran($lhp, $penanggungJawab = $this->penanggungJawab($lhp), '600.000');
+        $setoran = $penanggungJawab->setorans()->reorder('id', 'desc')->firstOrFail();
+
+        $this->actingAs($this->verifikator)->get(route('lhp-inspektorat.setoran.index', $lhp->id))->assertSee('name="ubah_kategori"', false);
+        $this->post(route('lhp-inspektorat.setoran.validasi', [$lhp->id, $setoran->id]), ['status' => 'setuju', 'ubah_kategori' => '1'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('S', $lhp->rekomendasis()->firstOrFail()->jenisStatus->kode_status);
+        $this->assertSame([1, 0], [(int) $lhp->refresh()->jumlah_selesai, (int) $lhp->jumlah_dalam_proses]);
+        $this->assertSame(LhpInspektorat::STATUS_SETUJU, $lhp->status);
+    }
+
+    public function test_kategori_tidak_berubah_bila_setoran_belum_lunas_atau_ditolak(): void
+    {
+        $lhp = $this->buatLhpDenganPenanggungJawab();
+        $penanggungJawab = $this->penanggungJawab($lhp);
+        $kirim = function (string $nilai, array $isian) use ($lhp, $penanggungJawab): void {
+            $this->ajukanSetoran($lhp, $penanggungJawab->refresh(), $nilai);
+            $setoran = $penanggungJawab->setorans()->reorder('id', 'desc')->firstOrFail();
+            $this->actingAs($this->verifikator)->post(route('lhp-inspektorat.setoran.validasi', [$lhp->id, $setoran->id]), [...$isian, 'ubah_kategori' => '1'])
+                ->assertSessionHasNoErrors();
+            $this->assertSame('DP', $lhp->rekomendasis()->firstOrFail()->jenisStatus->kode_status);
+        };
+
+        $kirim('600.000', ['status' => 'tolak', 'keterangan_validasi' => 'Bukti salah']);
+        $kirim('250.000', ['status' => 'setuju']);
+    }
+
+    public function test_verifikator_menyesuaikan_kategori_yang_tertinggal_dari_setoran(): void
+    {
+        $lhp = $this->buatLhpDenganPenanggungJawab();
+        $rekomendasi = $lhp->rekomendasis()->firstOrFail();
+        $url = route('lhp-inspektorat.setoran.kategori', [$lhp->id, $rekomendasi->id]);
+        $this->ajukanSetoran($lhp, $penanggungJawab = $this->penanggungJawab($lhp), '600.000');
+        $setoran = $penanggungJawab->setorans()->reorder('id', 'desc')->firstOrFail();
+        $this->actingAs($this->verifikator)->post(route('lhp-inspektorat.setoran.validasi', [$lhp->id, $setoran->id]), ['status' => 'setuju']);
+        $this->assertSame('DP', $rekomendasi->fresh()->jenisStatus->kode_status);
+
+        $this->actingAs($this->pengelola)->get(route('lhp-inspektorat.setoran.index', $lhp->id))->assertDontSee($url, false);
+        $this->post($url)->assertForbidden();
+
+        $this->actingAs($this->verifikator)->get(route('lhp-inspektorat.setoran.index', $lhp->id))->assertSee('Ubah Kategori menjadi S');
+        $this->post($url)->assertSessionHas('success', 'Kategori rekomendasi diubah menjadi S.');
+        $this->assertSame('S', $rekomendasi->fresh()->jenisStatus->kode_status);
+        $this->assertSame(1, (int) $lhp->refresh()->jumlah_selesai);
+        $this->get(route('lhp-inspektorat.setoran.index', $lhp->id))->assertDontSee('Ubah Kategori menjadi');
+    }
+
     public function test_verifikator_menolak_setoran_wajib_keterangan_dan_nilai_tidak_berubah(): void
     {
         $lhp = $this->buatLhpDenganPenanggungJawab();

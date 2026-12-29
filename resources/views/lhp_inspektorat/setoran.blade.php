@@ -78,6 +78,12 @@
                                 </p>
                                 <p class="text-xs text-slate-600">{{ $rekomendasi->uraian_rekomendasi }}</p>
                                 @include('lhp_inspektorat.partials.peringatan-kategori', ['pesan' => $rekomendasi->peringatanKategori()])
+                                @if ($bisaVerifikasi && ($kategoriSeharusnya = $rekomendasi->kategoriSeharusnya()))
+                                    <form method="POST" action="{{ route('lhp-inspektorat.setoran.kategori', [$lhp->id, $rekomendasi->id]) }}" class="mt-1.5">
+                                        @csrf
+                                        <button type="submit" class="rounded bg-amber-500 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-600">Ubah Kategori menjadi {{ $kategoriSeharusnya }}</button>
+                                    </form>
+                                @endif
                             </div>
 
                             @forelse ($rekomendasi->penanggungJawabs as $penanggungJawab)
@@ -157,6 +163,12 @@
                                                                     @foreach ($bagValidasi->all() as $pesan)
                                                                         <p class="text-[11px] font-semibold text-red-600">{{ $pesan }}</p>
                                                                     @endforeach
+                                                                    @if ($kategoriSetelah = $rekomendasi->kategoriSeharusnya((float) $setoran->nilai_selesai))
+                                                                        <label class="flex items-start gap-1.5 text-xs text-slate-700">
+                                                                            <input type="checkbox" name="ubah_kategori" value="1" checked class="mt-0.5">
+                                                                            <span>Bila disetujui, ubah Kategori {{ $rekomendasi->jenisStatus->kode_status }} menjadi <b>{{ $kategoriSetelah }}</b>{{ $kategoriSetelah === 'S' ? ' (setoran lunas)' : '' }}</span>
+                                                                        </label>
+                                                                    @endif
                                                                     <div class="flex gap-1.5">
                                                                         <button type="submit" name="status" value="setuju"
                                                                             class="rounded bg-green-500 px-3 py-1 text-xs font-semibold text-white hover:bg-green-600">Setujui</button>

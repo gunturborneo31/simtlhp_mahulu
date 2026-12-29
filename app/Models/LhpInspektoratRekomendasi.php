@@ -109,23 +109,38 @@ class LhpInspektoratRekomendasi extends Model
     }
 
     /**
+     * Kode Kategori yang sejalan dengan setoran bila Kategori sekarang tertinggal: S bila sudah lunas,
+     * DP bila baru sebagian; null bila tidak ada yang perlu diubah.
+     *
+     * @param  float  $tambahanSetoran  setoran yang belum dihitung, mis. yang sedang diverifikasi
+     */
+    public function kategoriSeharusnya(float $tambahanSetoran = 0): ?string
+    {
+        $kode = $this->jenisStatus?->kode_status;
+        $total = round((float) $this->penanggungJawabs->sum('nilai_temuan'), 2);
+        $setor = round((float) $this->penanggungJawabs->sum('nilai_selesai') + $tambahanSetoran, 2);
+
+        return match (true) {
+            $total <= 0 || ! in_array($kode, ['DP', 'B'], true) => null,
+            $setor >= $total => 'S',
+            $setor > 0 && $kode === 'B' => 'DP',
+            default => null,
+        };
+    }
+
+    /**
      * Peringatan bila Kategori (dipilih manual) tidak sejalan dengan setoran penanggung jawabnya; null bila sejalan.
      */
     public function peringatanKategori(): ?string
     {
         $kode = $this->jenisStatus?->kode_status;
-        $total = round((float) $this->penanggungJawabs->sum('nilai_temuan'), 2);
-        if ($this->jenis_rekomendasi !== self::JENIS_UANG || $total <= 0) {
-            return null;
-        }
-
-        $setor = round((float) $this->penanggungJawabs->sum('nilai_selesai'), 2);
-        $sisa = round($total - $setor, 2);
+        $satuan = $this->jenis_rekomendasi === self::JENIS_UANG ? 'Rp ' : '';
+        $sisa = round((float) $this->penanggungJawabs->sum('nilai_belum'), 2);
 
         return match (true) {
-            $sisa <= 0 && in_array($kode, ['DP', 'B'], true) => "Setoran sudah lunas, tetapi Kategori masih {$kode}. Seharusnya S (Selesai)?",
-            $sisa > 0 && $kode === 'S' => 'Kategori S (Selesai), tetapi masih ada sisa Rp '.Rupiah::format($sisa).' yang belum disetor.',
-            $setor > 0 && $kode === 'B' => 'Sudah ada setoran Rp '.Rupiah::format($setor).', tetapi Kategori masih B. Seharusnya DP (Dalam Proses)?',
+            $this->kategoriSeharusnya() === 'S' => "Setoran sudah lunas, tetapi Kategori masih {$kode}. Seharusnya S (Selesai)?",
+            $this->kategoriSeharusnya() === 'DP' => 'Sudah ada setoran '.$satuan.Rupiah::format((float) $this->penanggungJawabs->sum('nilai_selesai')).', tetapi Kategori masih B. Seharusnya DP (Dalam Proses)?',
+            $kode === 'S' && $sisa > 0 => 'Kategori S (Selesai), tetapi masih ada sisa '.$satuan.Rupiah::format($sisa).' yang belum disetor.',
             default => null,
         };
     }

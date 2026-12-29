@@ -252,6 +252,7 @@ Setoran yang masuk **setelah LHP disetujui** dicatat sebagai setoran susulan. **
 1. Di halaman **Validasi**, kotak kuning **Setoran susulan menunggu verifikasi** mendaftar LHP yang memiliki setoran baru. Klik **Verifikasi n setoran** (atau tombol **Verifikasi Setoran Susulan** di baris LHP).
 2. Periksa nilai dan dokumen buktinya, lalu klik **Setujui**, atau isi **Keterangan** (wajib) lalu **Tolak**.
 3. Setoran yang disetujui langsung menambah Nilai Selesai/Setoran penanggung jawab, mengurangi Nilai Belum, dan memperbarui rekap LHP serta laporan.
+4. Bila setoran itu melunasi (atau menjadi setoran pertama), muncul centang **Bila disetujui, ubah Kategori ...**. Biarkan tercentang agar Kategori rekomendasi ikut berubah (mis. DP menjadi S). Bila terlewat, klik tombol **Ubah Kategori menjadi ...** pada peringatan kuning di halaman yang sama.
 
 | Status setoran | Arti |
 |---|---|
@@ -369,7 +370,7 @@ Di halaman **Data LHP (2.1)** juga ada tombol **Download (2.3)**.
 
 **Peringatan kuning (BPK):** muncul di Matriks (di bawah Kesimpulan) dan halaman Rekomendasi bila total Jml/Nilai per status tidak sama dengan rekomendasinya, atau Jml ada di status yang nilainya 0. Data tetap bisa disimpan.
 
-**Peringatan kuning (Inspektorat):** muncul pada rekomendasi Uang bila Kategori tidak sejalan dengan setoran, misalnya sudah lunas tetapi masih Dalam Proses. Kategori tidak diubah otomatis.
+**Peringatan kuning (Inspektorat):** muncul pada rekomendasi bila Kategori tidak sejalan dengan setoran, misalnya sudah lunas tetapi masih Dalam Proses. Untuk LHP yang sudah Setuju, Kategori disesuaikan Verifikator di halaman Setoran Susulan (5.9).
 
 ### 7.3 Menu Pemantauan Kerugian Negara
 Pintasan ke dua laporan kerugian:

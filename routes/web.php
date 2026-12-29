@@ -51,6 +51,7 @@ Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->
     Route::middleware('role:Verifikator,Admin')->group(function () {
         Route::post('{id}/validasi', [LhpInspektoratController::class, 'validasi'])->name('validasi');
         Route::post('{id}/setoran/{setoranId}/validasi', [LhpInspektoratSetoranController::class, 'validasi'])->name('setoran.validasi');
+        Route::post('{id}/setoran-kategori/{rekomendasiId}', [LhpInspektoratSetoranController::class, 'kategori'])->name('setoran.kategori');
     });
 
     Route::middleware('role:Admin,Pengelola Data')->group(function () {
