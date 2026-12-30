@@ -72,6 +72,7 @@ abstract class LaporanController extends Controller
             count($hasil['judul']) + count($hasil['ringkasan']) + 1,
             $konfigurasi['lebar_kolom'] ?? [],
             $this->tandaTangan(),
+            $konfigurasi['format_kolom'] ?? [],
         );
 
         return Excel::download($export, Str::slug($this->bagian().' '.$menu.' '.($filter['tahun'] ?? 'semua tahun').' '.$this->pilihanStatus()->get($filter['status_tl'] ?? '')).'.xlsx');

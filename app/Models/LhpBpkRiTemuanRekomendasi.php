@@ -120,17 +120,59 @@ class LhpBpkRiTemuanRekomendasi extends Model
     }
 
     /**
-     * Samakan rincian paket dengan isian form.
+     * Kolom rekomendasi yang dihitung dari rincian paket. Hanya memuat kolom yang memang sudah dirinci per paket;
+     * kolom lain tetap diisi manual. Aturan yang sama dipakai saat mengetik (hitungNilaiPaket() pada matriks-bpk.js).
      *
-     * @param  array<int|string, array{nama_paket: string, nama_penyedia?: ?string, nilai?: mixed}>  $barisPaket
+     * @param  iterable<int|string, array<string, mixed>|LhpBpkRiRekomendasiPaket>  $pakets  isian form (sesuai, setor, tgl_setor) atau data tersimpan
+     * @return array{nilai_rekomendasi?: string, nilai_sesuai?: string, nilai_penyetoran?: string, tanggal_setor?: string}
      */
-    public function sinkronPaket(array $barisPaket): void
+    public static function turunanPaket(iterable $pakets): array
     {
-        $this->sinkronRincian($this->pakets(), array_map(fn (array $baris): array => [
-            'nama_paket' => $baris['nama_paket'],
-            'nama_penyedia' => $baris['nama_penyedia'] ?? null,
-            'nilai' => $baris['nilai'] ?? 0,
-        ], $barisPaket));
+        $pakets = collect($pakets)->map(fn ($paket): array => $paket instanceof LhpBpkRiRekomendasiPaket
+            ? ['nilai' => $paket->nilai, 'sesuai' => $paket->nilai_sesuai, 'setor' => $paket->nilai_setor, 'tgl_setor' => $paket->tanggal_setor?->format('Y-m-d')]
+            : $paket);
+        $jumlah = [
+            'nilai_rekomendasi' => self::nilaiDariPaket($pakets) ?? 0,
+            'nilai_sesuai' => $pakets->sum(fn (array $paket): float => (float) ($paket['sesuai'] ?? 0)),
+            'nilai_penyetoran' => $pakets->sum(fn (array $paket): float => (float) ($paket['setor'] ?? 0) ?: (float) ($paket['sesuai'] ?? 0)),
+        ];
+        $tanggal = $pakets->pluck('tgl_setor')->filter()->max();
+
+        return [
+            ...array_map(fn ($nilai): string => number_format($nilai, 2, '.', ''), array_filter($jumlah, fn ($nilai): bool => $nilai > 0)),
+            ...($tanggal ? ['tanggal_setor' => $tanggal] : []),
+        ];
+    }
+
+    /**
+     * Samakan rincian paket dengan isian form. Paket lama dikenali dari id-nya (bukan urutannya) agar setoran dan
+     * bukti tidak berpindah ke paket lain saat ada paket yang dihapus.
+     *
+     * @param  array<int|string, array{id?: mixed, nama_paket: string, nama_penyedia?: ?string, nilai?: mixed, sesuai?: mixed, setor?: mixed, tgl_setor?: ?string}>  $barisPaket
+     * @return array<int|string, int> id paket per kunci baris isian
+     */
+    public function sinkronPaket(array $barisPaket): array
+    {
+        $lama = $this->pakets()->get()->keyBy('id');
+        $idPaket = [];
+
+        foreach ($barisPaket as $kunci => $baris) {
+            $atribut = [
+                'nama_paket' => $baris['nama_paket'],
+                'nama_penyedia' => $baris['nama_penyedia'] ?? null,
+                'nilai' => $baris['nilai'] ?? 0,
+                'nilai_sesuai' => $baris['sesuai'] ?? 0,
+                'nilai_setor' => $baris['setor'] ?? 0,
+                'tanggal_setor' => ($baris['tgl_setor'] ?? null) ?: null,
+            ];
+            $paket = empty($baris['id']) ? null : $lama->pull((int) $baris['id']);
+            $paket ? $paket->update($atribut) : $paket = $this->pakets()->create($atribut);
+            $idPaket[$kunci] = $paket->id;
+        }
+
+        $lama->each(fn (LhpBpkRiRekomendasiPaket $paket) => $paket->delete());
+
+        return $idPaket;
     }
 
     /**
@@ -352,9 +394,10 @@ class LhpBpkRiTemuanRekomendasi extends Model
      *
      * @param  array<int|string, array{berkas?: array<int, UploadedFile>}>  $fileBaris
      * @param  array<int|string, array{keterangan?: ?string}>  $isianBaris
+     * @param  array<int|string, int>  $idPaket  id paket per kunci baris, bila berkas adalah bukti paket tertentu
      * @return int jumlah file yang disimpan
      */
-    public function simpanBerkas(array $fileBaris, array $isianBaris, int $userId): int
+    public function simpanBerkas(array $fileBaris, array $isianBaris, int $userId, array $idPaket = []): int
     {
         $jumlah = 0;
 
@@ -367,6 +410,7 @@ class LhpBpkRiTemuanRekomendasi extends Model
                 }
                 $this->documents()->create([
                     'document_type' => Document::JENIS_TL_BPK,
+                    'lhp_bpk_ri_rekomendasi_paket_id' => $idPaket[$kunci] ?? null,
                     'file_name' => $file->getClientOriginalName(),
                     'keterangan' => $keterangan,
                     'file_path' => $file->store('bpk-tindak-lanjut'),

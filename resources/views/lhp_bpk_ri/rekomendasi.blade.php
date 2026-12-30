@@ -103,20 +103,23 @@
                             ->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
                         'tanggal_setor' => $rekomendasi->tanggal_setor?->format('Y-m-d'),
                         'riwayat_tl' => $rekomendasi->isianTindakLanjut(),
-                    ], 'nilaiDariPaket' => \App\Models\LhpBpkRiTemuanRekomendasi::nilaiDariPaket($rekomendasi->pakets) !== null])
+                    ], 'turunanPaket' => array_keys(\App\Models\LhpBpkRiTemuanRekomendasi::turunanPaket($rekomendasi->pakets))])
                     @if ($rekomendasi->pakets->isNotEmpty())
                         <div class="mt-3 overflow-x-auto">
                             <p class="mb-1 text-xs font-semibold text-slate-600">Paket Pekerjaan (diubah lewat <a href="{{ route('lhp-bpk-ri.edit', $lhp->lhp_bpk_ri_id) }}" class="text-sky-700 underline">Edit LHP</a>)</p>
                             <table class="w-full border-collapse text-sm">
                                 <thead class="bg-slate-100 text-left text-xs text-slate-600">
-                                    <tr><th class="border border-slate-200 px-2 py-1">Nama Paket Pekerjaan</th><th class="border border-slate-200 px-2 py-1">Nama Penyedia</th><th class="border border-slate-200 px-2 py-1 text-right">Nilai (Rp)</th></tr>
+                                    <tr><th class="border border-slate-200 px-2 py-1">Nama Paket Pekerjaan</th><th class="border border-slate-200 px-2 py-1">Nama Penyedia</th>@foreach (['Nilai Rekomendasi', 'Sesuai', 'Setor', 'Sisa'] as $kepala)<th class="border border-slate-200 px-2 py-1 text-right">{{ $kepala }} (Rp)</th>@endforeach<th class="border border-slate-200 px-2 py-1">Tgl Setor</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($rekomendasi->pakets as $paket)
                                         <tr>
                                             <td class="border border-slate-200 px-2 py-1">{{ $paket->nama_paket }}</td>
                                             <td class="border border-slate-200 px-2 py-1">{{ $paket->nama_penyedia ?: '-' }}</td>
-                                            <td class="border border-slate-200 px-2 py-1 text-right">{{ (float) $paket->nilai > 0 ? $rupiah($paket->nilai) : '-' }}</td>
+                                            @foreach ([$paket->nilai, $paket->nilai_sesuai, $paket->nilaiSetoran(), (float) $paket->nilai - $paket->nilaiSetoran()] as $nilaiPaket)
+                                                <td class="border border-slate-200 px-2 py-1 text-right">{{ round((float) $nilaiPaket, 2) != 0 ? $rupiah($nilaiPaket) : '-' }}</td>
+                                            @endforeach
+                                            <td class="border border-slate-200 px-2 py-1">{{ $paket->tanggal_setor?->format('d-m-Y') ?? '-' }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

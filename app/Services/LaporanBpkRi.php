@@ -6,12 +6,15 @@ use App\Exports\BukuLaporan;
 use App\Exports\LembarAcuan;
 use App\Exports\LembarDrtlhp;
 use App\Exports\LembarMatriksPemantauanBpk;
+use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
+use App\Models\LhpBpkRiRekomendasiPaket;
 use App\Models\LhpBpkRiSubObjek;
 use App\Models\LhpBpkRiSubObjekTemuan;
 use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -27,12 +30,15 @@ use Illuminate\Support\Collection;
  */
 class LaporanBpkRi implements PenyusunLaporan
 {
+    /** Rupiah sampai sen; minus dalam kurung dan nol ditulis "-", seperti rekap kerugian Inspektorat. */
+    private const FORMAT_RUPIAH = '#,##0.00;(#,##0.00);"-"';
+
     /**
-     * @var array<string, array{menu: string, filter: array<int, string>, lebar_kolom?: array<string, int>}>
+     * @var array<string, array{menu: string, filter: array<int, string>, lebar_kolom?: array<string, int>, format_kolom?: array<string, string>}>
      */
     public const DAFTAR = [
         'matrik-temuan' => ['menu' => 'Matrik Temuan (2.2)', 'filter' => ['nama_sub_objek', 'tahun', 'opd_id', 'status_tl'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 6, 'D' => 18, 'E' => 42, 'F' => 6, 'G' => 18, 'H' => 34, 'I' => 24]],
-        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek', 'opd_id', 'status_tl'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 40, 'D' => 26, 'E' => 34, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 18, 'M' => 14, 'N' => 40]],
+        'daftar-kerugian' => ['menu' => 'Daftar Kerugian Negara dan Daerah Per Laporan', 'filter' => ['objek_pemeriksaan', 'nama_sub_objek', 'opd_id', 'status_tl'], 'label_filter' => ['opd_id' => 'OPD Penanggung Jawab'], 'lebar_kolom' => ['A' => 5, 'B' => 26, 'C' => 40, 'D' => 26, 'E' => 34, 'F' => 26, 'G' => 18, 'H' => 18, 'I' => 18, 'J' => 18, 'K' => 18, 'L' => 14, 'M' => 40], 'format_kolom' => ['G' => self::FORMAT_RUPIAH, 'H' => self::FORMAT_RUPIAH, 'I' => self::FORMAT_RUPIAH, 'J' => self::FORMAT_RUPIAH]],
         'drtlhp' => ['menu' => 'DRTLHP', 'filter' => ['tahun', 'semester']],
         'rekapitulasi' => ['menu' => 'Rekapitulasi Hasil Pemantauan TLHP BPK', 'filter' => []],
         'matriks-rencana-aksi' => ['menu' => 'Matriks Rencana Aksi', 'filter' => ['nama_sub_objek', 'tahun'], 'lebar_kolom' => ['A' => 5, 'B' => 38, 'C' => 42, 'D' => 42, 'E' => 18, 'F' => 24]],
@@ -229,8 +235,8 @@ class LaporanBpkRi implements PenyusunLaporan
     }
 
     /**
-     * Per Sub Objek → per temuan: nilai kerugian (= Σ Nilai Rekomendasi, bukan Nilai Temuan, karena keduanya boleh berbeda),
-     * nilai yang sudah ditindaklanjuti (Nilai Sesuai, kolom 10 Matriks), setoran, dan sisanya (Nilai Rekomendasi − Setor).
+     * Per Sub Objek → per temuan → per paket pekerjaan: Nilai Rekomendasi, Nilai Sesuai, setoran, dan sisanya
+     * (Nilai Rekomendasi − Setor). Rekomendasi administrasi (tanpa nilai rupiah) bukan kerugian sehingga tidak ditampilkan.
      *
      * @param  array<string, mixed>  $filter
      */
@@ -240,49 +246,39 @@ class LaporanBpkRi implements PenyusunLaporan
             $baris = $temuans
                 // Temuan dengan LHP yang sama diletakkan berurutan agar sel "Nomor & Tgl LHP" bisa digabung.
                 ->sortBy(fn (LhpBpkRiSubObjekTemuan $temuan): array => [$temuan->subObjek->lhp_bpk_ri_lhp_id, $temuan->id])
-                ->values()
                 ->map(function (LhpBpkRiSubObjekTemuan $temuan): array {
-                    $rekomendasis = $temuan->rekomendasis->toBase();
-                    $tanggalSetor = $rekomendasis->pluck('tanggal_setor')->filter()->unique(fn ($tanggal) => $tanggal->toDateString())->sort()->values();
+                    $rekomendasis = $temuan->rekomendasis->toBase()
+                        ->filter(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): bool => (float) $rekomendasi->nilai_rekomendasi > 0 || $rekomendasi->nilaiSetoran() > 0);
 
                     return [
                         'temuan' => $temuan,
                         'lhp' => $temuan->subObjek->lhp,
                         'opd' => $rekomendasis->map(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): ?string => $rekomendasi->opd?->nama ?? $temuan->subObjek->lhp->opd?->nama)
-                            ->whenEmpty(fn (Collection $kosong) => $kosong->push($temuan->subObjek->lhp->opd?->nama))
                             ->filter()->unique()->values(),
-                        'pakets' => $rekomendasis->flatMap->pakets->values(),
-                        'nilai' => $nilaiKerugian = round((float) $rekomendasis->sum('nilai_rekomendasi'), 2),
-                        'tindak_lanjut' => round((float) $rekomendasis->sum(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): float => self::hasilPemantauan($rekomendasi)['sesuai']['nilai']), 2),
-                        'setor' => $setor = round((float) $rekomendasis->sum(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): float => $rekomendasi->nilaiSetoran()), 2),
-                        'sisa' => max(0, round($nilaiKerugian - $setor, 2)),
-                        'tanggal_setor' => $tanggalSetor,
-                        'semester' => $tanggalSetor->map(fn ($tanggal): string => 'Semester '.($tanggal->month <= 6 ? 'I' : 'II').' '.$tanggal->year)->unique()->values(),
-                        'bukti' => $rekomendasis->flatMap->berkasTindakLanjut->values(),
+                        'rincian' => $rekomendasis->flatMap(fn (LhpBpkRiTemuanRekomendasi $rekomendasi): array => $this->rincianKerugian($rekomendasi, $temuan))->values(),
                     ];
-                });
+                })
+                ->filter(fn (array $isi): bool => $isi['rincian']->isNotEmpty())
+                ->values();
 
-            // Banyak baris tabel berurutan dengan LHP yang sama (untuk rowspan; satu baris per paket); 0 = sudah tergabung dengan baris di atasnya.
+            // Banyak baris tabel berurutan dengan LHP yang sama (untuk rowspan); 0 = sudah tergabung dengan baris di atasnya.
             $baris = $baris->map(function (array $isi, int $i) use ($baris): array {
                 $sebelumnya = $baris[$i - 1] ?? null;
                 $isi['rentang_lhp'] = $sebelumnya && $sebelumnya['lhp']->is($isi['lhp'])
                     ? 0
                     : $baris->slice($i)->takeWhile(fn (array $lain): bool => $lain['lhp']->is($isi['lhp']))
-                        ->sum(fn (array $lain): int => max(1, $lain['pakets']->count()));
+                        ->sum(fn (array $lain): int => $lain['rincian']->count());
 
                 return $isi;
             });
+            $rincian = $baris->flatMap(fn (array $isi): Collection => $isi['rincian']);
 
             return [
                 'baris' => $baris,
-                'jumlah' => [
-                    'nilai' => $baris->sum('nilai'),
-                    'tindak_lanjut' => $baris->sum('tindak_lanjut'),
-                    'setor' => $baris->sum('setor'),
-                    'sisa' => $baris->sum('sisa'),
-                ],
+                'jumlah' => collect(['nilai', 'tindak_lanjut', 'setor', 'sisa'])
+                    ->mapWithKeys(fn (string $kunci): array => [$kunci => round((float) $rincian->sum($kunci), 2)])->all(),
             ];
-        });
+        })->filter(fn (array $grup): bool => $grup['baris']->isNotEmpty());
 
         return [
             'judul' => [
@@ -295,6 +291,78 @@ class LaporanBpkRi implements PenyusunLaporan
             ],
             'ringkasan' => [],
             'data' => ['grup' => $grup],
+        ];
+    }
+
+    /**
+     * Baris Daftar Kerugian satu rekomendasi: satu baris per paket. Setoran yang tercatat di rekomendasi tetapi belum
+     * dirinci ke paketnya ditulis di baris tersendiri, supaya tidak hilang dan tidak ditebak milik paket yang mana.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function rincianKerugian(LhpBpkRiTemuanRekomendasi $rekomendasi, LhpBpkRiSubObjekTemuan $temuan): array
+    {
+        $pakets = $rekomendasi->pakets;
+        $nilai = (float) $rekomendasi->nilai_rekomendasi;
+        $sesuai = self::hasilPemantauan($rekomendasi)['sesuai']['nilai'];
+        $setor = $rekomendasi->nilaiSetoran();
+        $berkas = $rekomendasi->berkasTindakLanjut->toBase();
+
+        // Satu paket atau nilai paket belum diisi: angka rekomendasi berlaku untuk seluruh paketnya.
+        if ($pakets->count() < 2 || LhpBpkRiTemuanRekomendasi::nilaiDariPaket($pakets) === null) {
+            $namaPaket = $pakets->pluck('nama_paket')->all()
+                // Ringkasan nama paket pada temuan bisa berasal dari paket milik rekomendasi lain.
+                ?: [$temuan->pakets()->exists() ? '-' : $temuan->paket_pekerjaan];
+
+            return [self::barisKerugian($namaPaket, $pakets->pluck('nama_penyedia')->all(), $nilai, $sesuai, $setor, $rekomendasi->tanggal_setor, $berkas)];
+        }
+
+        // Sudah selesai seluruhnya tanpa rincian: setiap paket pasti selesai sebesar nilainya.
+        $bagi = fn (float $total, Collection $isian): Collection => $isian->sum() == 0 && $total > 0 && round($total - $nilai, 2) == 0
+            ? $pakets->toBase()->map(fn (LhpBpkRiRekomendasiPaket $paket): float => (float) $paket->nilai)
+            : $isian;
+        $sesuaiPaket = $bagi($sesuai, $pakets->toBase()->map(fn (LhpBpkRiRekomendasiPaket $paket): float => (float) $paket->nilai_sesuai));
+        $setorPaket = $bagi($setor, $pakets->toBase()->map(fn (LhpBpkRiRekomendasiPaket $paket): float => $paket->nilaiSetoran()));
+        $tanggalUmum = $pakets->pluck('tanggal_setor')->filter()->isEmpty() ? $rekomendasi->tanggal_setor : null;
+        $berkasPaket = $berkas->groupBy(fn (Document $dokumen): int => (int) $dokumen->lhp_bpk_ri_rekomendasi_paket_id);
+
+        $baris = $pakets->toBase()->map(fn (LhpBpkRiRekomendasiPaket $paket, int $i): array => self::barisKerugian(
+            [$paket->nama_paket], [$paket->nama_penyedia], (float) $paket->nilai, $sesuaiPaket[$i], $setorPaket[$i],
+            $paket->tanggal_setor ?? ($setorPaket[$i] > 0 ? $tanggalUmum : null),
+            $berkasPaket->get($paket->id, collect()),
+        ))->all();
+
+        $sisaSesuai = round($sesuai - $sesuaiPaket->sum(), 2);
+        $sisaSetor = round($setor - $setorPaket->sum(), 2);
+        $berkasUmum = $berkasPaket->get(0, collect());
+        if ($sisaSesuai != 0 || $sisaSetor != 0) {
+            $baris[] = self::barisKerugian(['Setoran belum dirinci per paket'], [], 0, $sisaSesuai, $sisaSetor, $tanggalUmum, $berkasUmum);
+        } elseif ($berkasUmum->isNotEmpty()) {
+            $baris[0]['bukti_umum'] = $berkasUmum;
+        }
+
+        return $baris;
+    }
+
+    /**
+     * @param  array<int, ?string>  $paket
+     * @param  array<int, ?string>  $penyedia
+     * @param  Collection<int, Document>  $bukti
+     * @return array<string, mixed>
+     */
+    private static function barisKerugian(array $paket, array $penyedia, float $nilai, float $sesuai, float $setor, ?CarbonInterface $tanggal, Collection $bukti): array
+    {
+        return [
+            'paket' => $paket,
+            'penyedia' => $penyedia,
+            'nilai' => $nilai,
+            'tindak_lanjut' => $sesuai,
+            'setor' => $setor,
+            'sisa' => round($nilai - $setor, 2),
+            'tanggal_setor' => $tanggal,
+            'semester' => $tanggal ? 'Semester '.($tanggal->month <= 6 ? 'I' : 'II').' '.$tanggal->year : null,
+            'bukti' => $bukti,
+            'bukti_umum' => collect(),
         ];
     }
 

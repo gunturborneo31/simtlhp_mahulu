@@ -158,7 +158,7 @@
                                     <th class="{{ $th }}">Judul</th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
                                     <th class="{{ $th }}">Uraian</th><th class="{{ $th }}">
                                         <div class="grid min-w-[38rem] grid-cols-[minmax(0,1fr)_11rem_8rem_1.5rem] gap-1 px-1">
-                                            <span>NAMA PAKET PEKERJAAN</span><span>NAMA PENYEDIA</span><span>NILAI PAKET (Rp)</span><span></span>
+                                            <span>NAMA PAKET PEKERJAAN</span><span>NAMA PENYEDIA</span><span>NILAI REKOMENDASI (Rp)</span><span></span>
                                         </div>
                                     </th><th class="{{ $th }}">Jml</th><th class="{{ $th }}">Nilai</th>
                                     @foreach (range(1, 4) as $_)

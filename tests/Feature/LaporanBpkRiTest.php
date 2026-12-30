@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiSubObjekTemuan;
+use App\Models\LhpBpkRiTemuanRekomendasi;
 use App\Models\Opd;
 use App\Models\Role;
 use App\Models\User;
@@ -234,18 +235,19 @@ class LaporanBpkRiTest extends TestCase
         ]);
         Storage::disk('local')->put($foto->file_path, 'gambar');
         // Temuan kedua pada LHP yang sama → sel Nomor & Tgl LHP digabung.
-        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 50000]);
+        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 50000])
+            ->rekomendasis()->create(['uraian_rekomendasi' => 'x', 'nilai_rekomendasi' => 50000, 'status' => 'belum_ditindaklanjuti']);
 
         $baris = app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan']['baris'];
-        $this->assertSame([2, 0], $baris->pluck('rentang_lhp')->all());
-        $this->assertSame(300000.0, $baris[0]['setor']);
-        $this->assertSame(400000.0, $baris[0]['sisa']);
-        $this->assertSame(['Semester I 2023', 'Semester II 2023'], $baris[0]['semester']->all());
+        $this->assertSame([3, 0], $baris->pluck('rentang_lhp')->all());
+        $this->assertSame([200000.0, 100000.0], $baris[0]['rincian']->pluck('setor')->all());
+        $this->assertSame([0.0, 400000.0], $baris[0]['rincian']->pluck('sisa')->all());
+        $this->assertSame(['Semester I 2023', 'Semester II 2023'], $baris[0]['rincian']->pluck('semester')->all());
 
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
             ->assertOk()
             ->assertSeeInOrder(['NAMA TEMUAN', 'SETOR (Rp)', 'SISA (Rp)', 'TGL SETOR', 'SEMESTER', 'BUKTI'])
-            ->assertSee('rowspan="2"', false)
+            ->assertSee('rowspan="3"', false)
             ->assertSee('15 Maret 2023')
             ->assertSee('Semester II 2023')
             ->assertSee('bukti-setor.pdf')
@@ -274,11 +276,12 @@ class LaporanBpkRiTest extends TestCase
             }
         }
         $this->assertNotNull($kepala);
-        $this->assertSame('BUKTI (EVIDENCE & KETERANGAN)', $lembar->getCell("N{$kepala}")->getValue());
+        $this->assertSame('BUKTI (EVIDENCE & KETERANGAN)', $lembar->getCell("M{$kepala}")->getValue());
         $data = $kepala + 2;
-        $this->assertContains('B'.$data.':B'.($data + 1), array_keys($lembar->getMergeCells()));
-        $this->assertSame(300000, (int) $lembar->getCell("J{$data}")->getValue());
-        $this->assertStringContainsString('bukti-setor.pdf — STS Maret', (string) $lembar->getCell("N{$data}")->getValue());
+        $this->assertContains('B'.$data.':B'.($data + 2), array_keys($lembar->getMergeCells()));
+        $this->assertSame(200000, (int) $lembar->getCell("I{$data}")->getValue());
+        $this->assertSame('400,000.00', $lembar->getCell('J'.($data + 1))->getFormattedValue());
+        $this->assertStringContainsString('bukti-setor.pdf — STS Maret', (string) $lembar->getCell("M{$data}")->getValue());
     }
 
     public function test_daftar_kerugian_membaca_setoran_dari_nilai_sesuai_bila_penyetoran_kosong(): void
@@ -320,11 +323,12 @@ class LaporanBpkRiTest extends TestCase
             ['nama_paket' => 'Semenisasi Gang Manggis', 'nama_penyedia' => 'CV Maju', 'nilai' => 150000],
             ['nama_paket' => 'Jembatan Ujoh Bilang', 'nama_penyedia' => 'PT Jaya', 'nilai' => 50000],
         ]);
-        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 0, 'paket_pekerjaan' => 'Paket lama']);
+        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan kedua', 'nilai_temuan' => 0, 'paket_pekerjaan' => 'Paket lama'])
+            ->rekomendasis()->create(['uraian_rekomendasi' => 'x', 'nilai_rekomendasi' => 1000, 'status' => 'belum_ditindaklanjuti']);
 
         $grup = app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan'];
-        $this->assertSame([3, 0], $grup['baris']->pluck('rentang_lhp')->all());
-        $this->assertSame(700000.0, $grup['jumlah']['nilai']);
+        $this->assertSame([4, 0], $grup['baris']->pluck('rentang_lhp')->all());
+        $this->assertSame(701000.0, $grup['jumlah']['nilai']);
 
         $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
             ->assertOk()
@@ -335,7 +339,55 @@ class LaporanBpkRiTest extends TestCase
         $paketKedua = $baris->first(fn (array $sel): bool => $sel[4] === 'Jembatan Ujoh Bilang');
         $this->assertSame(['PT Jaya', 50000], [$paketKedua[5], (int) $paketKedua[6]]);
         $jumlah = $baris->first(fn (array $sel): bool => $sel[0] === 'Jumlah');
-        $this->assertSame(700000, (int) $jumlah[7]);
+        $this->assertSame(701000, (int) $jumlah[6]);
+    }
+
+    public function test_daftar_kerugian_merinci_setoran_per_paket_tanpa_rekomendasi_administrasi(): void
+    {
+        $temuan = $this->buatTemuan();
+        $temuan->rekomendasis()->delete();
+        $rekomendasi = $temuan->rekomendasis()->create([
+            'uraian_rekomendasi' => 'Setor', 'nilai_rekomendasi' => 58933782.80, 'status' => 'belum_sesuai', 'jml_belum_sesuai' => 1,
+            'nilai_sesuai' => 20000000, 'nilai_belum_sesuai' => 38933782.80, 'tanggal_setor' => '2026-12-18',
+        ]);
+        $paket = [
+            ['nama_paket' => 'Gang Manggis', 'nama_penyedia' => 'CV MH Jaya', 'nilai' => 27951399.97],
+            ['nama_paket' => 'Pemukiman RT 06', 'nama_penyedia' => 'CV Sanary', 'nilai' => 5492549.84],
+            ['nama_paket' => 'Gang Sebenaq', 'nama_penyedia' => 'CV Tevara', 'nilai' => 25489832.99],
+        ];
+        $rekomendasi->sinkronPaket($paket);
+        // Administrasi: rekomendasi tanpa nilai, dan temuan yang seluruhnya administrasi.
+        $temuan->rekomendasis()->create(['uraian_rekomendasi' => 'Buat surat', 'nilai_rekomendasi' => 0, 'status' => 'belum_sesuai']);
+        $temuan->subObjek->temuans()->create(['judul_temuan' => 'Temuan administrasi', 'nilai_temuan' => 0])
+            ->rekomendasis()->create(['uraian_rekomendasi' => 'Surat perintah', 'nilai_rekomendasi' => 0, 'status' => 'belum_sesuai']);
+        $grup = fn (): array => app(LaporanBpkRi::class)->susun('daftar-kerugian', [])['data']['grup']['Pendapatan'];
+
+        // Setoran belum dirinci: tidak hilang dan tidak ditebak milik paket mana.
+        $hasil = $grup();
+        $this->assertCount(1, $hasil['baris']);
+        $this->assertSame([0.0, 0.0, 0.0, 20000000.0], $hasil['baris'][0]['rincian']->pluck('setor')->all());
+        $this->assertSame(['Setoran belum dirinci per paket'], $hasil['baris'][0]['rincian'][3]['paket']);
+        $this->assertSame(38933782.8, $hasil['jumlah']['sisa']);
+
+        // Setelah dirinci: Sesuai, Setor, Sisa, tanggal, dan semester milik masing-masing paket.
+        $paket[0] += ['sesuai' => 27951400, 'setor' => 27951400, 'tgl_setor' => '2026-05-18'];
+        $paket[1] += ['sesuai' => 5492550, 'tgl_setor' => '2026-08-01'];
+        $rekomendasi->sinkronPaket($paket);
+        $rekomendasi->update(LhpBpkRiTemuanRekomendasi::turunanPaket($rekomendasi->pakets()->get()));
+        $hasil = $grup();
+        $rincian = $hasil['baris'][0]['rincian'];
+        $this->assertSame([27951400.0, 5492550.0, 0.0], $rincian->pluck('setor')->all());
+        $this->assertSame([-0.03, -0.16, 25489832.99], $rincian->pluck('sisa')->all());
+        $this->assertSame(['Semester I 2026', 'Semester II 2026', null], $rincian->pluck('semester')->all());
+        $this->assertSame(['nilai' => 58933782.8, 'tindak_lanjut' => 33443950.0, 'setor' => 33443950.0, 'sisa' => 25489832.8], $hasil['jumlah']);
+        $this->assertSame(['33443950.00', '2026-08-01'], [$rekomendasi->nilai_penyetoran, $rekomendasi->tanggal_setor->toDateString()]);
+
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
+            ->assertOk()
+            ->assertDontSee('NILAI PAKET')
+            ->assertDontSee('Temuan administrasi')
+            ->assertSeeInOrder(['NILAI REKOMENDASI (Rp)', 'Gang Manggis', '27.951.399,97', '27.951.400,00', '(0,03)', '18 Mei 2026', 'Semester I 2026', 'Pemukiman RT 06', '(0,16)', 'Gang Sebenaq', '25.489.832,99']);
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', 'daftar-kerugian'))->assertOk();
     }
 
     public function test_drtlhp_per_objek_pemeriksaan_dan_semester(): void

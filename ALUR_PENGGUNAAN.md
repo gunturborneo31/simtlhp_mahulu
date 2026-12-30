@@ -284,7 +284,8 @@ flowchart LR
 **Mengisi nilai rupiah pada matriks:**
 - Nilai diisi **sampai sen**. Boleh diketik dengan atau tanpa titik; setelah selesai mengetik (klik di luar kolom atau tekan Enter) nilai otomatis dirapikan, mis. `148705200.96` → `148.705.200,96` dan `1500000` → `1.500.000,00`.
 - **Nilai Temuan** (kolom 4) dan **Nilai Rekomendasi** (kolom 7) diisi sendiri-sendiri dan boleh berbeda. Mengubah Nilai Rekomendasi tidak mengubah Nilai Temuan.
-- **Paket pekerjaan:** satu rekomendasi bisa berisi banyak paket. Isi **Nama Paket Pekerjaan**, **Nama Penyedia**, dan **Nilai Paket**, lalu klik **+ Paket** untuk paket berikutnya. Bila nilai paket diisi, **Nilai Rekomendasi** dihitung otomatis dari jumlahnya; bila nilai paket kosong, Nilai Rekomendasi diisi manual.
+- **Paket pekerjaan:** satu rekomendasi bisa berisi banyak paket. Isi **Nama Paket Pekerjaan**, **Nama Penyedia**, dan **Nilai Rekomendasi** paket itu, lalu klik **+ Paket** untuk paket berikutnya. Bila nilai paket diisi, **Nilai Rekomendasi** (kolom 7) dihitung otomatis dari jumlahnya; bila kosong, kolom 7 diisi manual.
+- **Setoran per paket:** di bawah nama paket isi **Sesuai**, **Setor**, **Tgl Setor**, dan unggah **bukti** paket itu; **Sisa** dihitung otomatis. Bila Setor kosong, dianggap sama dengan Sesuai. Begitu dirinci per paket, Nilai Sesuai (kolom 10), penyetoran (kolom 18), dan Tgl Setor rekomendasi dihitung dari paketnya dan terkunci. Berkas lama di kolom 19 bisa ditetapkan ke paketnya lewat pilihan **Bukti untuk**.
 - **Tindak Lanjut Entitas** (kolom 8) bisa lebih dari satu. Isi **tanggal** dan uraiannya, lalu klik **+ Tindak Lanjut** untuk perkembangan berikutnya. Tanggal terisi hari ini dan bisa diubah. Semuanya tampil berurutan di laporan Matrik Temuan (2.2).
 - Penjumlahan tetap bisa diketik, mis. `1.000.000+500.000`; hasilnya dipakai setelah Enter.
 
@@ -364,7 +365,7 @@ Di halaman **Data LHP (2.1)** juga ada tombol **Download (2.3)**.
 
 **Status Tindak Lanjut** saat mencetak: Selesai (Sesuai), Dalam Proses (Belum Sesuai), Belum Ditindaklanjuti, Sulit Ditindaklanjuti (Tidak Dapat Ditindaklanjuti), atau Semua. Pilihannya mengikuti kolom **Jml** pada Matriks. Tombol **Download** langsung memakai pilihan filter yang sedang terlihat.
 
-**Daftar Kerugian Negara dan Daerah Per Laporan:** satu baris per temuan; temuan dengan banyak paket dirinci satu baris per paket (Nama Paket Pekerjaan, Nama Penyedia, Nilai Paket). **Nilai Rekomendasi** = jumlah Nilai Rekomendasi seluruh rekomendasi temuan itu (bukan Nilai Temuan, karena keduanya boleh berbeda); **Nilai Tindak Lanjut Sesuai** = jumlah Nilai Sesuai (kolom 10); **Setor** = jumlah Nilai Penyetoran (kolom 18), atau Nilai Sesuai bila kolom 18 belum diisi; **Sisa** = Nilai Rekomendasi − Setor.
+**Daftar Kerugian Negara dan Daerah Per Laporan:** satu baris per paket pekerjaan, masing-masing dengan **Nilai Rekomendasi**, **Nilai Tindak Lanjut Sesuai**, **Setor** (atau Nilai Sesuai bila Setor belum diisi), **Sisa** (= Nilai Rekomendasi − Setor; dalam kurung bila setoran lebih besar), Tgl Setor, Semester, dan Bukti paket itu. Rekomendasi administrasi (Nilai Rekomendasi 0 dan tanpa setoran) tidak ditampilkan. Setoran yang tercatat di rekomendasi tetapi belum dirinci ke paketnya muncul di baris **Setoran belum dirinci per paket**; isi rinciannya lewat Edit LHP.
 
 **DRTLHP dan Rekapitulasi BPK:** jumlah dan nilai per status dibaca dari kolom **Jml** dan **Nilai** pada Matriks, sama dengan Matrik Temuan (2.2). Kolom 18 (penyetoran) di Matrik Temuan memakai angka yang sama dengan **Setor** di Daftar Kerugian.
 

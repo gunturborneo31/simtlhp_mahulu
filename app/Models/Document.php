@@ -31,6 +31,7 @@ class Document extends Model
         'documentable_type',
         'documentable_id',
         'lhp_inspektorat_penanggung_jawab_setoran_id',
+        'lhp_bpk_ri_rekomendasi_paket_id',
         'document_type',
         'file_name',
         'keterangan',

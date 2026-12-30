@@ -148,7 +148,7 @@ function periksaBaris(baris) {
 function hitungJumlah(matriks) {
     matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach(periksaBaris);
 
-    const jumlah = { temuan: 0, rekomendasi: 0, paket: 0, penyetoran: 0, temuan_jml: 0, rekomendasi_jml: 0 };
+    const jumlah = { temuan: 0, rekomendasi: 0, paket: 0, paket_sesuai: 0, paket_setor: 0, penyetoran: 0, temuan_jml: 0, rekomendasi_jml: 0 };
     STATUS.forEach((status) => {
         jumlah[status] = 0;
         jumlah[`${status}_jml`] = 0;
@@ -197,20 +197,72 @@ function tambahPaket(matriks, daftar) {
     return tombol.previousElementSibling;
 }
 
-// Nilai Rekomendasi (kolom 7) = jumlah nilai paket. Selama belum ada paket yang bernilai, kolom 7 diisi manual.
-function hitungNilaiPaket(baris) {
-    const nilai = baris?.querySelector('[name$="[nilai_rekomendasi]"]');
-    if (!nilai) {
+// Isian rekomendasi yang dihitung dari paket: dikunci selama ada rinciannya. Isian manual sebelumnya disimpan dan
+// dikembalikan bila rincian paketnya dikosongkan lagi.
+function isiDariPaket(input, hasil) {
+    if (!input) {
         return;
     }
-    const total = [...baris.querySelectorAll('[data-matriks-nilai="paket"]')].reduce((jumlah, input) => jumlah + bacaAngka(input.value), 0);
-    nilai.readOnly = total > 0;
-    nilai.title = total > 0 ? 'Dihitung otomatis dari jumlah nilai paket' : '';
-    if (total > 0 && nilai.value !== formatAngka(total)) {
-        delete nilai.dataset.rumus;
-        nilai.value = formatAngka(total);
-        nilai.dispatchEvent(new Event('input', { bubbles: true }));
+    if (hasil !== '' && !input.readOnly) {
+        input.dataset.manual = input.value;
     }
+    const nilai = hasil !== '' ? hasil : (input.readOnly ? input.dataset.manual ?? '' : input.value);
+    input.readOnly = hasil !== '';
+    input.title = input.readOnly ? 'Dihitung otomatis dari rincian paket' : '';
+    if (input.value !== nilai) {
+        delete input.dataset.rumus;
+        input.value = nilai;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+}
+
+// Nilai Rekomendasi (kolom 7), Nilai Sesuai (kolom 10), dan penyetoran (kolom 18) = jumlah rincian paket; Tgl Setor =
+// tanggal paket terakhir. Yang belum dirinci diisi manual. Aturannya sama dengan LhpBpkRiTemuanRekomendasi::turunanPaket().
+// `memuat`: saat halaman dibuka, isian yang sudah dihitung dari paket bukan isian manual.
+function hitungNilaiPaket(baris, memuat = false) {
+    if (!baris) {
+        return;
+    }
+    const jumlah = { paket: 0, sesuai: 0, setor: 0 };
+    let tanggal = '';
+    const daftarPaket = [...baris.querySelectorAll('[data-matriks-paket]')];
+    daftarPaket.forEach((paket) => {
+        const ambil = (kunci) => bacaAngka(paket.querySelector(`[data-matriks-nilai="${kunci}"]`).value);
+        const nilai = ambil('paket');
+        const sesuai = ambil('paket_sesuai');
+        const setor = ambil('paket_setor') || sesuai;
+        const tanggalPaket = paket.querySelector('[name$="[tgl_setor]"]').value;
+        jumlah.paket += nilai;
+        jumlah.sesuai += sesuai;
+        jumlah.setor += setor;
+        tanggal = tanggalPaket > tanggal ? tanggalPaket : tanggal;
+        paket.querySelector('[data-matriks-sisa-paket]').textContent = nilai > 0 || setor > 0 ? formatAngka(Math.round((nilai - setor) * 100) / 100) : '-';
+    });
+
+    const teks = (nilai) => (nilai > 0 ? formatAngka(nilai) : '');
+    const sasaran = [
+        ['[nilai_rekomendasi]', teks(jumlah.paket)],
+        ['[nilai_sesuai]', teks(jumlah.sesuai)],
+        ['[nilai_penyetoran]', teks(jumlah.setor)],
+        ['[tanggal_setor]', tanggal],
+    ];
+    sasaran.forEach(([akhiran, hasil]) => {
+        const input = baris.querySelector(`[name$="${akhiran}"]`);
+        if (memuat && input && hasil !== '' && input.value === hasil) {
+            input.dataset.manual = akhiran === '[tanggal_setor]' ? '' : formatAngka(0);
+            input.readOnly = true;
+        }
+        isiDariPaket(input, hasil);
+    });
+
+    // Setoran lama yang tercatat di rekomendasi perlu dirinci ke paketnya.
+    const penyetoran = baris.querySelector('[name$="[nilai_penyetoran]"]');
+    const manual = (input) => bacaAngka(input.readOnly ? input.dataset.manual : input.value);
+    const setoranManual = manual(penyetoran) || manual(baris.querySelector('[name$="[nilai_sesuai]"]'));
+    const info = baris.querySelector('[data-matriks-info-paket]');
+    const selisih = Math.round((setoranManual - jumlah.setor) * 100) / 100;
+    info.classList.toggle('hidden', !(daftarPaket.length > 1 && setoranManual > 0 && selisih > 0));
+    info.textContent = `⚠ Rekomendasi ini sudah mencatat setoran Rp ${formatAngka(setoranManual)}. Isi Sesuai/Setor pada paket yang menyetor; belum dirinci: Rp ${formatAngka(selisih)}.`;
 }
 
 // Sebelum paket kedua ditambahkan: Nilai Rekomendasi yang sudah diisi manual dipakai sebagai nilai paket pertama,
@@ -331,6 +383,11 @@ function kemasMatriks(form) {
     }
     form.dataset.matriksDikemas = '1';
 
+    // Baris bukti yang kosong tidak dikirim agar tidak menghabiskan batas max_input_vars PHP.
+    form.querySelectorAll('[name^="berkas_paket["]').forEach((input) => {
+        input.disabled = input.value === '';
+    });
+
     // Rumus yang belum dihitung (mis. langsung tekan Enter) dihitung dulu sebelum dikirim.
     form.querySelectorAll('[data-matriks-nilai]').forEach(hitungRumus);
 
@@ -382,7 +439,7 @@ export function pasangMatriksBpk() {
     }
 
     matriks.querySelectorAll('[data-matriks-nilai]').forEach(rapikanRupiah);
-    matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach(hitungNilaiPaket);
+    matriks.querySelectorAll('[data-matriks-rekomendasi]').forEach((baris) => hitungNilaiPaket(baris, true));
     segarkanPilihanLhp(matriks);
     rapikan(matriks);
 
@@ -396,7 +453,7 @@ export function pasangMatriksBpk() {
         if (event.target.matches('[data-matriks-nilai]')) {
             pratinjauRumus(event.target);
         }
-        if (event.target.matches('[data-matriks-nilai="paket"]')) {
+        if (event.target.matches('[data-matriks-paket] [data-matriks-nilai], [data-matriks-paket] [name$="[tgl_setor]"]')) {
             hitungNilaiPaket(event.target.closest('[data-matriks-rekomendasi]'));
         }
         if (event.target.matches('[data-matriks-nilai], [data-matriks-jml]')) {
@@ -473,7 +530,7 @@ export function pasangMatriksBpk() {
     // Kembali ke halaman lewat tombol Back browser: aktifkan lagi isian yang dikemas.
     window.addEventListener('pageshow', () => {
         delete form.dataset.matriksDikemas;
-        form.querySelectorAll('[name^="temuan["]').forEach((input) => {
+        form.querySelectorAll('[name^="temuan["], [name^="berkas_paket["]').forEach((input) => {
             input.disabled = false;
         });
     });

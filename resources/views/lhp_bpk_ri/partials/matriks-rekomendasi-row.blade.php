@@ -55,6 +55,7 @@
             @foreach ($daftarPaket as $paket)
                 @include('lhp_bpk_ri.partials.matriks-paket-baris', ['nama' => $nama('paket'), 'p' => $loop->index, 'paket' => $paket])
             @endforeach
+            <p data-matriks-info-paket role="status" class="hidden rounded border border-amber-300 bg-amber-50 px-1.5 py-1 text-[11px] leading-snug text-amber-800"></p>
             <button type="button" data-matriks-tambah-paket title="Tambah paket pekerjaan pada rekomendasi ini"
                 class="rounded border border-green-500 px-1.5 py-0.5 text-[11px] font-semibold text-green-600 hover:bg-green-50">+&nbsp;Paket</button>
         </div>
@@ -87,7 +88,7 @@
         </td>
         <td class="{{ $td }}">
             <input name="{{ $nama($kolom) }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="{{ $status }}"
-                class="{{ $angka }}" value="{{ $row[$kolom] ?? '0' }}">
+                class="{{ $angka }} read-only:bg-slate-100 read-only:text-slate-600" value="{{ $row[$kolom] ?? '0' }}">
         </td>
     @endforeach
     <td class="{{ $td }}">
@@ -97,10 +98,10 @@
     </td>
     <td class="{{ $td }}">
         <input name="{{ $nama('nilai_penyetoran') }}" type="text" inputmode="decimal" autocomplete="off" data-matriks-nilai="penyetoran"
-            class="{{ $angka }}" value="{{ $row['nilai_penyetoran'] ?? '0' }}">
+            class="{{ $angka }} read-only:bg-slate-100 read-only:text-slate-600" value="{{ $row['nilai_penyetoran'] ?? '0' }}">
         <label class="mt-1 block px-1 text-[10px] text-slate-500">Tgl Setor
             <input name="{{ $nama('tanggal_setor') }}" type="date" min="2000-01-01" max="2099-12-31" value="{{ $row['tanggal_setor'] ?? '' }}"
-                class="mt-0.5 w-full rounded border border-slate-200 px-1 py-0.5 text-[11px] text-slate-700 focus:border-sky-400 focus:outline-none">
+                class="read-only:bg-slate-100 mt-0.5 w-full rounded border border-slate-200 px-1 py-0.5 text-[11px] text-slate-700 focus:border-sky-400 focus:outline-none">
         </label>
     </td>
     <td class="{{ $td }}">

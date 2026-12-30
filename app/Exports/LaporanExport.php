@@ -29,6 +29,7 @@ class LaporanExport implements FromView, ShouldAutoSize, WithColumnWidths, WithS
      * @param  int  $barisJudul  Jumlah baris judul di atas tabel (tidak diberi garis tepi).
      * @param  array<string, int>  $lebarKolom  Lebar tetap per kolom (mis. ['A' => 5]); jika diisi, teks tabel dibungkus (wrap).
      * @param  array{tempat_tanggal?: string, kiri?: ?Penandatangan, kanan?: ?Penandatangan}  $tandaTangan
+     * @param  array<string, string>  $formatKolom  Format angka khusus per kolom (mis. ['G' => '#,##0.00']); lainnya '#,##0'.
      */
     public function __construct(
         private string $view,
@@ -37,6 +38,7 @@ class LaporanExport implements FromView, ShouldAutoSize, WithColumnWidths, WithS
         private int $barisJudul,
         private array $lebarKolom = [],
         private array $tandaTangan = [],
+        private array $formatKolom = [],
     ) {}
 
     public function view(): View
@@ -63,6 +65,9 @@ class LaporanExport implements FromView, ShouldAutoSize, WithColumnWidths, WithS
 
         $sheet->getStyle($tabel)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
         $sheet->getStyle($tabel)->getNumberFormat()->setFormatCode('#,##0');
+        foreach ($this->formatKolom as $kolom => $format) {
+            $sheet->getStyle($kolom.($this->barisJudul + 1).':'.$kolom.$sheet->getHighestRow())->getNumberFormat()->setFormatCode($format);
+        }
         $sheet->getStyle($tabel)->getAlignment()->setVertical(Alignment::VERTICAL_TOP);
 
         if ($this->lebarKolom !== []) {

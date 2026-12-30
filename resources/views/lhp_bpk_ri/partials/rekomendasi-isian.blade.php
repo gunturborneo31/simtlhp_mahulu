@@ -1,5 +1,7 @@
 {{-- Isian satu rekomendasi BPK. $nilai: array nilai isian (old() atau data tersimpan). --}}
 @php($label = 'mb-1 block text-xs font-semibold text-slate-600')
+{{-- Kolom yang dirinci per paket ($turunanPaket) hanya bisa diubah lewat paketnya di Edit LHP. --}}
+@php($dariPaket = fn (string $kolom): bool => in_array($kolom, $turunanPaket ?? [], true))
 <div class="grid gap-3 md:grid-cols-4">
     <div class="md:col-span-2">
         <label class="{{ $label }}">Uraian Rekomendasi <span class="text-red-500">*</span></label>
@@ -8,8 +10,8 @@
     <div>
         <label class="{{ $label }}">Nilai Rekomendasi (Rp) <span class="text-red-500">*</span></label>
         <input name="nilai_rekomendasi" type="text" inputmode="decimal" autocomplete="off" required class="{{ $input }}"
-            value="{{ $nilai['nilai_rekomendasi'] ?? '0' }}" @readonly($nilaiDariPaket ?? false) @disabled(! $bisaKelola)>
-        @if ($nilaiDariPaket ?? false)
+            value="{{ $nilai['nilai_rekomendasi'] ?? '0' }}" @readonly($dariPaket('nilai_rekomendasi')) @disabled(! $bisaKelola)>
+        @if ($dariPaket('nilai_rekomendasi'))
             <p class="mt-1 text-xs text-slate-500">Dihitung dari jumlah nilai paket. Ubah lewat Edit LHP.</p>
         @endif
     </div>
@@ -28,7 +30,10 @@
     @foreach (['nilai_sesuai' => 'Nilai Sesuai', 'nilai_belum_sesuai' => 'Nilai Belum Sesuai', 'nilai_belum_ditindaklanjuti' => 'Nilai Belum Ditindaklanjuti', 'nilai_tddas' => 'Nilai Tidak Dapat Ditindaklanjuti'] as $kolom => $teks)
         <div>
             <label class="{{ $label }}">{{ $teks }} (Rp)</label>
-            <input name="{{ $kolom }}" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai[$kolom] ?? '0' }}" @disabled(! $bisaKelola)>
+            <input name="{{ $kolom }}" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai[$kolom] ?? '0' }}" @readonly($dariPaket($kolom)) @disabled(! $bisaKelola)>
+            @if ($dariPaket($kolom))
+                <p class="mt-1 text-xs text-slate-500">Dihitung dari rincian paket.</p>
+            @endif
         </div>
     @endforeach
     <div class="md:col-span-3">
@@ -37,11 +42,11 @@
     </div>
     <div>
         <label class="{{ $label }}">Nilai Penyerahan Aset / Setor Kas (Rp)</label>
-        <input name="nilai_penyetoran" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai['nilai_penyetoran'] ?? '0' }}" @disabled(! $bisaKelola)>
+        <input name="nilai_penyetoran" type="text" inputmode="decimal" autocomplete="off" class="{{ $input }}" value="{{ $nilai['nilai_penyetoran'] ?? '0' }}" @readonly($dariPaket('nilai_penyetoran')) @disabled(! $bisaKelola)>
     </div>
     <div>
         <label class="{{ $label }}">Tanggal Setor</label>
-        <input name="tanggal_setor" type="date" min="2000-01-01" max="2099-12-31" class="{{ $input }}" value="{{ $nilai['tanggal_setor'] ?? '' }}" @disabled(! $bisaKelola)>
+        <input name="tanggal_setor" type="date" min="2000-01-01" max="2099-12-31" class="{{ $input }}" value="{{ $nilai['tanggal_setor'] ?? '' }}" @readonly($dariPaket('tanggal_setor')) @disabled(! $bisaKelola)>
     </div>
     <div class="md:col-span-2">
         <label class="{{ $label }}">Rencana Aksi</label>

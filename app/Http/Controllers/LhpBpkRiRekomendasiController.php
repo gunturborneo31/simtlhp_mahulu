@@ -63,8 +63,8 @@ class LhpBpkRiRekomendasiController extends Controller
         DB::transaction(function () use ($request, $rekomendasi, $data): void {
             $terkini = LhpBpkRiTemuanRekomendasi::whereKey($rekomendasi->id)->lockForUpdate()->firstOrFail();
             VersiData::pastikanSama($request, VersiData::baris($terkini));
-            // Bila rincian paket bernilai, Nilai Rekomendasi = jumlah nilai paket (diubah lewat Matriks).
-            $data['nilai_rekomendasi'] = LhpBpkRiTemuanRekomendasi::nilaiDariPaket($terkini->pakets) ?? $data['nilai_rekomendasi'];
+            // Nilai & setoran yang dirinci per paket dihitung dari paketnya (diubah lewat Matriks).
+            $data = [...$data, ...LhpBpkRiTemuanRekomendasi::turunanPaket($terkini->pakets)];
             // Teks tindak lanjut adalah ringkasan riwayatnya, jadi tidak ditimpa langsung bila riwayat sudah ada.
             $tanpa = $terkini->tindakLanjuts()->exists() ? ['riwayat_tl', 'tindak_lanjut'] : ['riwayat_tl'];
             $terkini->update([...Arr::except($data, $tanpa), ...$terkini->jmlUntukStatus($data['status'])]);

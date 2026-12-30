@@ -25,6 +25,17 @@
                         </label>
                     </div>
                     <p class="text-slate-500">{{ $dokumen->keterangan ?: 'Tanpa keterangan' }}</p>
+                    @php($paketTersimpan = collect($row['paket'] ?? [])->filter(fn ($paket) => ! empty($paket['id'])))
+                    @if ($paketTersimpan->isNotEmpty())
+                        <label class="mt-0.5 flex items-center gap-1 text-slate-500">Bukti untuk
+                            <select name="paket_berkas[{{ $dokumen->id }}]" class="min-w-0 flex-1 rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px]">
+                                <option value="">Semua paket</option>
+                                @foreach ($paketTersimpan as $paket)
+                                    <option value="{{ $paket['id'] }}" @selected((int) $dokumen->lhp_bpk_ri_rekomendasi_paket_id === (int) $paket['id'])>{{ $paket['nama_paket'] ?? '' }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
                 </li>
             @endforeach
         </ul>
