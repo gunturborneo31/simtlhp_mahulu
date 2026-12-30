@@ -55,6 +55,18 @@
                 @method('PUT')
             @endif
 
+            <div>
+                <label class="{{ $label }}" for="penomoran_id">Nomor dari Register Penomoran</label>
+                <select class="{{ $input }}" id="penomoran_id" name="penomoran_id" data-register-nomor>
+                    <option value="">-- LHP sebelum {{ config('penomoran.tahun_mulai') }}: ketik nomornya di bawah --</option>
+                    @foreach ($registerOptions as $register)
+                        <option value="{{ $register->id }}" @selected((string) $old('penomoran_id') === (string) $register->id)
+                            data-register="{{ json_encode(['nomor_lhp' => $register->nomor, 'tanggal_lhp' => $register->tanggal_terbit->toDateString(), 'judul_laporan' => $register->judul, 'nomor_st' => $register->nomor_st, 'tanggal_st' => $register->tanggal_st->toDateString(), 'opd_id' => $register->opd_id]) }}">{{ $register->nomor }} - {{ $register->judul }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-1 text-xs text-slate-500">Wajib untuk LHP yang terbit mulai {{ config('penomoran.tahun_mulai') }}. Belum ada nomornya? Ajukan lewat <a href="{{ route('penomoran.index') }}" class="text-sky-700 underline">menu Penomoran</a>.</p>
+            </div>
+
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
                     <label class="{{ $label }}" for="nomor_lhp">Nomor LHP <span class="text-red-500">*</span></label>

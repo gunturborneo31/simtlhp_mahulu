@@ -8,7 +8,7 @@ Dokumen ini menjelaskan cara memakai aplikasi dari awal sampai akhir. Untuk seti
 
 ## 1. Peran Pengguna
 
-Aplikasi punya tiga peran (role). Setiap akun hanya punya satu peran, yang diatur oleh Admin.
+Aplikasi punya empat peran (role). Setiap akun hanya punya satu peran, yang diatur oleh Admin.
 
 | Peran | Tugas utama | Bisa mengubah data? |
 |---|---|---|
@@ -16,10 +16,15 @@ Aplikasi punya tiga peran (role). Setiap akun hanya punya satu peran, yang diatu
 | **Pengelola Data** | Menginput LHP Inspektorat dan LHP BPK RI, rekomendasi, penanggung jawab beserta riwayat setoran dan dokumennya, TPGR, dan Rencana Aksi. Mengajukan LHP dan setoran susulan untuk diverifikasi. | Ya, data LHP saja |
 | **Verifikator** | Memeriksa LHP Inspektorat yang diajukan dan setoran susulan, lalu **Menyetujui** atau **Menolak**. | Hanya memberi keputusan validasi. Data lain hanya bisa dilihat. |
 
+| **Petugas Penomoran** | Memeriksa pengajuan nomor LHP/NHP, menetapkan nomornya, dan mencatat penyerahan LHP. | Hanya penomoran. Data lain hanya bisa dilihat. |
+
 ### Menu yang terlihat per peran
+
+Petugas Penomoran melihat menu yang sama dengan Verifikator, kecuali Validasi.
 
 | Menu | Admin | Pengelola Data | Verifikator |
 |---|:---:|:---:|:---:|
+| Penomoran (LHP & NHP) | ✅ | ✅ (mengajukan) | ✅ (lihat saja) |
 | Dashboard | ✅ | ✅ | ✅ |
 | LHP Inspektorat (Data LHP 1.1 dan laporan 1.2–1.7) | ✅ | ✅ | ✅ (lihat saja) |
 | LHP BPK RI (Data LHP 2.1 dan laporannya) | ✅ | ✅ | ✅ (lihat saja) |
@@ -89,7 +94,7 @@ Untuk setiap master: klik **+ Tambah**, isi form, lalu klik **Simpan**. Ubah dat
 
 ### 3.3 Buat akun pengguna
 1. Buka **Master → User**, lalu klik **+ Tambah**.
-2. Isi nama, email, username, nomor HP, **Role** (Pengelola Data atau Verifikator), password beserta konfirmasinya, dan **Tahun Aktif** awal.
+2. Isi nama, email, username, nomor HP, **Role** (Pengelola Data, Verifikator, atau Petugas Penomoran), password beserta konfirmasinya, dan **Tahun Aktif** awal.
 3. Klik **Simpan**, lalu berikan username dan password kepada pengguna.
 
 > - Saat mengubah akun, kolom password boleh dikosongkan. Password lama tidak berubah.
@@ -261,6 +266,19 @@ Setoran yang masuk **setelah LHP disetujui** dicatat sebagai setoran susulan. **
 | Disetujui | Diterima Verifikator dan sudah dihitung |
 | Ditolak | Tidak dihitung; alasan tertulis di bawahnya |
 
+### 5.10 Penomoran LHP & NHP (dokumen terbit mulai 2027)
+Mengikuti Pedoman Penomoran LHP dan NHP Inspektorat. Format: `700.1.2.1/001/LHP/AUD/INSPEKTORAT/I/2027`.
+
+1. **Pengelola Data** membuka menu **Penomoran → + Ajukan Nomor**, memilih LHP atau NHP dan jenis kegiatannya (AUD, REV, EVA, MON, PL), mengisi judul dan Surat Tugas, lalu mengunggah **halaman depan draf final** dan **Surat Tugas**. Tanpa kedua berkas itu pengajuan tidak bisa dikirim.
+2. **Petugas Penomoran** memeriksa berkas, mengisi **Tanggal Terbit**, lalu klik **Tetapkan Nomor**. Bila belum sesuai, isi alasan lalu klik **Kembalikan**; pengaju memperbaiki dan mengirim ulang.
+3. Pengelola Data mengisi **LHP Inspektorat** dan memilih nomornya pada **Nomor dari Register Penomoran**. Nomor dan Tanggal LHP terisi dan terkunci; judul, Surat Tugas, dan objek ikut terisi bila masih kosong.
+4. Setelah LHP ditandatangani dan diserahkan ke Bagian Perencanaan Program, petugas mengisi tanggalnya di register.
+
+- Nomor urut LHP dan NHP terpisah, satu urutan untuk semua jenis kegiatan, dan mulai dari 001 setiap tahun terbit.
+- Tanggal terbit tidak boleh lebih awal dari nomor terakhir. Nomor yang sudah ditetapkan **tidak bisa diubah atau dihapus**.
+- LHP sebelum 2027 tetap diketik nomornya. LHP BPK RI tidak memakai penomoran ini.
+- Register bisa disaring per tahun, dokumen, dan jenis kegiatan, lalu diunduh ke Excel.
+
 ---
 
 ## 6. Alur LHP BPK RI (dikerjakan **Pengelola Data**)
@@ -285,7 +303,7 @@ flowchart LR
 - Nilai diisi **sampai sen**. Boleh diketik dengan atau tanpa titik; setelah selesai mengetik (klik di luar kolom atau tekan Enter) nilai otomatis dirapikan, mis. `148705200.96` → `148.705.200,96` dan `1500000` → `1.500.000,00`.
 - **Nilai Temuan** (kolom 4) dan **Nilai Rekomendasi** (kolom 7) diisi sendiri-sendiri dan boleh berbeda. Mengubah Nilai Rekomendasi tidak mengubah Nilai Temuan.
 - **Paket pekerjaan:** satu rekomendasi bisa berisi banyak paket. Isi **Nama Paket Pekerjaan**, **Nama Penyedia**, dan **Nilai Rekomendasi** paket itu, lalu klik **+ Paket** untuk paket berikutnya. Bila nilai paket diisi, **Nilai Rekomendasi** (kolom 7) dihitung otomatis dari jumlahnya; bila kosong, kolom 7 diisi manual.
-- **Setoran per paket:** di bawah nama paket isi **Sesuai**, **Setor**, **Tgl Setor**, dan unggah **bukti** paket itu; **Sisa** dihitung otomatis. Bila Setor kosong, dianggap sama dengan Sesuai. Begitu dirinci per paket, Nilai Sesuai (kolom 10), penyetoran (kolom 18), dan Tgl Setor rekomendasi dihitung dari paketnya dan terkunci. Berkas lama di kolom 19 bisa ditetapkan ke paketnya lewat pilihan **Bukti untuk**.
+- **Setoran per paket:** di bawah nama paket isi **Sesuai**, **Setor**, **Tgl Setor**, dan unggah **bukti** paket itu; **Sisa** dihitung otomatis. Bila Setor kosong, dianggap sama dengan Sesuai. Bila dicicil, klik **+ Cicilan** pada paket itu: setiap cicilan punya **Setor**, **Tgl Setor**, dan **bukti** sendiri, dan **Total Setor** serta **Sisa** dihitung dari semuanya. **Sesuai** tetap diisi sendiri menurut hasil pemantauan. Begitu dirinci per paket, Nilai Sesuai (kolom 10), dan penyetoran (kolom 18) dihitung dari paketnya dan terkunci. **Tgl Setor** hanya diisi di rincian paket, tidak ada lagi di kolom 18. Berkas lama di kolom 19 bisa ditetapkan ke paketnya lewat pilihan **Bukti untuk**.
 - **Tindak Lanjut Entitas** (kolom 8) bisa lebih dari satu. Isi **tanggal** dan uraiannya, lalu klik **+ Tindak Lanjut** untuk perkembangan berikutnya. Tanggal terisi hari ini dan bisa diubah. Semuanya tampil berurutan di laporan Matrik Temuan (2.2).
 - Penjumlahan tetap bisa diketik, mis. `1.000.000+500.000`; hasilnya dipakai setelah Enter.
 

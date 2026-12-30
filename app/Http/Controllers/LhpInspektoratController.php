@@ -14,6 +14,7 @@ use App\Models\LhpInspektoratRekomendasi;
 use App\Models\LhpInspektoratTemuan;
 use App\Models\LhpSubmission;
 use App\Models\Opd;
+use App\Models\Penomoran;
 use App\Models\Rekomendasi;
 use App\Models\Temuan;
 use App\Services\Rupiah;
@@ -25,6 +26,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -86,6 +88,7 @@ class LhpInspektoratController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $this->isiNomorDariRegister($request);
         $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti', 'temuan.*.rekomendasi.*.penanggung_jawab.*.nilai_*', 'temuan.*.rekomendasi.*.penanggung_jawab.*.setoran.*.nilai_selesai']);
 
         $data = $request->validate(
@@ -102,6 +105,7 @@ class LhpInspektoratController extends Controller
             $this->pesanTemuan(),
             $this->namaIsianFormLhp(),
         );
+        $this->pastikanNomorTerdaftar($data);
         $this->pastikanNominalPenanggungJawab($data['temuan']);
         $this->pastikanSetoranDalamBatas($data['temuan']);
 
@@ -166,11 +170,12 @@ class LhpInspektoratController extends Controller
     public function update(Request $request, int $id): RedirectResponse
     {
         $lhp = $this->lhpYangBisaDiubah($id);
+        $this->isiNomorDariRegister($request, $lhp);
         $kelolaTemuan = $request->boolean('_kelola_temuan');
 
         $this->normalisasiRupiah($request, ['pagu_anggaran', 'temuan.*.nilai_temuan', 'temuan.*.nilai_selesai', 'temuan.*.nilai_dalam_proses', 'temuan.*.nilai_belum_ditindaklanjuti', 'temuan.*.rekomendasi.*.penanggung_jawab.*.nilai_*', 'temuan.*.rekomendasi.*.penanggung_jawab.*.setoran.*.nilai_selesai']);
 
-        $aturan = $this->lhpRules();
+        $aturan = $this->lhpRules($lhp);
         if ($kelolaTemuan) {
             $aturan = [
                 ...$aturan,
@@ -200,6 +205,7 @@ class LhpInspektoratController extends Controller
         }
 
         $data = $request->validate($aturan, $this->pesanTemuan(), $this->namaIsianFormLhp());
+        $this->pastikanNomorTerdaftar($data);
         if ($kelolaTemuan) {
             $this->pastikanNominalPenanggungJawab($data['temuan']);
             $this->pastikanSetoranDalamBatas($data['temuan']);
@@ -595,6 +601,7 @@ class LhpInspektoratController extends Controller
         $rekomendasiTerpakai = $lhp?->rekomendasis()->pluck('rekomendasi_id')->all() ?? [];
 
         return [
+            'registerOptions' => Penomoran::tersediaUntukLhp($lhp?->id)->orderByDesc('tahun')->orderByDesc('nomor_urut')->get(),
             'bidangOptions' => BidangWilayahKerja::aktifAtau([$lhp?->bidang_wilayah_kerja_id])->orderBy('name')->pluck('name', 'id'),
             'jenisPengawasanOptions' => JenisPengawasan::aktifAtau([$lhp?->jenis_pengawasan_id])->orderBy('id')->pluck('name', 'id'),
             'opdOptions' => Opd::aktifAtau([$lhp?->opd_id])->orderBy('kode')->get()->pluck('kode_nama', 'id'),
@@ -610,11 +617,51 @@ class LhpInspektoratController extends Controller
     }
 
     /**
+     * Nomor & Tanggal LHP yang dipilih dari register selalu diambil dari register, bukan dari ketikan di form.
+     */
+    private function isiNomorDariRegister(Request $request, ?LhpInspektorat $lhp = null): void
+    {
+        // Kiriman tanpa isian register tidak melepaskan nomor yang sudah terpasang.
+        if (! $request->has('penomoran_id') && $lhp?->penomoran_id) {
+            $request->merge(['penomoran_id' => $lhp->penomoran_id]);
+        }
+
+        $register = is_numeric($request->input('penomoran_id'))
+            ? Penomoran::tersediaUntukLhp($lhp?->id)->find((int) $request->input('penomoran_id'))
+            : null;
+        if ($register) {
+            $request->merge(['nomor_lhp' => $register->nomor, 'tanggal_lhp' => $register->tanggal_terbit->toDateString()]);
+        }
+    }
+
+    /**
+     * LHP yang terbit sejak penomoran lewat aplikasi berlaku wajib memakai nomor dari register.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException
+     */
+    private function pastikanNomorTerdaftar(array $data): void
+    {
+        if (! empty($data['penomoran_id'])) {
+            return;
+        }
+
+        $tahunMulai = config('penomoran.tahun_mulai');
+        if (Carbon::parse($data['tanggal_lhp'])->year >= $tahunMulai || Penomoran::where('nomor', trim($data['nomor_lhp']))->exists()) {
+            throw ValidationException::withMessages([
+                'penomoran_id' => "LHP tahun {$tahunMulai} ke atas harus memakai nomor dari Register Penomoran. Pilih nomornya pada isian Nomor dari Register; bila belum ada, ajukan lewat menu Penomoran.",
+            ]);
+        }
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
-    private function lhpRules(): array
+    private function lhpRules(?LhpInspektorat $lhp = null): array
     {
         return [
+            'penomoran_id' => ['nullable', 'integer', Rule::in(Penomoran::tersediaUntukLhp($lhp?->id)->pluck('id')->all())],
             'nomor_lhp' => ['required', 'string', 'max:255'],
             'tanggal_lhp' => ['required', 'date'],
             'judul_laporan' => ['required', 'string', 'max:255'],

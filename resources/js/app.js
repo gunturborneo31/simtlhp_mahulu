@@ -3,6 +3,7 @@
 import { pasangPilihanCari } from './pilihan-cari';
 import { pasangTabelData } from './tabel-data';
 import { pasangMatriksBpk } from './matriks-bpk';
+import { pasangPenomoran } from './penomoran';
 
 document.addEventListener('click', (event) => {
     const navToggle = event.target.closest('[data-nav-toggle]');
@@ -444,6 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('table[data-datatable]').forEach(pasangTabelData);
     pasangMatriksBpk();
     document.querySelectorAll('select[data-searchable]').forEach(pasangPilihanCari);
+    pasangPenomoran();
 });
 
 document.addEventListener('input', (event) => {

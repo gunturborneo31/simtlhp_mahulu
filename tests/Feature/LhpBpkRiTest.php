@@ -942,7 +942,7 @@ class LhpBpkRiTest extends TestCase
         ]);
         $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st->id))->assertOk()
             ->assertSee('name="temuan[0][rekomendasi][0][paket][1][id]" value="'.$paketB->id.'"', false)
-            ->assertSee('name="berkas_paket[0][0][1][berkas][]"', false)
+            ->assertSee('name="berkas_paket[0][0][1-0][berkas][]"', false)
             ->assertSee('name="paket_berkas['.$berkas->id.']"', false);
 
         // Halaman Rekomendasi tidak menimpa setoran yang dirinci per paket.
@@ -1035,13 +1035,102 @@ class LhpBpkRiTest extends TestCase
         $this->assertSame('2026-08-17', $rekomendasi[0]->tanggal_setor->toDateString());
         $this->assertNull($rekomendasi[1]->tanggal_setor);
 
-        $st = LhpBpkRi::firstOrFail();
-        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st))
-            ->assertSee('value="2026-08-17"', false);
-
         $matriks['1']['rekomendasi']['1']['tanggal_setor'] = 'bukan-tanggal';
         $this->actingAs($this->pengelola)
             ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
             ->assertSessionHasErrors('temuan.1.rekomendasi.1.tanggal_setor');
+    }
+
+    public function test_tgl_setor_hanya_diisi_per_paket_dan_tanggal_lama_tidak_hilang(): void
+    {
+        $matriks = ['1' => ['lhp' => '1', 'judul_temuan' => 'Kelebihan bayar', 'nilai_temuan' => '1.000', 'rekomendasi' => [
+            '1' => ['uraian_rekomendasi' => 'Setor', 'nilai_rekomendasi' => '1.000', 'paket_dikirim' => '1', 'paket' => [
+                ['nama_paket' => 'Paket A', 'nilai' => '1.000', 'sesuai' => '1.000', 'tgl_setor' => '2026-05-18'],
+            ]],
+        ]]];
+        $this->actingAs($this->pengelola)
+            ->post(route('lhp-bpk-ri.store'), $this->payload(['matriks' => json_encode($matriks)]))
+            ->assertSessionHasNoErrors();
+        $st = LhpBpkRi::firstOrFail();
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $this->assertSame('2026-05-18', $rekomendasi->tanggal_setor->toDateString());
+
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st))
+            ->assertSee('[setoran][0][tanggal]', false)
+            ->assertDontSee('[tanggal_setor]', false);
+
+        $simpan = function () use ($matriks, $st, $rekomendasi): void {
+            $baris = $matriks['1'];
+            $baris['id'] = $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id;
+            $baris['lhp'] = (string) $st->lhps()->firstOrFail()->id;
+            $baris['rekomendasi']['1']['id'] = $rekomendasi->id;
+            $baris['rekomendasi']['1']['paket'][0] = ['id' => $rekomendasi->pakets()->firstOrFail()->id, 'tgl_setor' => ''] + $baris['rekomendasi']['1']['paket'][0];
+            $this->actingAs($this->pengelola)
+                ->put(route('lhp-bpk-ri.update', $st), $this->isianEdit($st->fresh(), ['1' => $baris]))
+                ->assertSessionHasNoErrors();
+        };
+
+        // Tanggal dari paket ikut kosong saat tanggal paketnya dihapus.
+        $simpan();
+        $this->assertNull($rekomendasi->fresh()->tanggal_setor);
+
+        // Tanggal yang dulu diisi langsung pada rekomendasi tetap tersimpan.
+        $rekomendasi->fresh()->update(['tanggal_setor' => '2026-12-18']);
+        $simpan();
+        $this->assertSame('2026-12-18', $rekomendasi->fresh()->tanggal_setor->toDateString());
+    }
+
+    public function test_setoran_paket_bisa_dicicil_dengan_tanggal_dan_bukti_sendiri(): void
+    {
+        Storage::fake('local');
+        $matriks = fn (array $setoran, array $id = []): string => json_encode([[
+            'lhp' => '0', 'judul_temuan' => 'Kekurangan volume', 'nilai_temuan' => '0', ...($id['temuan'] ?? []),
+            'rekomendasi' => [['uraian_rekomendasi' => 'Setor', 'nilai_rekomendasi' => '0', 'paket_dikirim' => '1', ...($id['rekomendasi'] ?? []), 'paket' => [
+                2 => ['nama_paket' => 'Paket A', 'nilai' => '5.000', 'sesuai' => '3.000,50', 'setoran' => $setoran, ...($id['paket'] ?? [])],
+            ]]],
+        ]]);
+        $cicilan = [
+            0 => ['nilai' => '2.000', 'tanggal' => '2026-05-18'],
+            3 => ['nilai' => '1.000,50', 'tanggal' => '2026-08-01'],
+            4 => ['nilai' => '', 'tanggal' => ''],
+        ];
+        $bukti = fn (string $nama): array => ['berkas' => [UploadedFile::fake()->create($nama, 10, 'application/pdf')], 'keterangan' => 'Ket '.$nama];
+        $this->actingAs($this->pengelola)->post(route('lhp-bpk-ri.store'), $this->payload([
+            'matriks' => $matriks($cicilan),
+            'berkas_paket' => ['0' => ['0' => ['2-0' => $bukti('sts1.pdf'), '2-3' => $bukti('sts2.pdf')]]],
+        ]))->assertSessionHasNoErrors();
+
+        $rekomendasi = LhpBpkRiTemuanRekomendasi::firstOrFail();
+        $paket = $rekomendasi->pakets()->firstOrFail();
+        $this->assertSame(['3000.50', '2026-08-01'], [$paket->nilai_setor, $paket->tanggal_setor->toDateString()]);
+        $this->assertSame(['3000.50', '2026-08-01'], [$rekomendasi->nilai_penyetoran, $rekomendasi->tanggal_setor->toDateString()]);
+        $this->assertSame([['nilai' => 2000.0, 'tanggal' => '2026-05-18'], ['nilai' => 1000.5, 'tanggal' => '2026-08-01']], $paket->isianSetoran());
+        $this->assertSame(
+            [[$paket->id, 'Ket sts1.pdf'], [$paket->id, 'Ket sts2.pdf']],
+            $rekomendasi->berkasTindakLanjut->map(fn ($berkas): array => [(int) $berkas->lhp_bpk_ri_rekomendasi_paket_id, $berkas->keterangan])->all(),
+        );
+
+        $st = LhpBpkRi::firstOrFail();
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.edit', $st))
+            ->assertSee('name="temuan[0][rekomendasi][0][paket][0][setoran][1][nilai]"', false)
+            ->assertSee('value="1.000,50"', false)
+            ->assertSee('name="__BERKAS__[__P__-0][berkas][]"', false);
+        $this->actingAs($this->pengelola)->get(route('lhp-bpk-ri.rekomendasi.index', $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id))
+            ->assertSeeInOrder(['18-05-2026: 2.000', '01-08-2026: 1.000,50']);
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.show', 'daftar-kerugian'))
+            ->assertSeeInOrder(['Paket A', '3.000,50', '1.999,50', '18 Mei 2026: Rp 2.000,00', '1 Agustus 2026: Rp 1.000,50', 'Semester I 2026<br>Semester II 2026'], false);
+        $this->actingAs($this->pengelola)->get(route('laporan-bpk-ri.download', 'daftar-kerugian'))->assertOk();
+
+        // Cicilan yang diubah tab lain terdeteksi; cicilan tanpa nilai ditolak; cicilan bisa dihapus.
+        $versi = VersiData::bpk($st);
+        $paket->setorans()->firstOrFail()->update(['nilai' => 1999]);
+        $this->assertNotSame($versi, VersiData::bpk($st));
+        $id = ['temuan' => ['id' => $rekomendasi->lhp_bpk_ri_sub_objek_temuan_id], 'rekomendasi' => ['id' => $rekomendasi->id], 'paket' => ['id' => $paket->id]];
+        $simpan = fn (array $setoran) => $this->actingAs($this->pengelola)
+            ->put(route('lhp-bpk-ri.update', $st), [...$this->isianEdit($st, []), 'matriks' => $matriks($setoran, $id)]);
+        $simpan([$cicilan[0], ['nilai' => '', 'tanggal' => '2026-09-01']])->assertSessionHasErrors('temuan.0.rekomendasi.0.paket.2.setoran');
+        $simpan([$cicilan[0], ['nilai' => '5', 'tanggal' => '0001-09-01']])->assertSessionHasErrors('temuan.0.rekomendasi.0.paket.2.setoran.1.tanggal');
+        $simpan([$cicilan[0]])->assertSessionHasNoErrors();
+        $this->assertSame(['2000.00', '2026-05-18', 1], [$paket->refresh()->nilai_setor, $paket->tanggal_setor->toDateString(), $paket->setorans()->count()]);
     }
 }

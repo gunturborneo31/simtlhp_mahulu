@@ -20,6 +20,11 @@ class Document extends Model
     /** Jenis dokumen untuk berkas tindak lanjut rekomendasi BPK RI (kolom 19 Matriks Pemantauan). */
     public const JENIS_TL_BPK = 'tl_bpk';
 
+    /** Jenis dokumen untuk syarat pengajuan nomor LHP/NHP: halaman depan draf final dan Surat Tugas. */
+    public const JENIS_PENOMORAN_DRAF = 'penomoran_draf';
+
+    public const JENIS_PENOMORAN_ST = 'penomoran_st';
+
     /**
      * Jenis berkas yang dapat dipratinjau langsung di browser.
      *

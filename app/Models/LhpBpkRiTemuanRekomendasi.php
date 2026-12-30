@@ -148,7 +148,7 @@ class LhpBpkRiTemuanRekomendasi extends Model
      * Samakan rincian paket dengan isian form. Paket lama dikenali dari id-nya (bukan urutannya) agar setoran dan
      * bukti tidak berpindah ke paket lain saat ada paket yang dihapus.
      *
-     * @param  array<int|string, array{id?: mixed, nama_paket: string, nama_penyedia?: ?string, nilai?: mixed, sesuai?: mixed, setor?: mixed, tgl_setor?: ?string}>  $barisPaket
+     * @param  array<int|string, array{id?: mixed, nama_paket: string, nama_penyedia?: ?string, nilai?: mixed, sesuai?: mixed, setor?: mixed, tgl_setor?: ?string, setoran?: array<int|string, array{nilai?: mixed, tanggal?: ?string}>}>  $barisPaket
      * @return array<int|string, int> id paket per kunci baris isian
      */
     public function sinkronPaket(array $barisPaket): array
@@ -168,6 +168,13 @@ class LhpBpkRiTemuanRekomendasi extends Model
             $paket = empty($baris['id']) ? null : $lama->pull((int) $baris['id']);
             $paket ? $paket->update($atribut) : $paket = $this->pakets()->create($atribut);
             $idPaket[$kunci] = $paket->id;
+
+            // Tanpa rincian cicilan: Setor & Tgl Setor paket adalah satu setoran.
+            $setoran = $baris['setoran'] ?? ($atribut['nilai_setor'] > 0 || $atribut['tanggal_setor'] ? [['nilai' => $atribut['nilai_setor'], 'tanggal' => $atribut['tanggal_setor']]] : []);
+            $this->sinkronRincian($paket->setorans(), array_map(fn (array $isi): array => [
+                'nilai' => $isi['nilai'] ?? 0,
+                'tanggal' => ($isi['tanggal'] ?? null) ?: null,
+            ], $setoran));
         }
 
         $lama->each(fn (LhpBpkRiRekomendasiPaket $paket) => $paket->delete());

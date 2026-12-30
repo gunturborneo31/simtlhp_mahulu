@@ -25,9 +25,11 @@ class VersiData
 
         $paket = DB::table('lhp_bpk_ri_rekomendasi_pakets')->whereIn('lhp_bpk_ri_temuan_rekomendasi_id', (clone $rekomendasi)->select('id'));
 
+        $setoran = DB::table('lhp_bpk_ri_paket_setorans')->whereIn('lhp_bpk_ri_rekomendasi_paket_id', (clone $paket)->select('id'));
+
         $tindakLanjut = DB::table('lhp_bpk_ri_tindak_lanjuts')->whereIn('lhp_bpk_ri_temuan_rekomendasi_id', (clone $rekomendasi)->select('id'));
 
-        return self::sidik([$lhp, $subObjek, $temuan, $rekomendasi, $paket, $tindakLanjut]);
+        return self::sidik([$lhp, $subObjek, $temuan, $rekomendasi, $paket, $setoran, $tindakLanjut]);
     }
 
     public static function inspektorat(LhpInspektorat $lhp): string

@@ -191,8 +191,29 @@ function tambahPaket(matriks, daftar) {
     daftar.dataset.nextP = String(p + 1);
     const html = matriks.querySelector('template[data-matriks-template-paket]').innerHTML
         .replaceAll('__NAMA__', daftar.dataset.nama)
+        .replaceAll('__BERKAS__', daftar.dataset.berkas)
         .replaceAll('__P__', String(p));
     const tombol = daftar.querySelector('[data-matriks-tambah-paket]');
+    tombol.insertAdjacentHTML('beforebegin', html);
+    return tombol.previousElementSibling;
+}
+
+// Setoran berikutnya (cicilan) pada satu paket. Setoran pertama yang nilainya kosong berarti sama dengan Sesuai:
+// nilainya ditulis dulu supaya tidak hilang dari total begitu ada cicilan kedua.
+function tambahSetoran(matriks, daftar) {
+    const setoranPertama = daftar.querySelectorAll('[data-matriks-nilai="paket_setor"]');
+    const sesuai = daftar.closest('[data-matriks-paket]').querySelector('[data-matriks-nilai="paket_sesuai"]');
+    if (setoranPertama.length === 1 && bacaAngka(setoranPertama[0].value) === 0 && bacaAngka(sesuai.value) > 0) {
+        setoranPertama[0].value = formatAngka(bacaAngka(sesuai.value));
+    }
+
+    const s = parseInt(daftar.dataset.nextS, 10) || 0;
+    daftar.dataset.nextS = String(s + 1);
+    const html = matriks.querySelector('template[data-matriks-template-setoran]').innerHTML
+        .replaceAll('__NAMA__', daftar.dataset.nama)
+        .replaceAll('__BERKAS__', daftar.dataset.berkas)
+        .replaceAll('__S__', String(s));
+    const tombol = daftar.querySelector('[data-matriks-tambah-setoran]');
     tombol.insertAdjacentHTML('beforebegin', html);
     return tombol.previousElementSibling;
 }
@@ -216,26 +237,25 @@ function isiDariPaket(input, hasil) {
     }
 }
 
-// Nilai Rekomendasi (kolom 7), Nilai Sesuai (kolom 10), dan penyetoran (kolom 18) = jumlah rincian paket; Tgl Setor =
-// tanggal paket terakhir. Yang belum dirinci diisi manual. Aturannya sama dengan LhpBpkRiTemuanRekomendasi::turunanPaket().
+// Nilai Rekomendasi (kolom 7), Nilai Sesuai (kolom 10), dan penyetoran (kolom 18) = jumlah rincian paket.
+// Yang belum dirinci diisi manual. Aturannya sama dengan LhpBpkRiTemuanRekomendasi::turunanPaket().
 // `memuat`: saat halaman dibuka, isian yang sudah dihitung dari paket bukan isian manual.
 function hitungNilaiPaket(baris, memuat = false) {
     if (!baris) {
         return;
     }
     const jumlah = { paket: 0, sesuai: 0, setor: 0 };
-    let tanggal = '';
     const daftarPaket = [...baris.querySelectorAll('[data-matriks-paket]')];
     daftarPaket.forEach((paket) => {
-        const ambil = (kunci) => bacaAngka(paket.querySelector(`[data-matriks-nilai="${kunci}"]`).value);
+        const ambil = (kunci) => [...paket.querySelectorAll(`[data-matriks-nilai="${kunci}"]`)]
+            .reduce((total, input) => total + bacaAngka(input.value), 0);
         const nilai = ambil('paket');
         const sesuai = ambil('paket_sesuai');
         const setor = ambil('paket_setor') || sesuai;
-        const tanggalPaket = paket.querySelector('[name$="[tgl_setor]"]').value;
         jumlah.paket += nilai;
         jumlah.sesuai += sesuai;
         jumlah.setor += setor;
-        tanggal = tanggalPaket > tanggal ? tanggalPaket : tanggal;
+        paket.querySelector('[data-matriks-setor-paket]').textContent = setor > 0 ? formatAngka(setor) : '-';
         paket.querySelector('[data-matriks-sisa-paket]').textContent = nilai > 0 || setor > 0 ? formatAngka(Math.round((nilai - setor) * 100) / 100) : '-';
     });
 
@@ -244,12 +264,11 @@ function hitungNilaiPaket(baris, memuat = false) {
         ['[nilai_rekomendasi]', teks(jumlah.paket)],
         ['[nilai_sesuai]', teks(jumlah.sesuai)],
         ['[nilai_penyetoran]', teks(jumlah.setor)],
-        ['[tanggal_setor]', tanggal],
     ];
     sasaran.forEach(([akhiran, hasil]) => {
         const input = baris.querySelector(`[name$="${akhiran}"]`);
         if (memuat && input && hasil !== '' && input.value === hasil) {
-            input.dataset.manual = akhiran === '[tanggal_setor]' ? '' : formatAngka(0);
+            input.dataset.manual = formatAngka(0);
             input.readOnly = true;
         }
         isiDariPaket(input, hasil);
@@ -453,7 +472,7 @@ export function pasangMatriksBpk() {
         if (event.target.matches('[data-matriks-nilai]')) {
             pratinjauRumus(event.target);
         }
-        if (event.target.matches('[data-matriks-paket] [data-matriks-nilai], [data-matriks-paket] [name$="[tgl_setor]"]')) {
+        if (event.target.matches('[data-matriks-paket] [data-matriks-nilai]')) {
             hitungNilaiPaket(event.target.closest('[data-matriks-rekomendasi]'));
         }
         if (event.target.matches('[data-matriks-nilai], [data-matriks-jml]')) {
@@ -503,6 +522,24 @@ export function pasangMatriksBpk() {
             tambahPaket(matriks, tombol.closest('[data-matriks-daftar-paket]')).querySelector('textarea').focus();
             hitungNilaiPaket(baris);
             rapikan(matriks);
+        } else if (tombol.matches('[data-matriks-tambah-setoran]')) {
+            tambahSetoran(matriks, tombol.closest('[data-matriks-daftar-setoran]')).querySelector('input').focus();
+            hitungNilaiPaket(tombol.closest('[data-matriks-rekomendasi]'));
+            hitungJumlah(matriks);
+        } else if (tombol.matches('[data-matriks-hapus-setoran]')) {
+            const baris = tombol.closest('[data-matriks-rekomendasi]');
+            const setoran = tombol.closest('[data-matriks-setoran]');
+            // Baris terakhir cukup dikosongkan supaya setoran tetap bisa diisi.
+            if (tombol.closest('[data-matriks-daftar-setoran]').querySelectorAll('[data-matriks-setoran]').length > 1) {
+                setoran.remove();
+            } else {
+                setoran.querySelectorAll('input').forEach((input) => {
+                    input.value = '';
+                    delete input.dataset.rumus;
+                });
+            }
+            hitungNilaiPaket(baris);
+            hitungJumlah(matriks);
         } else if (tombol.matches('[data-matriks-hapus-paket]')) {
             const baris = tombol.closest('[data-matriks-rekomendasi]');
             tombol.closest('[data-matriks-paket]').remove();

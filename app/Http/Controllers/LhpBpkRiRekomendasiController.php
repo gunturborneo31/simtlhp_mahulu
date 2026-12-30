@@ -24,7 +24,7 @@ class LhpBpkRiRekomendasiController extends Controller
 {
     public function index(int $temuanId): View
     {
-        $temuan = LhpBpkRiSubObjekTemuan::with(['subObjek.lhp.opd', 'rekomendasis' => fn ($query) => $query->orderBy('id')->with(['berkasTindakLanjut', 'pakets', 'tindakLanjuts'])])
+        $temuan = LhpBpkRiSubObjekTemuan::with(['subObjek.lhp.opd', 'rekomendasis' => fn ($query) => $query->orderBy('id')->with(['berkasTindakLanjut', 'pakets.setorans', 'tindakLanjuts'])])
             ->findOrFail($temuanId);
 
         return view('lhp_bpk_ri.rekomendasi', ['temuan' => $temuan]);

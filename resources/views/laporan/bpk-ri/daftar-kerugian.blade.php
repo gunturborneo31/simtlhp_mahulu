@@ -48,8 +48,14 @@
                         @foreach (['nilai', 'tindak_lanjut', 'setor', 'sisa'] as $kunci)
                             <td class="{{ $sel }}" style="{{ $kanan }}">{{ $rupiah($rincian[$kunci]) }}</td>
                         @endforeach
-                        <td class="{{ $sel }}">{{ $rincian['tanggal_setor'] ? $tanggal($rincian['tanggal_setor']) : '' }}</td>
-                        <td class="{{ $sel }}">{{ $rincian['semester'] }}</td>
+                        <td class="{{ $sel }}">
+                            @forelse ($rincian['cicilan'] as $setoran)
+                                {{ $setoran->tanggal ? $tanggal($setoran->tanggal) : 'Tanpa tanggal' }}: Rp {{ number_format((float) $setoran->nilai, 2, ',', '.') }}@unless ($loop->last)<br>@endunless
+                            @empty
+                                {{ $rincian['tanggal_setor'] ? $tanggal($rincian['tanggal_setor']) : '' }}
+                            @endforelse
+                        </td>
+                        <td class="{{ $sel }}">{!! $daftar(explode("\n", (string) $rincian['semester'])) !!}</td>
                         <td class="{{ $sel }}">
                             @foreach ($rincian['bukti']->concat($rincian['bukti_umum']) as $berkas)
                                 @if ($untukExcel)

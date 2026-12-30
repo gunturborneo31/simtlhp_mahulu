@@ -13,6 +13,7 @@ use App\Models\Opd;
 use App\Services\LaporanBpkRi;
 use App\Services\Rupiah;
 use App\Services\VersiData;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
@@ -92,7 +93,7 @@ class LhpBpkRiController extends Controller
     {
         $st = LhpBpkRi::with(['anggotas', 'lhps' => fn ($query) => $query->orderBy('id')->with([
             'subObjeks' => fn ($q) => $q->orderBy('id')->with(['temuans' => fn ($t) => $t->orderBy('id')->with([
-                'rekomendasis' => fn ($r) => $r->orderBy('id')->with(['berkasTindakLanjut', 'pakets', 'tindakLanjuts']),
+                'rekomendasis' => fn ($r) => $r->orderBy('id')->with(['berkasTindakLanjut', 'pakets.setorans', 'tindakLanjuts']),
             ])]),
         ])])->findOrFail($id);
 
@@ -388,6 +389,7 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.paket.*.nilai',
             'temuan.*.rekomendasi.*.paket.*.sesuai',
             'temuan.*.rekomendasi.*.paket.*.setor',
+            'temuan.*.rekomendasi.*.paket.*.setoran.*.nilai',
         ]);
 
         if (is_array($request->input('temuan'))) {
@@ -412,12 +414,15 @@ class LhpBpkRiController extends Controller
                 }
 
                 $adaNilai = fn (mixed $nilai): bool => ! in_array($nilai, [null, '', '0', '0.00', 0], true);
+                // Kunci bukti: "{paket}-{setoran}".
+                $paketBerbukti = collect((array) ($berkasPaket[$t][$r] ?? []))->filter(fn ($isi): bool => ! empty($isi['berkas']))
+                    ->keys()->map(fn ($kunci): string => explode('-', (string) $kunci)[0])->all();
                 $paket = array_filter(
-                    (array) ($rekomendasi['paket'] ?? []),
+                    array_map(fn ($baris) => is_array($baris) ? $this->rapikanSetoran($baris) : $baris, (array) ($rekomendasi['paket'] ?? [])),
                     fn ($baris, $p): bool => is_array($baris) && (
                         filled($baris['nama_paket'] ?? null) || filled($baris['nama_penyedia'] ?? null) || filled($baris['tgl_setor'] ?? null)
                         || $adaNilai($baris['nilai'] ?? null) || $adaNilai($baris['sesuai'] ?? null) || $adaNilai($baris['setor'] ?? null)
-                        || ! empty($berkasPaket[$t][$r][$p]['berkas'])
+                        || ! empty($baris['setoran']) || in_array((string) $p, $paketBerbukti, true)
                     ),
                     ARRAY_FILTER_USE_BOTH,
                 );
@@ -432,6 +437,30 @@ class LhpBpkRiController extends Controller
         }
 
         return $barisTemuan;
+    }
+
+    /**
+     * Buang baris setoran yang kosong, lalu isi Setor (jumlah) dan Tgl Setor (terakhir) paket dari rincian cicilannya.
+     *
+     * @param  array<string, mixed>  $paket
+     * @return array<string, mixed>
+     */
+    private function rapikanSetoran(array $paket): array
+    {
+        if (! is_array($paket['setoran'] ?? null)) {
+            return $paket;
+        }
+
+        $setoran = collect($paket['setoran'])->filter(fn ($baris): bool => is_array($baris)
+            && (filled($baris['tanggal'] ?? null) || ! in_array($baris['nilai'] ?? null, [null, '', '0', '0.00', 0], true)));
+        $jumlah = round((float) $setoran->sum(fn (array $baris): float => is_numeric($baris['nilai'] ?? null) ? (float) $baris['nilai'] : 0), 2);
+
+        return [
+            ...$paket,
+            'setoran' => $setoran->all(),
+            'setor' => $jumlah > 0 ? number_format($jumlah, 2, '.', '') : null,
+            'tgl_setor' => $setoran->pluck('tanggal')->filter()->max(),
+        ];
     }
 
     /**
@@ -488,6 +517,14 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.paket.*.sesuai' => ['nullable', 'numeric', 'min:0'],
             'temuan.*.rekomendasi.*.paket.*.setor' => ['nullable', 'numeric', 'min:0'],
             'temuan.*.rekomendasi.*.paket.*.tgl_setor' => LhpBpkRiTemuanRekomendasi::aturanTanggal(),
+            'temuan.*.rekomendasi.*.paket.*.setoran' => ['nullable', 'array', function (string $atribut, mixed $setoran, Closure $gagal): void {
+                // Setor kosong berarti sama dengan Sesuai; itu hanya berlaku bila setorannya satu.
+                if (is_array($setoran) && count($setoran) > 1 && collect($setoran)->contains(fn ($baris): bool => blank($baris['nilai'] ?? null) || $baris['nilai'] == 0)) {
+                    $gagal('Isi nilai Setor pada setiap cicilan paket, atau hapus baris cicilan yang tidak dipakai.');
+                }
+            }],
+            'temuan.*.rekomendasi.*.paket.*.setoran.*.nilai' => ['nullable', 'numeric', 'min:0'],
+            'temuan.*.rekomendasi.*.paket.*.setoran.*.tanggal' => LhpBpkRiTemuanRekomendasi::aturanTanggal(),
         ];
 
         foreach (LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS as $kolom) {
@@ -521,6 +558,8 @@ class LhpBpkRiController extends Controller
             'temuan.*.rekomendasi.*.paket.*.sesuai' => 'Nilai Sesuai Paket',
             'temuan.*.rekomendasi.*.paket.*.setor' => 'Nilai Setor Paket',
             'temuan.*.rekomendasi.*.paket.*.tgl_setor' => 'Tanggal Setor Paket',
+            'temuan.*.rekomendasi.*.paket.*.setoran.*.nilai' => 'Nilai Setor Paket',
+            'temuan.*.rekomendasi.*.paket.*.setoran.*.tanggal' => 'Tanggal Setor Paket',
             'temuan.*.rekomendasi.*.nilai_rekomendasi' => 'Nilai Rekomendasi',
             'temuan.*.rekomendasi.*.status' => 'Hasil Pemantauan',
             'temuan.*.rekomendasi.*.opd_id' => 'OPD Penanggung Jawab',
@@ -593,8 +632,10 @@ class LhpBpkRiController extends Controller
                             'nama_penyedia' => $paket->nama_penyedia,
                             'nilai' => (float) $paket->nilai > 0 ? $rupiah($paket->nilai) : '',
                             'sesuai' => (float) $paket->nilai_sesuai > 0 ? $rupiah($paket->nilai_sesuai) : '',
-                            'setor' => (float) $paket->nilai_setor > 0 ? $rupiah($paket->nilai_setor) : '',
-                            'tgl_setor' => $paket->tanggal_setor?->format('Y-m-d'),
+                            'setoran' => array_map(fn (array $setoran): array => [
+                                'nilai' => $setoran['nilai'] > 0 ? $rupiah($setoran['nilai']) : '',
+                                'tanggal' => $setoran['tanggal'],
+                            ], $paket->isianSetoran()),
                         ])->all(),
                         ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_JML_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => (int) $rekomendasi->{$kolom}])->all(),
                         ...collect(LhpBpkRiTemuanRekomendasi::KOLOM_NILAI_STATUS)->mapWithKeys(fn ($kolom) => [$kolom => $rupiah($rekomendasi->{$kolom})])->all(),
@@ -668,6 +709,11 @@ class LhpBpkRiController extends Controller
                     $rekomendasi['status'] ??= $model->status;
                 }
                 $atribut = [...$atribut, 'jumlah_rekomendasi' => $atribut['jumlah_rekomendasi'] ?? 1, 'status' => $this->statusDariJml($rekomendasi)];
+                // Tgl Setor hanya diisi per paket: tanggal yang berasal dari paket ikut kosong bila tanggal paketnya dihapus.
+                if ($model?->tanggal_setor && array_key_exists('paket', $rekomendasi) && ! array_key_exists('tanggal_setor', $atribut)
+                    && (LhpBpkRiTemuanRekomendasi::turunanPaket($model->pakets)['tanggal_setor'] ?? null) === $model->tanggal_setor->format('Y-m-d')) {
+                    $atribut['tanggal_setor'] = null;
+                }
 
                 $model ? $model->update($atribut) : $model = $temuan->rekomendasis()->create($atribut);
                 $rekomendasiDipertahankan[] = $model->id;
@@ -678,12 +724,15 @@ class LhpBpkRiController extends Controller
                 if (array_key_exists('paket', $rekomendasi)) {
                     $idPaket = $model->sinkronPaket($rekomendasi['paket'] ?? []);
                     $adaRincianPaket = true;
-                    // Bukti setor per paket.
+                    // Bukti setor per paket; kunci barisnya "{paket}-{setoran}".
+                    $buktiPaket = (array) $request->file("berkas_paket.{$kunciTemuan}.{$kunciRekomendasi}", []);
+                    $idPaketBukti = collect($buktiPaket)
+                        ->map(fn ($isi, $kunci): ?int => $idPaket[explode('-', (string) $kunci)[0]] ?? null)->filter()->all();
                     $model->simpanBerkas(
-                        array_intersect_key((array) $request->file("berkas_paket.{$kunciTemuan}.{$kunciRekomendasi}", []), $idPaket),
+                        array_intersect_key($buktiPaket, $idPaketBukti),
                         (array) $request->input("berkas_paket.{$kunciTemuan}.{$kunciRekomendasi}", []),
                         $request->user()->id,
-                        $idPaket,
+                        $idPaketBukti,
                     );
                 }
 

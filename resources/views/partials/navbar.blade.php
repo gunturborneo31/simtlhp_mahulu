@@ -97,6 +97,12 @@
             Dashboard
         </a>
 
+        <a href="{{ route('penomoran.index') }}"
+            class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium {{ request()->routeIs('penomoran.*') ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
+            <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 8.25h15m-16.5 7.5h15m-1.8-13.5-3.9 19.5m-2.1-19.5-3.9 19.5"/></svg>
+            Penomoran
+        </a>
+
         @if ($user?->hasRole('Admin', 'Verifikator'))
             <a href="{{ route('validasi.index') }}"
                 class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium {{ request()->routeIs('validasi.*') ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">

@@ -119,7 +119,13 @@
                                             @foreach ([$paket->nilai, $paket->nilai_sesuai, $paket->nilaiSetoran(), (float) $paket->nilai - $paket->nilaiSetoran()] as $nilaiPaket)
                                                 <td class="border border-slate-200 px-2 py-1 text-right">{{ round((float) $nilaiPaket, 2) != 0 ? $rupiah($nilaiPaket) : '-' }}</td>
                                             @endforeach
-                                            <td class="border border-slate-200 px-2 py-1">{{ $paket->tanggal_setor?->format('d-m-Y') ?? '-' }}</td>
+                                            <td class="border border-slate-200 px-2 py-1">@if ($paket->setorans->count() > 1)
+                                                    @foreach ($paket->setorans as $setoran)
+                                                        <div class="whitespace-nowrap">{{ $setoran->tanggal?->format('d-m-Y') ?? 'Tanpa tanggal' }}: {{ $rupiah($setoran->nilai) }}</div>
+                                                    @endforeach
+                                                @else
+                                                    {{ $paket->tanggal_setor?->format('d-m-Y') ?? '-' }}
+                                                @endif</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

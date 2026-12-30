@@ -9,6 +9,7 @@ use App\Exports\LembarMatriksPemantauanBpk;
 use App\Models\Document;
 use App\Models\LhpBpkRi;
 use App\Models\LhpBpkRiLhp;
+use App\Models\LhpBpkRiPaketSetoran;
 use App\Models\LhpBpkRiRekomendasiPaket;
 use App\Models\LhpBpkRiSubObjek;
 use App\Models\LhpBpkRiSubObjekTemuan;
@@ -314,7 +315,7 @@ class LaporanBpkRi implements PenyusunLaporan
                 // Ringkasan nama paket pada temuan bisa berasal dari paket milik rekomendasi lain.
                 ?: [$temuan->pakets()->exists() ? '-' : $temuan->paket_pekerjaan];
 
-            return [self::barisKerugian($namaPaket, $pakets->pluck('nama_penyedia')->all(), $nilai, $sesuai, $setor, $rekomendasi->tanggal_setor, $berkas)];
+            return [self::barisKerugian($namaPaket, $pakets->pluck('nama_penyedia')->all(), $nilai, $sesuai, $setor, $rekomendasi->tanggal_setor, $berkas, $pakets->toBase()->flatMap(fn (LhpBpkRiRekomendasiPaket $paket): Collection => $paket->setorans->toBase()))];
         }
 
         // Sudah selesai seluruhnya tanpa rincian: setiap paket pasti selesai sebesar nilainya.
@@ -329,7 +330,7 @@ class LaporanBpkRi implements PenyusunLaporan
         $baris = $pakets->toBase()->map(fn (LhpBpkRiRekomendasiPaket $paket, int $i): array => self::barisKerugian(
             [$paket->nama_paket], [$paket->nama_penyedia], (float) $paket->nilai, $sesuaiPaket[$i], $setorPaket[$i],
             $paket->tanggal_setor ?? ($setorPaket[$i] > 0 ? $tanggalUmum : null),
-            $berkasPaket->get($paket->id, collect()),
+            $berkasPaket->get($paket->id, collect()), $paket->setorans->toBase(),
         ))->all();
 
         $sisaSesuai = round($sesuai - $sesuaiPaket->sum(), 2);
@@ -348,10 +349,16 @@ class LaporanBpkRi implements PenyusunLaporan
      * @param  array<int, ?string>  $paket
      * @param  array<int, ?string>  $penyedia
      * @param  Collection<int, Document>  $bukti
+     * @param  ?Collection<int, LhpBpkRiPaketSetoran>  $setoran  rincian cicilan; ditulis satu per satu bila lebih dari satu
      * @return array<string, mixed>
      */
-    private static function barisKerugian(array $paket, array $penyedia, float $nilai, float $sesuai, float $setor, ?CarbonInterface $tanggal, Collection $bukti): array
+    private static function barisKerugian(array $paket, array $penyedia, float $nilai, float $sesuai, float $setor, ?CarbonInterface $tanggal, Collection $bukti, ?Collection $setoran = null): array
     {
+        $cicilan = $setoran?->count() > 1
+            ? $setoran->sortBy(fn (LhpBpkRiPaketSetoran $baris): string => $baris->tanggal?->format('Y-m-d') ?? '9999')->values()
+            : collect();
+        $semester = fn (CarbonInterface $tgl): string => 'Semester '.($tgl->month <= 6 ? 'I' : 'II').' '.$tgl->year;
+
         return [
             'paket' => $paket,
             'penyedia' => $penyedia,
@@ -360,7 +367,8 @@ class LaporanBpkRi implements PenyusunLaporan
             'setor' => $setor,
             'sisa' => round($nilai - $setor, 2),
             'tanggal_setor' => $tanggal,
-            'semester' => $tanggal ? 'Semester '.($tanggal->month <= 6 ? 'I' : 'II').' '.$tanggal->year : null,
+            'cicilan' => $cicilan,
+            'semester' => $cicilan->pluck('tanggal')->filter()->map($semester)->unique()->implode("\n") ?: ($tanggal ? $semester($tanggal) : null),
             'bukti' => $bukti,
             'bukti_umum' => collect(),
         ];
@@ -444,7 +452,7 @@ class LaporanBpkRi implements PenyusunLaporan
                     ->when($filter['objek_pemeriksaan'] ?? null, fn (Builder $q, $objek) => $q->whereHas('lhpBpkRi', fn (Builder $st) => $st->where('objek_pemeriksaan', $objek)));
             })
             ->when($filter['nama_sub_objek'] ?? null, fn (Builder $query, $nama) => $query->where('nama_sub_objek', $nama))
-            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with(['opd', 'berkasTindakLanjut', 'pakets'])])])
+            ->with(['lhp.lhpBpkRi', 'lhp.opd', 'temuans' => fn ($query) => $query->orderBy('id')->with(['rekomendasis' => fn ($q) => $q->orderBy('id')->with(['opd', 'berkasTindakLanjut', 'pakets.setorans'])])])
             ->orderBy('id')
             ->get();
 

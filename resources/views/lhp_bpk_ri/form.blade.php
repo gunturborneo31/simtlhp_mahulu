@@ -212,7 +212,10 @@
                         @include('lhp_bpk_ri.partials.matriks-temuan-block', ['t' => '__T__', 'row' => []])
                     </template>
                     <template data-matriks-template-paket>
-                        @include('lhp_bpk_ri.partials.matriks-paket-baris', ['nama' => '__NAMA__', 'p' => '__P__', 'paket' => []])
+                        @include('lhp_bpk_ri.partials.matriks-paket-baris', ['nama' => '__NAMA__', 'berkas' => '__BERKAS__', 'p' => '__P__', 'paket' => []])
+                    </template>
+                    <template data-matriks-template-setoran>
+                        @include('lhp_bpk_ri.partials.matriks-setoran-baris', ['nama' => '__NAMA__', 'berkas' => '__BERKAS__', 's' => '__S__', 'setoran' => []])
                     </template>
                     <template data-matriks-template-rekomendasi>
                         @include('lhp_bpk_ri.partials.matriks-rekomendasi-row', ['t' => '__T__', 'r' => '__R__', 'row' => [], 'temuan' => [], 'pertama' => false, 'jumlahBaris' => 1])

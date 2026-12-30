@@ -29,6 +29,7 @@ class LhpInspektorat extends Model
     ];
 
     protected $fillable = [
+        'penomoran_id',
         'nomor_lhp',
         'tanggal_lhp',
         'judul_laporan',
@@ -93,6 +94,14 @@ class LhpInspektorat extends Model
             ...collect(array_keys(LhpInspektoratTemuan::LABEL_JUMLAH))->mapWithKeys(fn (string $kolom) => [$kolom => (int) $total($kolom)])->all(),
             ...collect(array_keys(self::LABEL_NILAI_TINDAK_LANJUT))->mapWithKeys(fn (string $kolom) => [$kolom => (float) $total($kolom)])->all(),
         ]);
+    }
+
+    /**
+     * Nomor LHP dari register penomoran; kosong untuk LHP lama yang nomornya diketik manual.
+     */
+    public function penomoran(): BelongsTo
+    {
+        return $this->belongsTo(Penomoran::class);
     }
 
     public function bidangWilayahKerja(): BelongsTo

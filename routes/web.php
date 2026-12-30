@@ -12,6 +12,7 @@ use App\Http\Controllers\LhpInspektoratSetoranController;
 use App\Http\Controllers\LhpInspektoratTpgrController;
 use App\Http\Controllers\Master;
 use App\Http\Controllers\PanduanPenggunaController;
+use App\Http\Controllers\PenomoranController;
 use App\Http\Controllers\TahunAktifController;
 use App\Http\Controllers\ValidasiController;
 use App\Services\LaporanBpkRi;
@@ -35,6 +36,26 @@ Route::middleware('auth')->group(function () {
 Route::get('validasi', [ValidasiController::class, 'index'])
     ->middleware(['auth', 'role:Verifikator,Admin'])
     ->name('validasi.index');
+
+Route::prefix('penomoran')->name('penomoran.')->middleware('auth')->group(function () {
+    Route::get('/', [PenomoranController::class, 'index'])->name('index');
+    Route::get('unduh', [PenomoranController::class, 'unduh'])->name('unduh');
+    Route::get('berkas/{dokumenId}', [PenomoranController::class, 'berkas'])->name('berkas');
+
+    Route::middleware('role:Admin,Pengelola Data')->group(function () {
+        Route::get('create', [PenomoranController::class, 'create'])->name('create');
+        Route::post('/', [PenomoranController::class, 'store'])->name('store');
+        Route::get('{id}/edit', [PenomoranController::class, 'edit'])->name('edit');
+        Route::put('{id}', [PenomoranController::class, 'update'])->name('update');
+        Route::delete('{id}', [PenomoranController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::middleware('role:Admin,Petugas Penomoran')->group(function () {
+        Route::post('{id}/tetapkan', [PenomoranController::class, 'tetapkan'])->name('tetapkan');
+        Route::post('{id}/kembalikan', [PenomoranController::class, 'kembalikan'])->name('kembalikan');
+        Route::post('{id}/serahkan', [PenomoranController::class, 'serahkan'])->name('serahkan');
+    });
+});
 
 Route::prefix('lhp-inspektorat')->name('lhp-inspektorat.')->middleware('auth')->group(function () {
     Route::get('/', [LhpInspektoratController::class, 'index'])->name('index');
